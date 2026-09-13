@@ -1,0 +1,43 @@
+{
+	admin off
+}
+
+(application) {
+	encode zstd gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	# Closed until data, DNS, HTTPS, mail and privacy release checks are complete.
+	@notLaunched expression `"{$PUBLIC_LAUNCH_ENABLED:false}" != "true"`
+	route {
+		handle @notLaunched {
+			header Retry-After 3600
+			header X-Robots-Tag "noindex, nofollow"
+			respond "Процент Плюс — готовимся к запуску." 503
+		}
+		handle /api/v1/* {
+			reverse_proxy api:4000 {
+				# Ignore client-supplied forwarded IP chains; API trusts only this proxy.
+				header_up X-Forwarded-For {remote_host}
+			}
+		}
+		handle {
+			reverse_proxy {args[0]}
+		}
+	}
+}
+
+percentplus.ru {
+	import application web:3000
+}
+
+www.percentplus.ru {
+	redir https://percentplus.ru{uri} permanent
+}
+
+crm.percentplus.ru {
+	header X-Robots-Tag "noindex, nofollow"
+	import application crm:3001
+}

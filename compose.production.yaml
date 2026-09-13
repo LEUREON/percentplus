@@ -1,0 +1,180 @@
+name: percentplus
+
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:18.4-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bank_scanner
+      POSTGRES_USER: bank_scanner_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.production first}
+      MIGRATION_DB_USER: bank_scanner_migrator
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Required}
+      APP_DB_USER: bank_scanner_app
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Required}
+      POSTGRES_INITDB_ARGS: --data-checksums --encoding=UTF8
+      TZ: UTC
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=40
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - idle_in_transaction_session_timeout=30s
+      - -c
+      - password_encryption=scram-sha-256
+    volumes:
+      - database:/var/lib/postgresql
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [database]
+    shm_size: 256m
+    mem_limit: 768m
+    stop_grace_period: 60s
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  api:
+    <<: *runtime
+    image: percentplus-api:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: infra/production/Dockerfile, target: api }
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=512
+      DATABASE_URL: postgresql://bank_scanner_app:${APP_DB_PASSWORD:?Required}@postgres:5432/bank_scanner
+      DB_POOL_MAX: "8"
+      API_HOST: 0.0.0.0
+      API_PORT: "4000"
+      API_TRUSTED_PROXY_IPS: 172.30.50.2
+      AUTH_COOKIE_SECURE: "true"
+      CRM_ORIGIN: https://crm.percentplus.ru
+      PUBLIC_SITE_ORIGIN: https://percentplus.ru
+      CONSULTATION_INTAKE_ENABLED: "false"
+      CONSULTATION_CONSENT_VERSION: percentplus-2026-09
+      CONSULTATION_PHONE_HMAC_KEY: ${CONSULTATION_PHONE_HMAC_KEY:?Required}
+      CONSULTATION_RETENTION_DAYS: "365"
+      PERSONAL_DATA_OPERATOR_NAME: Таранин Вячеслав Александрович
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [application, database]
+    mem_limit: 768m
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    <<: *runtime
+    image: percentplus-web:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: infra/production/Dockerfile, target: web }
+    environment:
+      API_INTERNAL_URL: http://api:4000/api/v1
+      NODE_OPTIONS: --max-old-space-size=512
+    networks: [application]
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 768m
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  crm:
+    <<: *runtime
+    image: percentplus-crm:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: infra/production/Dockerfile, target: crm }
+    environment:
+      API_INTERNAL_URL: http://api:4000/api/v1
+      NODE_OPTIONS: --max-old-space-size=384
+    networks: [application]
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 512m
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  proxy:
+    image: caddy:2.11.4-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_LAUNCH_ENABLED: ${PUBLIC_LAUNCH_ENABLED:-false}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infra/production/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    networks:
+      application: { ipv4_address: 172.30.50.2 }
+    depends_on:
+      web: { condition: service_healthy }
+      crm: { condition: service_healthy }
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  tools:
+    image: percentplus-tools:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: infra/production/Dockerfile, target: tools }
+    profiles: [maintenance]
+    environment:
+      DATABASE_URL: postgresql://bank_scanner_migrator:${MIGRATION_DB_PASSWORD:?Required}@postgres:5432/bank_scanner
+      MIGRATION_DATABASE_URL: postgresql://bank_scanner_migrator:${MIGRATION_DB_PASSWORD:?Required}@postgres:5432/bank_scanner
+    networks: [database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+networks:
+  application:
+    ipam:
+      config: [{ subnet: 172.30.50.0/24, ip_range: 172.30.50.128/25 }]
+  database:
+    internal: true
+
+volumes:
+  database:
+  certificates:
+  caddy_config:

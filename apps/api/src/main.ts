@@ -8,6 +8,7 @@ import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { parseApiEnvironment } from "@bank-scanner/config/runtime";
 
 import { AppModule } from "./app.module.js";
+import { trustedProxyAddresses } from "./trusted-proxy.js";
 
 function localOriginAliases(origin: string): string[] {
   const url = new URL(origin);
@@ -25,7 +26,7 @@ function localOriginAliases(origin: string): string[] {
 async function bootstrap(): Promise<void> {
   const adapter = new FastifyAdapter({
     logger: false,
-    trustProxy: false
+    trustProxy: trustedProxyAddresses(process.env.API_TRUSTED_PROXY_IPS)
   });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true
