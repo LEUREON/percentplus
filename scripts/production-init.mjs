@@ -12,6 +12,7 @@ const content = [
   `APP_DB_PASSWORD=${secret()}`,
   `CONSULTATION_PHONE_HMAC_KEY=${secret()}`,
   "PUBLIC_LAUNCH_ENABLED=false",
+  "CONSULTATION_INTAKE_ENABLED=false",
   ""
 ].join("\n");
 
