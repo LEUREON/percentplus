@@ -149,6 +149,10 @@ function optionalLogoUrl(body: Record<string, unknown>): string | null | undefin
   const value = optionalString(body, "logoUrl", 2_048);
 
   if (value === undefined || value === null) return value;
+  const uploadPrefix = "/media/bank-logos/";
+  if (value.startsWith(uploadPrefix) && publicIdPattern.test(value.slice(uploadPrefix.length))) {
+    return value;
+  }
   if (/^\/banks\/[a-z0-9-]+\.(?:png|webp)$/.test(value)) return value;
   if (/^\/banks\/[a-z0-9-]+\.svg(?:#mark)?$/.test(value)) return value;
 

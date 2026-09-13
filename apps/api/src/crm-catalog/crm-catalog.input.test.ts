@@ -62,6 +62,32 @@ describe("CRM catalog input", () => {
     );
   });
 
+  it("accepts uploaded bank logo URLs when creating and updating a bank", () => {
+    const logoUrl = "/media/bank-logos/018f4f72-3d9b-7d1a-8d11-87cb21f58f02";
+    expect(parseBankCreate({ logoUrl, name: "Банк", slug: "bank" })).toMatchObject({ logoUrl });
+    expect(parseBankPatch({ logoUrl: ` ${logoUrl} `, revision: "2" })).toEqual({
+      logoUrl,
+      revision: 2n
+    });
+  });
+
+  it.each([
+    "/media/bank-logos/",
+    "/media/bank-logos/not-a-uuid",
+    "/media/bank-logos/../private",
+    "/media/bank-logos/018f4f72-3d9b-7d1a-8d11-87cb21f58f02/extra",
+    "/media/bank-logos/018f4f72-3d9b-7d1a-8d11-87cb21f58f02?redirect=1",
+    "/media/customer-avatars/018f4f72-3d9b-7d1a-8d11-87cb21f58f02",
+    "//example.test/logo.png",
+    "data:image/png;base64,aGVsbG8=",
+    "javascript:alert(1)"
+  ])("rejects unsupported bank logo URL %s", (logoUrl) => {
+    expect(() => parseBankCreate({ logoUrl, name: "Банк", slug: "bank" })).toThrowError(
+      BadRequestException
+    );
+    expect(() => parseBankPatch({ logoUrl, revision: "2" })).toThrowError(BadRequestException);
+  });
+
   it("requires an existing bank public identifier for products", () => {
     expect(() =>
       parseProductCreate({ bankPublicId: "wrong", name: "Вклад", slug: "deposit" })
