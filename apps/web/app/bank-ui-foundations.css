@@ -1,0 +1,570 @@
+/*
+ * Bank UI foundations
+ * Visual reference: Sber public, SberBusiness, and SberBank Online pages.
+ * Snapshot: 2026-08-22.
+ *
+ * PT Root UI is bundled under SIL Open Font License 1.1.
+ * It is used across display, text, interface, and online roles.
+ */
+
+@font-face {
+  font-family: "PT Root UI";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url("/fonts/PT-Root-UI_VF.woff2") format("woff2-variations");
+}
+
+:root {
+  /* Typography: font families */
+  --font-family-display: "PT Root UI", Arial, sans-serif;
+  --font-family-text: "PT Root UI", Arial, sans-serif;
+  --font-family-interface: "PT Root UI", Arial, sans-serif;
+  --font-family-online: "PT Root UI", Arial, sans-serif;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Layout: container, grid, and responsive gutters */
+  --layout-container-max: 1440px;
+  --layout-columns: 12;
+  --layout-gutter: 16px;
+  --layout-page-padding: 16px;
+
+  /* Spacing: 4 px base unit */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --space-10: 64px;
+  --space-12: 96px;
+
+  /* Geometry */
+  --radius-0: 0;
+  --radius-2: 8px;
+  --radius-3: 12px;
+  --radius-4: 16px;
+  --radius-6: 24px;
+  --radius-round: 999px;
+  --border-width-default: 1px;
+  --border-width-strong: 2px;
+
+  /* Elevation and layer order */
+  --shadow-level-0: none;
+  --shadow-level-1: 0 2px 8px rgb(23 36 25 / 8%);
+  --shadow-level-2: 0 8px 24px rgb(23 36 25 / 10%);
+  --shadow-level-3: 0 18px 48px rgb(23 36 25 / 14%);
+  --z-sticky: 10;
+  --z-dropdown: 30;
+  --z-modal: 50;
+
+  /* Controls and motion */
+  --control-height-sm: 36px;
+  --control-height-md: 48px;
+  --control-height-lg: 56px;
+  --control-touch-min: 44px;
+  --icon-size-xs: 16px;
+  --icon-size-sm: 20px;
+  --icon-size-md: 24px;
+  --icon-size-lg: 32px;
+  --icon-stroke-regular: 1.75;
+  --icon-stroke-strong: 2;
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-complex: 250ms;
+  --motion-slow: 350ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Responsive boundaries used by the component catalog */
+  --breakpoint-mobile-max: 640px;
+  --breakpoint-tablet-max: 820px;
+  --breakpoint-compact-max: 1180px;
+
+  /* Typography: mobile-first semantic scale */
+  --type-display-xl-size: 40px;
+  --type-display-xl-line: 44px;
+  --type-display-xl-weight: var(--font-weight-semibold);
+  --type-display-xl-tracking: -0.4px;
+
+  --type-display-lg-size: 36px;
+  --type-display-lg-line: 44px;
+  --type-display-lg-weight: var(--font-weight-semibold);
+  --type-display-lg-tracking: -0.3px;
+
+  --type-heading-1-size: 32px;
+  --type-heading-1-line: 40px;
+  --type-heading-1-weight: var(--font-weight-medium);
+  --type-heading-1-tracking: -0.2px;
+
+  --type-heading-2-size: 28px;
+  --type-heading-2-line: 36px;
+  --type-heading-2-weight: var(--font-weight-medium);
+  --type-heading-2-tracking: -0.2px;
+
+  --type-heading-3-size: 24px;
+  --type-heading-3-line: 32px;
+  --type-heading-3-weight: var(--font-weight-medium);
+  --type-heading-3-tracking: -0.1px;
+
+  --type-title-lg-size: 24px;
+  --type-title-lg-line: 32px;
+  --type-title-lg-weight: var(--font-weight-semibold);
+  --type-title-lg-tracking: -0.2px;
+
+  --type-title-md-size: 20px;
+  --type-title-md-line: 28px;
+  --type-title-md-weight: var(--font-weight-semibold);
+  --type-title-md-tracking: -0.1px;
+
+  --type-body-lg-size: 16px;
+  --type-body-lg-line: 24px;
+  --type-body-lg-weight: var(--font-weight-regular);
+  --type-body-lg-tracking: 0;
+
+  --type-body-md-size: 16px;
+  --type-body-md-line: 24px;
+  --type-body-md-weight: var(--font-weight-regular);
+  --type-body-md-tracking: 0;
+
+  --type-body-sm-size: 15px;
+  --type-body-sm-line: 24px;
+  --type-body-sm-weight: var(--font-weight-regular);
+  --type-body-sm-tracking: 0;
+
+  --type-label-lg-size: 16px;
+  --type-label-lg-line: 20px;
+  --type-label-lg-weight: var(--font-weight-medium);
+  --type-label-lg-tracking: 0;
+
+  --type-label-md-size: 14px;
+  --type-label-md-line: 18px;
+  --type-label-md-weight: var(--font-weight-semibold);
+  --type-label-md-tracking: 0;
+
+  --type-caption-size: 13px;
+  --type-caption-line: 20px;
+  --type-caption-weight: var(--font-weight-regular);
+  --type-caption-tracking: 0;
+
+  --type-overline-size: 12px;
+  --type-overline-line: 16px;
+  --type-overline-weight: var(--font-weight-semibold);
+  --type-overline-tracking: 0;
+
+  --type-online-option-size: 17px;
+  --type-online-option-line: 24px;
+  --type-online-option-weight: var(--font-weight-medium);
+  --type-online-option-tracking: 0;
+
+  --type-online-meta-size: 15px;
+  --type-online-meta-line: 20px;
+  --type-online-meta-weight: var(--font-weight-medium);
+  --type-online-meta-tracking: 0;
+
+  /* Color primitives: neutrals */
+  --color-ref-white: #ffffff;
+  --color-ref-black: #000000;
+  --color-ref-ink: #262626;
+  --color-ref-forest-ink: #172419;
+  --color-ref-graphite: #1f1f22;
+  --color-ref-dark: #131518;
+  --color-ref-dark-raised: #171a1e;
+  --color-ref-grey-300: #d6d6d6;
+  --color-ref-grey-100: #e9eff0;
+  --color-ref-surface-soft: #f5f5f5;
+  --color-ref-card-soft: #f5f6f7;
+  --color-ref-surface-cool: #f4f5f6;
+  --color-ref-surface-ghost: #f7f9fa;
+  --color-ref-surface-mint: #eff7f7;
+  --color-ref-surface-catalog: #f7f7f7;
+
+  /* Product tokens: only colors consumed by components */
+  --color-ref-deposit-tint: #e5f4e7;
+  --color-ref-deposit-fill: #118526;
+  --color-ref-deposit-fill-hover: #0a5e1b;
+  --color-ref-deposit-fill-pressed: #0b4217;
+  --color-ref-deposit-action: #0b7220;
+  --color-ref-deposit-hover: #0a5e1b;
+  --color-ref-deposit-pressed: #0b4217;
+
+  --color-ref-invest-tint: #def0f2;
+  --color-ref-invest-action: #137f8b;
+  --color-ref-invest-hover: #0d6974;
+  --color-ref-invest-pressed: #073b41;
+
+  --color-ref-premium-tint: #f7e3ec;
+  --color-ref-premium-action: #a41461;
+  --color-ref-premium-hover: #781d52;
+  --color-ref-premium-pressed: #501436;
+
+  /* Color primitives: supporting and product accents */
+  --color-ref-blue-500: #198cfe;
+  --color-ref-blue-600: #1358bf;
+  --color-ref-blue-700: #0f5498;
+  --color-ref-violet-500: #6600cc;
+  --color-ref-lime-400: #dde231;
+  --color-ref-orange-500: #e35502;
+  --color-ref-orange-700: #d14d00;
+
+  /* Color primitives: feedback surfaces */
+  --color-ref-success-surface: #e0ffe9;
+  --color-ref-success-border: #62f582;
+  --color-ref-warning-surface: #fff5f0;
+  --color-ref-warning-border: #fecdd2;
+  --color-ref-info-surface: #fbf5ff;
+  --color-ref-info-border: #ead0fb;
+  --color-ref-neutral-surface: #f5f5f5;
+  --color-ref-neutral-border: #dcdcdc;
+
+  /* Semantic colors: text */
+  --color-text-primary: var(--color-ref-ink);
+  --color-text-strong: var(--color-ref-forest-ink);
+  --color-text-secondary: rgb(38 38 38 / 70%);
+  --color-text-tertiary: rgb(38 38 38 / 68%);
+  --color-text-disabled: rgb(38 38 38 / 40%);
+  --color-text-inverse: var(--color-ref-white);
+  --color-text-inverse-secondary: rgb(255 255 255 / 72%);
+  --color-text-inverse-muted: rgb(255 255 255 / 40%);
+
+  /* Semantic colors: surfaces and borders */
+  --color-surface-page: var(--color-ref-white);
+  --color-surface-subtle: var(--color-ref-card-soft);
+  --color-surface-muted: var(--color-ref-surface-cool);
+  --color-surface-raised: var(--color-ref-white);
+  --color-surface-input: var(--color-ref-deposit-tint);
+  --color-surface-brand: var(--color-ref-deposit-pressed);
+  --color-surface-inverse: var(--color-ref-dark);
+  --color-surface-inverse-raised: var(--color-ref-dark-raised);
+  --color-surface-overlay: rgb(19 21 24 / 48%);
+  --color-border-subtle: rgb(38 38 38 / 8%);
+  --color-border-default: rgb(38 38 38 / 16%);
+  --color-border-strong: rgb(38 38 38 / 24%);
+  --color-border-inverse: rgb(255 255 255 / 24%);
+
+  /* Semantic colors: action */
+  --color-brand-primary: var(--color-ref-deposit-action);
+  --color-action-fill: var(--color-ref-deposit-fill);
+  --color-action-fill-hover: var(--color-ref-deposit-fill-hover);
+  --color-action-fill-pressed: var(--color-ref-deposit-fill-pressed);
+  --color-action-primary: var(--color-ref-deposit-action);
+  --color-action-primary-hover: var(--color-ref-deposit-hover);
+  --color-action-primary-pressed: var(--color-ref-deposit-pressed);
+  --color-action-primary-disabled: var(--color-ref-deposit-tint);
+  --color-action-on-primary: var(--color-ref-white);
+  --color-link: var(--color-ref-deposit-action);
+  --color-link-hover: var(--color-ref-deposit-hover);
+  --color-link-pressed: var(--color-ref-deposit-pressed);
+  --color-focus-ring: var(--color-ref-ink);
+  --color-field-focus: var(--color-link);
+  --color-selection-outline: var(--color-link);
+  --selection-border-width: 1px;
+  --color-selection: rgb(17 133 38 / 14%);
+
+  /* Semantic colors: feedback */
+  --color-success: var(--color-ref-deposit-action);
+  --color-success-surface: var(--color-ref-success-surface);
+  --color-info: var(--color-ref-blue-600);
+  --color-info-surface: #eef5ff;
+  --color-warning: #c56b00;
+  --color-warning-surface: #fff7e8;
+  --color-rating-gold: #8f6200;
+  --color-rating-gold-surface: #fff3c4;
+  --color-rating-amber: #9f5f00;
+  --color-rating-amber-surface: #fff0d8;
+  --color-rating-orange: #ad4900;
+  --color-rating-orange-surface: #ffeadf;
+  --color-rating-red: #ad2925;
+  --color-rating-red-surface: #fde8e7;
+  --color-rating-burgundy: #721b34;
+  --color-rating-burgundy-surface: #f5e4e9;
+  --color-error: var(--color-ref-orange-500);
+  --color-error-surface: var(--color-ref-warning-surface);
+  --color-premium: var(--color-ref-premium-action);
+  --color-private: var(--color-ref-lime-400);
+
+  /* Soft branded gradients derived from the project palette */
+  --gradient-online-primary: linear-gradient(226.77deg, #0aa44b 0%, #55cc39 80%, #84d508 100%);
+  --gradient-retail-soft: linear-gradient(135deg, rgb(17 133 38 / 14%), rgb(229 244 231 / 30%));
+}
+
+/* Medium scale. Breakpoints are normalized implementation boundaries. */
+@media (min-width: 768px) {
+  :root {
+    --layout-gutter: 24px;
+    --layout-page-padding: 32px;
+    --type-display-xl-size: 52px;
+    --type-display-xl-line: 60px;
+    --type-display-xl-tracking: -0.7px;
+    --type-display-lg-size: 46px;
+    --type-display-lg-line: 52px;
+    --type-heading-1-size: 42px;
+    --type-heading-1-line: 54px;
+    --type-heading-2-size: 32px;
+    --type-heading-2-line: 42px;
+    --type-heading-3-size: 28px;
+    --type-heading-3-line: 36px;
+    --type-body-lg-size: 18px;
+    --type-body-lg-line: 26px;
+  }
+}
+
+/* Large desktop scale, aligned with the audited 1600 px pages. */
+@media (min-width: 1200px) {
+  :root {
+    --layout-gutter: 32px;
+    --layout-page-padding: 48px;
+    --type-display-xl-size: 64px;
+    --type-display-xl-line: 66px;
+    --type-display-xl-tracking: -1px;
+    --type-display-lg-size: 52px;
+    --type-display-lg-line: 60px;
+    --type-display-lg-tracking: 0;
+    --type-heading-1-size: 48px;
+    --type-heading-1-line: 53px;
+    --type-heading-1-weight: var(--font-weight-semibold);
+    --type-heading-1-tracking: -0.6px;
+    --type-heading-2-size: 36px;
+    --type-heading-2-line: 43px;
+    --type-heading-2-weight: var(--font-weight-semibold);
+    --type-heading-2-tracking: -0.4px;
+    --type-heading-3-size: 32px;
+    --type-heading-3-line: 42px;
+    --type-body-lg-size: 19px;
+    --type-body-lg-line: 28px;
+  }
+}
+
+/* Theme aliases. Components should consume semantic tokens only. */
+.ui-theme[data-brand="business"] {
+  --color-brand-primary: var(--color-ref-invest-action);
+  --color-action-fill: var(--color-ref-invest-action);
+  --color-action-fill-hover: var(--color-ref-invest-hover);
+  --color-action-fill-pressed: var(--color-ref-invest-pressed);
+  --color-action-primary: var(--color-ref-invest-action);
+  --color-action-primary-hover: var(--color-ref-invest-hover);
+  --color-action-primary-pressed: var(--color-ref-invest-pressed);
+  --color-action-primary-disabled: var(--color-ref-invest-tint);
+  --color-link: var(--color-ref-invest-action);
+  --color-link-hover: var(--color-ref-invest-hover);
+  --color-link-pressed: var(--color-ref-invest-pressed);
+  --color-selection: rgb(19 127 139 / 14%);
+  --color-surface-input: var(--color-ref-invest-tint);
+  --color-surface-brand: var(--color-ref-invest-pressed);
+  --color-action-on-primary: var(--color-ref-white);
+}
+
+.ui-theme[data-brand="premium"] {
+  --color-brand-primary: var(--color-ref-premium-action);
+  --color-action-fill: var(--color-ref-premium-action);
+  --color-action-fill-hover: var(--color-ref-premium-hover);
+  --color-action-fill-pressed: var(--color-ref-premium-pressed);
+  --color-action-primary: var(--color-ref-premium-action);
+  --color-action-primary-hover: var(--color-ref-premium-hover);
+  --color-action-primary-pressed: var(--color-ref-premium-pressed);
+  --color-action-primary-disabled: var(--color-ref-premium-tint);
+  --color-link: var(--color-ref-premium-action);
+  --color-link-hover: var(--color-ref-premium-hover);
+  --color-link-pressed: var(--color-ref-premium-pressed);
+  --color-selection: rgb(164 20 97 / 14%);
+  --color-action-on-primary: var(--color-ref-white);
+  --color-surface-input: var(--color-ref-premium-tint);
+  --color-surface-brand: var(--color-ref-premium-pressed);
+}
+
+.ui-theme[data-scheme="dark"] {
+  --color-text-primary: var(--color-ref-white);
+  --color-text-strong: var(--color-ref-white);
+  --color-text-secondary: rgb(255 255 255 / 72%);
+  --color-text-tertiary: rgb(255 255 255 / 55%);
+  --color-text-disabled: rgb(255 255 255 / 40%);
+  --color-surface-page: var(--color-ref-dark);
+  --color-surface-subtle: var(--color-ref-dark-raised);
+  --color-surface-muted: var(--color-ref-graphite);
+  --color-border-subtle: rgb(255 255 255 / 8%);
+  --color-border-default: rgb(255 255 255 / 16%);
+  --color-border-strong: rgb(255 255 255 / 24%);
+  --color-focus-ring: var(--color-ref-white);
+}
+
+.ui-theme {
+  --color-selection-outline: var(--color-link);
+  --color-control-hover-border: color-mix(
+    in srgb,
+    var(--color-action-primary) 30%,
+    var(--color-border-default)
+  );
+  --color-control-hover-surface: color-mix(
+    in srgb,
+    var(--color-action-primary-disabled) 28%,
+    var(--color-surface-page)
+  );
+  --color-control-selected-border: color-mix(
+    in srgb,
+    var(--color-action-primary) 42%,
+    var(--color-border-default)
+  );
+  --color-control-selected-surface: color-mix(
+    in srgb,
+    var(--color-action-primary-disabled) 62%,
+    var(--color-surface-page)
+  );
+  --shadow-control-focus: none;
+
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  font-family: var(--font-family-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+/* Typography utilities */
+.ui-display-xl,
+.ui-display-lg,
+.ui-heading-1,
+.ui-heading-2,
+.ui-heading-3,
+.ui-title-lg,
+.ui-title-md {
+  margin: 0;
+  font-family: var(--font-family-display);
+}
+
+.ui-display-xl {
+  font-size: var(--type-display-xl-size);
+  font-weight: var(--type-display-xl-weight);
+  line-height: var(--type-display-xl-line);
+  letter-spacing: var(--type-display-xl-tracking);
+}
+
+.ui-display-lg {
+  font-size: var(--type-display-lg-size);
+  font-weight: var(--type-display-lg-weight);
+  line-height: var(--type-display-lg-line);
+  letter-spacing: var(--type-display-lg-tracking);
+}
+
+.ui-heading-1 {
+  font-size: var(--type-heading-1-size);
+  font-weight: var(--type-heading-1-weight);
+  line-height: var(--type-heading-1-line);
+  letter-spacing: var(--type-heading-1-tracking);
+}
+
+.ui-heading-2 {
+  font-size: var(--type-heading-2-size);
+  font-weight: var(--type-heading-2-weight);
+  line-height: var(--type-heading-2-line);
+  letter-spacing: var(--type-heading-2-tracking);
+}
+
+.ui-heading-3 {
+  font-size: var(--type-heading-3-size);
+  font-weight: var(--type-heading-3-weight);
+  line-height: var(--type-heading-3-line);
+  letter-spacing: var(--type-heading-3-tracking);
+}
+
+.ui-title-lg {
+  font-size: var(--type-title-lg-size);
+  font-weight: var(--type-title-lg-weight);
+  line-height: var(--type-title-lg-line);
+  letter-spacing: var(--type-title-lg-tracking);
+}
+
+.ui-title-md {
+  font-size: var(--type-title-md-size);
+  font-weight: var(--type-title-md-weight);
+  line-height: var(--type-title-md-line);
+  letter-spacing: var(--type-title-md-tracking);
+}
+
+.ui-body-lg,
+.ui-body-md,
+.ui-body-sm,
+.ui-label-lg,
+.ui-label-md,
+.ui-caption,
+.ui-overline {
+  margin: 0;
+  font-family: var(--font-family-text);
+}
+
+.ui-body-lg {
+  font-size: var(--type-body-lg-size);
+  font-weight: var(--type-body-lg-weight);
+  line-height: var(--type-body-lg-line);
+  letter-spacing: var(--type-body-lg-tracking);
+}
+
+.ui-body-md {
+  font-size: var(--type-body-md-size);
+  font-weight: var(--type-body-md-weight);
+  line-height: var(--type-body-md-line);
+  letter-spacing: var(--type-body-md-tracking);
+}
+
+.ui-body-sm {
+  font-size: var(--type-body-sm-size);
+  font-weight: var(--type-body-sm-weight);
+  line-height: var(--type-body-sm-line);
+  letter-spacing: var(--type-body-sm-tracking);
+}
+
+.ui-label-lg {
+  font-size: var(--type-label-lg-size);
+  font-weight: var(--type-label-lg-weight);
+  line-height: var(--type-label-lg-line);
+  letter-spacing: var(--type-label-lg-tracking);
+}
+
+.ui-label-md {
+  font-size: var(--type-label-md-size);
+  font-weight: var(--type-label-md-weight);
+  line-height: var(--type-label-md-line);
+  letter-spacing: var(--type-label-md-tracking);
+}
+
+.ui-caption {
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
+  line-height: var(--type-caption-line);
+  letter-spacing: var(--type-caption-tracking);
+}
+
+.ui-overline {
+  font-size: var(--type-overline-size);
+  font-weight: var(--type-overline-weight);
+  line-height: var(--type-overline-line);
+  letter-spacing: var(--type-overline-tracking);
+}
+
+.ui-online-option,
+.ui-online-meta {
+  margin: 0;
+  font-family: var(--font-family-online);
+}
+
+.ui-online-option {
+  font-size: var(--type-online-option-size);
+  font-weight: var(--type-online-option-weight);
+  line-height: var(--type-online-option-line);
+  letter-spacing: var(--type-online-option-tracking);
+}
+
+.ui-online-meta {
+  font-size: var(--type-online-meta-size);
+  font-weight: var(--type-online-meta-weight);
+  line-height: var(--type-online-meta-line);
+  letter-spacing: var(--type-online-meta-tracking);
+}
+
+.ui-prose {
+  max-inline-size: 68ch;
+}

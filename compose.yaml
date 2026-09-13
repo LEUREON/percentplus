@@ -1,0 +1,50 @@
+name: bank-scanner
+
+services:
+  postgres:
+    image: postgres:18.4-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bank_scanner}
+      POSTGRES_USER: ${POSTGRES_USER:-bank_scanner_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_admin_local}
+      POSTGRES_INITDB_ARGS: --data-checksums --encoding=UTF8
+      TZ: UTC
+      PGTZ: UTC
+      MIGRATION_DB_USER: ${MIGRATION_DB_USER:-bank_scanner_migrator}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:-change_me_migrator_local}
+      APP_DB_USER: ${APP_DB_USER:-bank_scanner_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-change_me_app_local}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - max_connections=100
+      - -c
+      - idle_in_transaction_session_timeout=30s
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - track_io_timing=on
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    shm_size: 256mb
+    stop_grace_period: 30s
+
+volumes:
+  postgres_data:
+    name: bank-scanner-postgres-data

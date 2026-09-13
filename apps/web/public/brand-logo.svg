@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="144" viewBox="0 0 520 144" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Процент Плюс</title>
+  <g transform="translate(0 8) scale(2)">
+  <defs>
+    <linearGradient id="brand-green" x1="8" y1="0" x2="56" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#159438"/>
+      <stop offset="1" stop-color="#086B2B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#brand-green)"/>
+  <circle cx="19" cy="20" r="7" stroke="#FFF" stroke-width="6"/>
+  <path d="M13 51 48 13" stroke="#FFF" stroke-width="8" stroke-linecap="round"/>
+  <path d="M44.5 35v18M35.5 44h18" stroke="#FFF" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="67" font-weight="700" letter-spacing="-1.8">
+    <text x="149" y="68" fill="#14291D">Процент</text>
+    <text x="149" y="128" fill="#0B802D">Плюс</text>
+  </g>
+</svg>

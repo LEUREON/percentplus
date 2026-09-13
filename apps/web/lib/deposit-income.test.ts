@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+
+import { calculateNominalIncome } from "./deposit-income";
+
+describe("calculateNominalIncome", () => {
+  it("calculates simple nominal income for the selected amount and term", () => {
+    expect(calculateNominalIncome({ amount: 500_000, nominalRate: 16.53, termDays: 365 })).toBe(
+      82_650
+    );
+  });
+
+  it("rounds the displayed result to whole rubles", () => {
+    expect(calculateNominalIncome({ amount: 50_000, nominalRate: 13.6, termDays: 120 })).toBe(
+      2_236
+    );
+  });
+
+  it("returns zero for an unusable calculation input", () => {
+    expect(calculateNominalIncome({ amount: 0, nominalRate: 13, termDays: 365 })).toBe(0);
+    expect(calculateNominalIncome({ amount: 100_000, nominalRate: -1, termDays: 365 })).toBe(0);
+  });
+});

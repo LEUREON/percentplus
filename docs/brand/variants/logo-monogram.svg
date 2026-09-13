@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="144" viewBox="0 0 520 144" fill="none" role="img" aria-labelledby="title-b">
+<title id="title-b">Процент Плюс — монограмма</title>
+<g transform="translate(0 8) scale(2)">
+<rect width="64" height="64" rx="20" fill="#E5F3E9"/>
+<path d="M13 47V18h22v29" stroke="#0B802D" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M48 27v16M40 35h16" stroke="#0B802D" stroke-width="5" stroke-linecap="round"/>
+</g>
+<g font-family="Arial, Helvetica, sans-serif" font-size="67" font-weight="700" letter-spacing="-1.8">
+<text x="149" y="68" fill="#14291D">Процент</text>
+<text x="149" y="128" fill="#0B802D">Плюс</text>
+</g>
+</svg>

@@ -1,0 +1,2722 @@
+/* Процент Плюс integration. Component visuals come from the BankUI source files. */
+:root {
+  --primary: var(--color-action-primary);
+  --primary-hover: var(--color-action-primary-hover);
+  --primary-active: var(--color-action-primary-pressed);
+  --primary-light: var(--color-selection);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-error);
+  --bg-main: var(--color-surface-page);
+  --bg-card: var(--color-surface-page);
+  --bg-muted: var(--color-surface-muted);
+  --bg-subtle: var(--color-surface-subtle);
+  --text-heading: var(--color-text-primary);
+  --text-main: var(--color-text-primary);
+  --text-muted: var(--color-text-secondary);
+  --text-subtle: var(--color-text-tertiary);
+  --border-light: var(--color-border-subtle);
+  --border-main: var(--color-border-default);
+  --border-focus: var(--color-selection-outline);
+  --shadow-sm: var(--shadow-level-0);
+  --shadow-md: var(--shadow-level-1);
+  --shadow-lg: var(--shadow-level-2);
+  --shadow-primary: var(--shadow-level-0);
+  --radius-sm: var(--radius-2);
+  --radius-md: var(--radius-3);
+  --radius-lg: var(--radius-4);
+  --radius-xl: var(--radius-6);
+  --nova-blue: var(--color-action-primary);
+  --nova-blue-dark: var(--color-action-primary-hover);
+  --nova-blue-soft: var(--preview-tint);
+  --nova-navy: var(--color-text-primary);
+  --deposits-accent: var(--color-action-primary);
+  --deposits-accent-dark: var(--color-action-primary-hover);
+  --deposits-accent-soft: var(--preview-tint);
+  --deposits-background: var(--color-surface-page);
+  --deposits-border: var(--color-border-default);
+  --deposits-muted: var(--color-text-secondary);
+  --deposits-navy: var(--color-text-primary);
+  --deposits-shadow: var(--shadow-level-1);
+}
+
+html,
+body {
+  min-width: 320px;
+  margin: 0;
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  font-family: var(--font-family-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body *,
+body *::before,
+body *::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-family-interface);
+  letter-spacing: 0;
+}
+
+.bank-site-header {
+  position: sticky;
+  z-index: calc(var(--z-sticky) + 10);
+  top: -24px;
+  isolation: isolate;
+  padding: 24px 0 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.bank-site-header::after {
+  content: none;
+}
+
+.bank-site-header__inner,
+.catalog-container,
+.site-footer__inner,
+.deposit-product-shell {
+  width: min(calc(100% - 96px), var(--layout-container-max));
+  max-width: var(--layout-container-max);
+  margin-inline: auto;
+}
+
+.bank-site-header__inner {
+  position: relative;
+  z-index: 1;
+  width: min(calc(100% - 64px), 1480px);
+  max-width: 1480px;
+  pointer-events: auto;
+}
+
+.bank-site-header__mobile {
+  display: none;
+}
+.bank-navigation-desktop {
+  --bank-menu-surface: color-mix(in srgb, var(--color-surface-page) 97%, var(--color-text-primary));
+  width: 100%;
+  overflow: hidden;
+  background: var(--bank-menu-surface);
+}
+.bank-navigation-desktop .bank-navigation-main {
+  position: relative;
+  z-index: 2;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+  gap: 16px;
+  background: var(--bank-menu-surface);
+}
+.bank-navigation-desktop .bank-nav-brand {
+  justify-self: start;
+}
+.bank-navigation-desktop .bank-nav-links {
+  justify-self: center;
+}
+.bank-navigation-desktop .bank-nav-actions {
+  justify-self: end;
+}
+.bank-navigation-desktop .bank-market-strip {
+  position: relative;
+  z-index: 1;
+  max-height: 72px;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    max-height 280ms ease,
+    min-height 280ms ease,
+    opacity 180ms ease,
+    transform 280ms ease;
+}
+.bank-site-header.is-condensed .bank-navigation-desktop .bank-market-strip {
+  min-height: 0;
+  max-height: 0;
+  border-top-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-64px);
+}
+.bank-nav-brand strong {
+  letter-spacing: 0;
+}
+.bank-nav-link {
+  text-decoration: none;
+}
+.bank-nav-icon-action {
+  position: relative;
+  text-decoration: none;
+}
+.bank-nav-icon-action[aria-label^="Избранное"] {
+  color: var(--color-action-primary);
+}
+.bank-favorites-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: inline-flex;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid var(--bank-menu-surface, var(--color-surface-page));
+  border-radius: 50%;
+  color: var(--color-action-on-primary);
+  background: var(--color-action-fill);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.bank-favorites-count > span {
+  display: block;
+  line-height: 1;
+  transform: translate(0.25px, 0.5px);
+}
+
+.bank-mobile-service-actions a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  background: transparent;
+  font: inherit;
+  text-decoration: none;
+}
+
+.bank-mobile-profile-action {
+  gap: 8px;
+  padding: 10px 11px;
+  border-color: var(--color-border-subtle) !important;
+  text-align: left;
+}
+
+.bank-mobile-profile-action > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.bank-mobile-profile-action strong {
+  font-size: 12px;
+}
+.bank-mobile-profile-action small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.bank-mobile-consultation-action {
+  gap: 8px;
+  color: var(--color-action-on-primary) !important;
+  background: var(--color-action-fill) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.catalog-page,
+.deposits-page,
+.rates-page,
+.banks-directory,
+.consultation-hub,
+.auth-page,
+.favorites-page,
+.account-page,
+.deposit-product-page {
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  font-family: var(--font-family-text);
+}
+
+.deposit-category-hero {
+  margin: 0 !important;
+  padding: 0;
+  background: var(--color-surface-page);
+}
+
+.deposits-page .catalog-container {
+  width: min(calc(100% - 96px), var(--layout-container-max));
+  max-width: var(--layout-container-max);
+}
+
+.deposit-category-hero__panel,
+.deposits-page .deposit-category-hero__panel {
+  min-height: 0;
+  display: block;
+  padding: 58px 0 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.deposit-category-hero__copy,
+.deposits-page .deposit-category-hero__copy {
+  width: auto;
+  max-width: 760px;
+  padding: 0;
+}
+
+.deposit-category-hero__copy h1,
+.deposits-page .deposit-category-hero__copy h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-size: var(--type-heading-1-size);
+  font-weight: var(--type-heading-1-weight);
+  line-height: var(--type-heading-1-line);
+  letter-spacing: var(--type-heading-1-tracking);
+}
+
+.deposit-category-hero__copy p,
+.deposits-page .deposit-category-hero__copy p {
+  max-width: 680px;
+  margin: 12px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-lg-size);
+  line-height: var(--type-body-lg-line);
+}
+
+.deposit-category-hero__art {
+  display: none;
+}
+
+.deposits-page .catalog-top-filter {
+  margin: 0 0 40px;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: 0 14px 40px rgb(23 36 25 / 7%);
+}
+
+.deposits-page.deposits-page .catalog-top-filter__primary {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  grid-template-rows: auto 1fr;
+  align-items: stretch;
+  gap: 14px 20px;
+  padding: 24px;
+  border: 0;
+}
+
+.catalog-top-filter__primary > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.catalog-top-filter__intro {
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.catalog-top-filter__intro h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.catalog-top-filter__intro p {
+  margin: 3px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.catalog-top-filter__fields {
+  min-width: 0;
+  display: grid;
+  grid-column: 1;
+  grid-row: 2;
+  grid-template-columns: 1.08fr 1.1fr 0.86fr 0.92fr;
+  gap: 12px;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__fields > .catalog-filter-control {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.deposits-page.deposits-page
+  .catalog-top-filter__fields
+  > .catalog-filter-control
+  > span:first-child {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__amount .catalog-filter-input {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-surface-page);
+  transition:
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
+}
+
+.deposits-page.deposits-page .catalog-top-filter__amount .catalog-filter-input:focus-within {
+  border-color: var(--color-action-primary);
+  box-shadow: none;
+}
+
+.deposits-page.deposits-page
+  .catalog-top-filter__amount
+  .catalog-filter-input
+  input:not([type="hidden"]) {
+  min-width: 0;
+  width: 100%;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--color-text-primary);
+  background: transparent;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__amount .catalog-filter-input i {
+  padding: 0;
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.deposits-page .catalog-top-filter__fields .site-select {
+  width: 100%;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__fields .site-select__trigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 40px 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__fields .site-select__trigger:hover,
+.deposits-page.deposits-page
+  .catalog-top-filter__fields
+  .site-select__trigger[aria-expanded="true"] {
+  border-color: var(--color-action-primary);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+
+.deposits-page.deposits-page .catalog-top-filter__fields .site-select__trigger:focus-visible {
+  box-shadow: none;
+}
+
+.deposits-page .catalog-top-filter__fields .site-select__trigger svg {
+  right: 16px;
+  color: var(--color-text-secondary);
+}
+.deposits-page .catalog-top-filter__primary .catalog-term-field:not(.is-custom),
+.deposits-page .catalog-top-filter__primary .catalog-term-field:not(.is-custom) .site-select,
+.deposits-page
+  .catalog-top-filter__primary
+  .catalog-term-field:not(.is-custom)
+  .site-select__trigger {
+  width: 100%;
+}
+.deposits-page .catalog-top-filter__primary .catalog-term-field:not(.is-custom) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.catalog-top-filter__summary {
+  min-width: 0;
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--color-surface-subtle);
+}
+
+.catalog-top-filter__summary > span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.catalog-top-filter__summary-count {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.catalog-top-filter__summary-count strong {
+  font-family: var(--font-family-display);
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 42px;
+}
+
+.catalog-top-filter__summary-count small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__summary .catalog-top-filter__submit {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 12px 0 0;
+  padding: 0 18px;
+  border: 1px solid var(--color-action-primary);
+  border-radius: 10px;
+  color: var(--color-action-on-primary);
+  background: var(--color-action-fill);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-base) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.deposits-page .catalog-top-filter__submit:hover {
+  background: var(--color-action-fill-hover);
+}
+.deposits-page .catalog-top-filter__submit:active {
+  transform: translateY(1px);
+}
+
+.deposits-page .catalog-top-filter__advanced {
+  margin: 0;
+  overflow: hidden;
+  border: 0 !important;
+  border-top: 1px solid var(--color-border-subtle) !important;
+  border-radius: 0 0 var(--radius-4) var(--radius-4);
+  background: transparent;
+}
+
+.deposits-page .catalog-top-filter__advanced-trigger {
+  width: 100%;
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: 32px auto minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 0 0 var(--radius-4) var(--radius-4);
+  color: var(--color-text-primary);
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deposits-page .catalog-top-filter__advanced-trigger:hover {
+  color: var(--color-action-primary);
+  background: var(--color-surface-muted);
+}
+.catalog-top-filter__advanced-icon {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 10px;
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.deposits-page .catalog-top-filter__advanced-trigger > .catalog-top-filter__advanced-icon,
+.deposits-page .catalog-top-filter__advanced-trigger > .catalog-top-filter__advanced-chevron {
+  position: static;
+  inset: auto;
+}
+.deposits-page .catalog-top-filter__advanced-trigger > span {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+.catalog-top-filter__advanced-trigger small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.catalog-top-filter__advanced-chevron {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+.catalog-top-filter__advanced.is-open .catalog-top-filter__advanced-chevron {
+  transform: rotate(180deg);
+}
+
+.deposits-page .catalog-top-filter__advanced-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 20px 24px 22px;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-page);
+}
+
+.deposits-page .catalog-filter-card,
+.deposits-page .catalog-top-filter__banks-section {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px;
+  border: 0;
+  border-left: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card {
+  min-height: 0;
+  border: 0;
+  border-left: 1px solid var(--color-border-subtle);
+  border-radius: 0;
+  background: transparent;
+}
+
+.deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:first-child {
+  border-left: 0;
+}
+
+.deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:nth-child(3) {
+  padding-right: 0;
+}
+
+.deposits-page .catalog-filter-card h3 {
+  margin: 0 0 14px;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-management-buttons {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-management-button {
+  min-height: 42px;
+  padding: 0 10px;
+  border-color: var(--color-border-subtle);
+  border-radius: 9px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-page);
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-management-button:hover,
+.deposits-page .catalog-top-filter__advanced-body .catalog-management-button.is-active {
+  border-color: color-mix(in srgb, var(--color-action-primary) 34%, var(--color-border-subtle));
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-management-button > svg {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+  padding: 5px;
+  border-color: var(--color-border-subtle);
+  border-radius: 7px;
+  color: var(--color-action-primary);
+  background: var(--color-surface-subtle);
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-filter-stack {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-filter-control {
+  gap: 6px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-filter-control > span:first-child,
+.deposits-page
+  .catalog-top-filter__advanced-body
+  .catalog-filter-stack
+  .catalog-filter-control
+  > span:first-child,
+.deposits-page .catalog-top-filter__advanced-body .catalog-range-fields > label > span:first-child {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__advanced-body .site-select__trigger,
+.deposits-page.deposits-page .catalog-top-filter__advanced-body .catalog-filter-input,
+.deposits-page.deposits-page .catalog-top-filter__advanced-body .deposit-bank-filter__search {
+  height: 44px;
+  min-height: 44px;
+  border-color: var(--color-border-default);
+  border-radius: 9px;
+  background: var(--color-surface-page);
+  font-size: 13px;
+}
+
+.deposits-page.deposits-page .catalog-top-filter__advanced-body .catalog-filter-input input,
+.deposits-page.deposits-page .catalog-top-filter__advanced-body .deposit-bank-filter__search input {
+  height: 42px;
+  font-size: 13px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-non-resident-filter {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top-color: var(--color-border-subtle);
+}
+
+.deposits-page
+  .catalog-top-filter__advanced-body
+  .catalog-filter-card:nth-child(3)
+  .catalog-filter-stack {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.deposits-page .catalog-top-filter__advanced-body .catalog-range-fields {
+  gap: 6px;
+}
+
+.deposits-page .catalog-top-filter__banks-section {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--color-border-subtle);
+  border-left: 0;
+}
+
+.deposits-page .catalog-top-filter__advanced-body > .catalog-top-filter__banks-section {
+  border-top: 1px solid var(--color-border-subtle);
+  border-left: 0;
+}
+
+.deposits-page .catalog-top-filter__banks-section h3 {
+  margin: 12px 0 0;
+}
+
+.deposits-page .catalog-top-filter__banks-section .deposit-bank-filter {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 0;
+}
+
+.deposits-page .catalog-top-filter__banks-section .deposit-bank-filter__list {
+  min-width: 0;
+  height: 82px;
+  max-height: 82px;
+  margin: 0;
+  padding-right: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 36px;
+  gap: 0 8px;
+}
+
+.deposits-page .catalog-top-filter__banks-section .deposit-bank-filter__list label {
+  min-width: 0;
+  min-height: 36px;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.deposits-page
+  .catalog-top-filter__banks-section
+  .deposit-bank-filter__list
+  label
+  > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-select__trigger {
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+
+.site-select__trigger:hover {
+  border-color: var(--color-control-hover-border);
+  background: var(--color-control-hover-surface);
+}
+
+.site-select__trigger[aria-expanded="true"],
+.site-select__trigger:focus-visible {
+  border-color: var(--color-selection-outline);
+  background: var(--color-surface-page);
+  box-shadow: var(--shadow-control-focus);
+}
+
+.site-select__menu {
+  padding: 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-level-2);
+}
+.site-select__option {
+  min-height: 42px;
+  border-radius: var(--radius-2);
+  color: var(--color-text-primary);
+  background: transparent;
+  font-weight: 500;
+}
+.site-select__option:hover,
+.site-select__option:focus-visible {
+  color: var(--color-text-primary);
+  background: var(--color-control-hover-surface);
+  box-shadow: inset 0 0 0 var(--selection-border-width) var(--color-selection-outline);
+}
+.site-select__option.is-selected {
+  color: var(--color-action-primary);
+  background: var(--color-control-selected-surface);
+  box-shadow: inset 0 0 0 1px var(--color-control-selected-border);
+}
+
+.catalog-content {
+  padding: 0 0 72px !important;
+  background: var(--color-surface-page);
+}
+.catalog-results__topbar {
+  margin: 0 0 20px !important;
+}
+.catalog-results__topbar h2 {
+  margin: 0 !important;
+  color: var(--color-text-primary) !important;
+  font-family: var(--font-family-display);
+  font-size: 32px !important;
+  font-weight: 600 !important;
+  line-height: 42px;
+}
+.catalog-results__topbar small {
+  color: var(--color-text-secondary) !important;
+  font-size: 13px;
+}
+.catalog-results__controls {
+  gap: 12px !important;
+}
+.catalog-sort-control label {
+  color: var(--color-text-secondary);
+}
+.catalog-active-filter {
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-2);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.catalog-active-filter:hover {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.catalog-active-filters__clear {
+  color: var(--color-action-primary);
+}
+.catalog-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.catalog-empty {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle);
+}
+.catalog-disclaimer {
+  color: var(--color-text-tertiary);
+}
+
+.deposit-bank-mark.bank-mark {
+  position: relative;
+  overflow: hidden;
+  text-decoration: none;
+}
+.deposit-bank-mark.bank-mark img {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
+  object-fit: contain;
+  background: var(--color-surface-page);
+}
+.deposit-bank-symbol > a {
+  display: inline-flex;
+  border-radius: 15px;
+  text-decoration: none;
+}
+.deposit-bank-name {
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deposit-bank-rating > span {
+  color: currentColor;
+}
+.deposit-offer-card[data-featured="true"] {
+  border-color: color-mix(in srgb, var(--color-action-primary) 20%, var(--color-border-subtle));
+}
+.deposit-condition small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deposit-details-load-note {
+  margin: 18px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+/* Existing page compositions consume the exact BankUI component tokens. */
+.home-start .deposit-category-hero__panel {
+  min-height: 0;
+  padding: 58px 0 32px;
+}
+.home-start .deposit-category-hero__copy p {
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-lg-size);
+  font-weight: 400;
+  line-height: var(--type-body-lg-line);
+}
+.home-start .hp-cat-card {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.home-start .hp-cat-card:hover {
+  border-color: color-mix(in srgb, var(--color-action-primary) 24%, var(--color-border-subtle));
+  box-shadow: var(--shadow-level-1);
+}
+.home-start .hp-cat-card__icon,
+.home-start__principles article > span {
+  border-color: var(--color-border-subtle);
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.home-start .hp-cat-card__title,
+.home-start__principles strong {
+  color: var(--color-text-primary);
+}
+.home-start .hp-cat-card__desc,
+.home-start__principles p {
+  color: var(--color-text-secondary);
+}
+.home-start .hp-cat-card__btn {
+  background: var(--color-action-fill);
+  box-shadow: none;
+}
+.home-start .hp-cat-card:hover .hp-cat-card__btn {
+  background: var(--color-action-primary-hover);
+  box-shadow: none;
+}
+.home-start__principles {
+  border-color: var(--color-border-subtle);
+}
+.home-start__principles article + article {
+  border-color: var(--color-border-subtle);
+}
+
+.rates-page .rates-page__hero,
+.banks-directory .banks-directory__hero {
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface-page);
+}
+.rates-page .rates-page__hero-panel,
+.banks-directory .banks-directory__hero-panel {
+  min-height: 0;
+  display: block;
+  padding: 58px 0 32px;
+}
+.rates-page .deposit-category-hero__copy,
+.banks-directory .deposit-category-hero__copy {
+  width: auto;
+  max-width: 760px;
+}
+.rates-page .deposit-category-hero__copy h1,
+.banks-directory .deposit-category-hero__copy h1 {
+  color: var(--color-text-primary);
+  font-size: var(--type-heading-1-size);
+  font-weight: var(--type-heading-1-weight);
+  line-height: var(--type-heading-1-line);
+}
+.rates-page .deposit-category-hero__copy p,
+.banks-directory .deposit-category-hero__copy p {
+  max-width: 680px;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-lg-size);
+  line-height: var(--type-body-lg-line);
+}
+.rates-page .rates-page__hero-art,
+.banks-directory .banks-directory__hero-art {
+  display: none;
+}
+
+.rates-page .rates-search,
+.banks-directory .bank-search {
+  min-height: 84px;
+  margin: 0 0 38px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: var(--shadow-level-0);
+}
+.rates-page .rates-search > span,
+.banks-directory .bank-search > label {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.rates-page .rates-search > div,
+.banks-directory .bank-search input {
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-3);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.rates-page .rates-search > div:focus-within,
+.banks-directory .bank-search input:focus {
+  border-color: var(--color-selection-outline);
+  box-shadow: none;
+}
+.banks-directory .bank-search button {
+  min-height: 48px;
+  border-radius: var(--radius-3);
+  background: var(--color-action-fill);
+}
+
+.rates-page .rates-page__content,
+.banks-directory .banks-directory__content {
+  padding: 0 0 88px;
+  background: var(--color-surface-page);
+}
+.rates-page .rates-section,
+.rates-page .rates-popular-currencies {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.rates-page .rates-section__heading h2,
+.banks-directory .banks-directory__heading h2 {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.rates-page .rates-section__heading p,
+.rates-page .rates-section__heading > span,
+.banks-directory .banks-directory__heading small {
+  color: var(--color-text-secondary);
+}
+.rates-page .popular-currency-card {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.rates-page .popular-currency-card:hover {
+  border-color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.rates-page .popular-currency-card:focus-visible {
+  border-color: var(--color-selection-outline);
+  box-shadow: none;
+}
+.rates-page .popular-currency-card__name strong {
+  color: var(--color-text-primary);
+}
+.rates-page .popular-currency-card__name small,
+.rates-page .popular-currency-card__value i {
+  color: var(--color-text-secondary);
+}
+.rates-page .popular-currency-card__value {
+  color: var(--color-action-primary);
+}
+.rates-page .currency-converter {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-subtle);
+  box-shadow: none;
+}
+.rates-page .currency-converter__field > span,
+.rates-page .currency-converter__result > span {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.rates-page .currency-converter input,
+.rates-page .currency-converter select {
+  border-color: var(--color-border-default);
+  border-radius: var(--radius-3);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.rates-page .currency-converter input:focus,
+.rates-page .currency-converter select:focus {
+  border-color: var(--color-selection-outline);
+  box-shadow: none;
+}
+.rates-page .currency-converter__swap {
+  border-color: var(--color-border-default);
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.rates-page .currency-converter__swap:hover {
+  border-color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.rates-page .currency-converter__result {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--color-surface-page);
+}
+.rates-page .currency-converter__result strong {
+  color: var(--color-text-primary);
+  letter-spacing: 0;
+}
+.rates-page .currency-converter__result small {
+  color: var(--color-text-secondary);
+}
+.rates-page .benchmark-card {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.rates-page .benchmark-card:hover {
+  border-color: color-mix(in srgb, var(--color-action-primary) 24%, var(--color-border-subtle));
+  box-shadow: var(--shadow-level-1);
+}
+.rates-page .benchmark-card > strong,
+.rates-page .benchmark-card a {
+  color: var(--color-action-primary);
+}
+.rates-page .currency-table-wrap {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  box-shadow: none;
+}
+.rates-page .currency-table tbody tr:hover {
+  background: var(--preview-tint);
+}
+
+.banks-directory .banks-directory__heading > span,
+.banks-directory .bank-directory-card__badge {
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+}
+.banks-directory .bank-directory-card {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.banks-directory .bank-directory-card:hover {
+  border-color: var(--color-action-primary);
+  box-shadow: var(--shadow-level-1);
+}
+.banks-directory .bank-directory-card__mark {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.banks-directory .bank-directory-card h3,
+.banks-directory .bank-directory-card__metric dd strong {
+  color: var(--color-text-primary);
+  letter-spacing: 0;
+}
+.banks-directory .bank-directory-card__meta,
+.banks-directory .bank-directory-card__metric dt,
+.banks-directory .bank-directory-card__metric dd small {
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+}
+.banks-directory .bank-directory-card__btn-view {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-on-primary);
+  background: var(--color-action-fill);
+}
+.banks-directory .bank-directory-card:hover .bank-directory-card__btn-view {
+  border-color: var(--color-action-primary-hover);
+  background: var(--color-action-primary-hover);
+}
+.banks-directory .bank-directory-card__deposit-link {
+  color: var(--color-action-primary);
+}
+.banks-directory .bank-directory-card__deposit-link:hover {
+  color: var(--color-action-primary-hover);
+  background: var(--preview-tint);
+}
+
+.consultation-hub {
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.consultation-hero .deposit-category-hero__panel {
+  min-height: 0;
+  padding: 58px 0 32px;
+}
+.consultation-hero .deposit-category-hero__copy h1 {
+  color: var(--color-text-primary);
+  font-size: var(--type-heading-1-size);
+  font-weight: var(--type-heading-1-weight);
+  line-height: var(--type-heading-1-line);
+}
+.consultation-content {
+  padding: 32px 0 72px;
+  background: var(--color-surface-subtle);
+}
+.consultation-section-heading h2,
+.consultation-process h2,
+.consultation-hub .consultation-choice-card h3,
+.consultation-hub .consultation-process-list h3,
+.consultation-hub .consultation-hub__note strong {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+}
+.consultation-section-heading p,
+.consultation-hub .consultation-choice-card__label,
+.consultation-hub .consultation-choice-card p,
+.consultation-hub .consultation-process-list p,
+.consultation-hub .consultation-hub__note p {
+  color: var(--color-text-secondary);
+}
+.consultation-hub .consultation-choice-card,
+.consultation-hub .consultation-process-list li,
+.consultation-hub .consultation-process-list li:first-child {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.consultation-hub .consultation-choice-card:hover {
+  border-color: var(--color-action-primary);
+  box-shadow: var(--shadow-level-1);
+}
+.consultation-hub .consultation-choice-card__icon,
+.consultation-hub .consultation-process-list > li > span {
+  border-color: var(--color-border-subtle);
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+.consultation-hub .consultation-choice-card__action {
+  color: var(--color-action-primary);
+}
+.consultation-process {
+  border-color: var(--color-border-subtle);
+}
+.consultation-hub .consultation-hub__note {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--preview-tint);
+}
+.consultation-hub .consultation-hub__note-icon {
+  border-color: var(--color-border-subtle);
+  color: var(--color-action-primary);
+  background: var(--color-surface-page);
+}
+.consultation-hub .consultation-hub__note a {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-primary);
+  background: var(--color-surface-page);
+}
+.consultation-hub .consultation-hub__note a:hover {
+  border-color: var(--color-action-primary-hover);
+  color: var(--color-action-primary-hover);
+  background: var(--color-surface-page);
+}
+
+.auth-page {
+  padding: 46px 0 72px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.auth-page .auth-page__shell {
+  width: min(calc(100% - 96px), 1188px);
+}
+.auth-page .auth-page__intro .home-eyebrow {
+  color: var(--color-action-primary);
+  letter-spacing: 0;
+}
+.auth-page .auth-page__intro h2 {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.auth-page .auth-page__intro > .auth-page__intro-copy > p {
+  color: var(--color-text-secondary);
+}
+.auth-page .auth-card {
+  padding: 32px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+  box-shadow: var(--shadow-level-2);
+}
+.auth-page .auth-card__switch {
+  display: flex;
+  gap: 4px;
+  padding: 0 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-default);
+  border-radius: 0;
+  background: transparent;
+}
+.auth-page .auth-card__switch button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+}
+.auth-page .auth-card__switch button.is-active,
+.auth-page .auth-card__switch button[data-selected="true"] {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-primary);
+  background: var(--color-surface-page);
+  box-shadow: none;
+}
+.auth-page .auth-card__heading > small {
+  color: var(--color-action-primary);
+  letter-spacing: 0;
+}
+.auth-page .auth-card__heading h1 {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.auth-page .auth-card__heading p {
+  color: var(--color-text-secondary);
+}
+.auth-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.auth-form__password-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.auth-form__password-field > small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.auth-page .auth-form .form-field {
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.auth-page .auth-form .field-shell {
+  min-height: var(--control-height-lg);
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-3);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+.auth-page .auth-form .field-shell:focus-within {
+  border-color: var(--color-selection-outline);
+  outline: 0;
+  box-shadow: none;
+}
+.auth-page .auth-form .field-shell input:not([type="checkbox"]) {
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.auth-page .auth-form__agreement {
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-2);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle);
+}
+.auth-page .auth-form__agreement input {
+  accent-color: var(--color-action-primary);
+}
+.auth-form__submit {
+  width: 100%;
+  margin-top: 24px;
+  justify-content: space-between;
+}
+.auth-form__submit > span {
+  margin-left: 8px;
+  font-size: 20px;
+}
+.auth-page .form-message {
+  margin-top: 24px;
+}
+
+.ui-button--primary,
+.ui-button--secondary,
+.ui-button--outline,
+.ui-button--ghost,
+.ui-button--sm,
+.ui-button--md,
+.ui-button--lg {
+  all: unset;
+}
+
+.bank-ad-slot {
+  display: flex;
+  min-height: 108px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--radius-4);
+  color: var(--color-text-tertiary);
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.configured-ad-container {
+  margin-top: 20px;
+}
+
+.configured-ad {
+  min-height: 84px;
+  border: 1px solid #d8e6dc;
+  border-radius: 16px;
+  background: #f5faf6;
+  overflow: hidden;
+}
+
+.configured-ad > a,
+.configured-ad > div {
+  min-height: inherit;
+  padding: 14px 18px;
+  color: inherit;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  text-decoration: none;
+}
+
+.configured-ad__image {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.configured-ad__copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.configured-ad__copy small {
+  color: #698071;
+  font-size: 10px;
+}
+
+.configured-ad__copy strong {
+  color: #1e2b21;
+  font-size: 15px;
+}
+
+.configured-ad__copy > span {
+  color: #5c6c61;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.configured-ad b {
+  color: #087a23;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.configured-ad--catalog_inline {
+  min-height: 76px;
+  border-radius: 14px;
+}
+
+.configured-ad--embed {
+  position: relative;
+  padding-top: 22px;
+  background: #fff;
+}
+
+.configured-ad__disclosure {
+  position: absolute;
+  top: 5px;
+  left: 12px;
+  color: #698071;
+  font-size: 10px;
+}
+
+.configured-ad--embed iframe {
+  display: block;
+  width: 100%;
+  min-height: 90px;
+  border: 0;
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .configured-ad > a,
+  .configured-ad > div {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .configured-ad b {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 1180px) {
+  .bank-site-header__inner,
+  .catalog-container,
+  .site-footer__inner,
+  .deposit-product-shell {
+    width: min(calc(100% - 64px), var(--layout-container-max));
+  }
+  .deposits-page .catalog-container {
+    width: min(calc(100% - 64px), var(--layout-container-max));
+  }
+  .deposits-page.deposits-page .catalog-top-filter__primary {
+    grid-template-columns: minmax(0, 1fr) 220px;
+  }
+}
+
+@media (min-width: 901px) {
+  .bank-site-header {
+    min-height: 164px;
+  }
+}
+
+@media (max-width: 900px) {
+  .bank-site-header {
+    top: -16px;
+    padding-top: 16px;
+  }
+  .bank-site-header__desktop {
+    display: none;
+  }
+  .bank-site-header__mobile {
+    display: block;
+  }
+  .bank-site-header__inner {
+    width: min(calc(100% - 32px), 640px);
+  }
+  .bank-navigation-mobile {
+    width: 100%;
+  }
+  .catalog-container,
+  .site-footer__inner,
+  .deposit-product-shell {
+    width: min(calc(100% - 40px), var(--layout-container-max));
+  }
+  .deposit-category-hero__panel,
+  .deposits-page .deposit-category-hero__panel {
+    padding: 42px 0 26px;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__primary {
+    grid-template-columns: 1fr;
+    padding: 22px;
+  }
+  .catalog-top-filter__intro {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .catalog-top-filter__fields {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .catalog-top-filter__summary {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .deposits-page .catalog-top-filter__advanced-body {
+    grid-template-columns: 1fr;
+    padding: 4px 22px 20px;
+  }
+  .deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card,
+  .deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:first-child,
+  .deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:nth-child(3) {
+    padding: 16px 0;
+    border-top: 1px solid var(--color-border-subtle);
+    border-left: 0;
+  }
+  .deposits-page .catalog-top-filter__advanced-body > .catalog-filter-card:first-child {
+    border-top: 0;
+  }
+  .deposits-page .catalog-top-filter__banks-section {
+    grid-column: auto;
+    margin: 0;
+  }
+  .deposits-page .catalog-top-filter__banks-section .deposit-bank-filter {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .deposits-page .catalog-top-filter__banks-section .deposit-bank-filter__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .catalog-results__topbar {
+    align-items: flex-start !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .bank-site-header__inner,
+  .catalog-container,
+  .site-footer__inner,
+  .deposit-product-shell {
+    width: calc(100% - 32px);
+  }
+  .bank-site-header__mobile {
+    width: calc(100% - 16px);
+  }
+  .deposits-page .catalog-container {
+    width: calc(100% - 32px);
+  }
+  .deposit-category-hero__panel,
+  .deposits-page .deposit-category-hero__panel {
+    padding: 34px 0 22px;
+  }
+  .deposit-category-hero__copy h1,
+  .deposits-page .deposit-category-hero__copy h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+  .deposit-category-hero__copy p,
+  .deposits-page .deposit-category-hero__copy p {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__primary {
+    gap: 16px;
+    padding: 18px 16px;
+  }
+  .catalog-top-filter__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__fields > .catalog-filter-control {
+    grid-column: auto;
+  }
+  .catalog-top-filter__intro h2 {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__fields .site-select__trigger {
+    padding-inline: 12px 32px;
+    font-size: 14px;
+  }
+  .deposits-page .catalog-top-filter__fields .site-select__trigger svg {
+    right: 12px;
+  }
+  .catalog-top-filter__summary {
+    display: grid;
+    grid-template-columns: minmax(92px, auto) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 0 12px;
+    padding: 14px;
+  }
+  .catalog-top-filter__summary > span {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .catalog-top-filter__summary-count {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .catalog-top-filter__summary-count strong {
+    font-size: 30px;
+    line-height: 36px;
+  }
+  .catalog-top-filter__summary-count small {
+    display: none;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__summary .catalog-top-filter__submit {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin: 0;
+    white-space: normal;
+  }
+  .deposits-page .catalog-top-filter__advanced-trigger {
+    grid-template-columns: 32px minmax(0, 1fr) 20px;
+    padding-inline: 20px;
+  }
+  .catalog-top-filter__advanced-trigger small {
+    display: none;
+  }
+  .deposits-page .catalog-top-filter__advanced-body {
+    padding: 16px;
+  }
+  .deposits-page
+    .catalog-top-filter__advanced-body
+    .catalog-filter-card:nth-child(3)
+    .catalog-filter-stack {
+    grid-template-columns: 1fr;
+  }
+  .deposits-page .catalog-top-filter__banks-section {
+    display: block;
+  }
+  .deposits-page .catalog-top-filter__banks-section h3 {
+    margin: 0 0 12px;
+  }
+  .deposits-page .catalog-top-filter__banks-section .deposit-bank-filter {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .deposits-page .catalog-top-filter__banks-section .deposit-bank-filter__list {
+    height: 128px;
+    max-height: 128px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .catalog-results__topbar h2 {
+    font-size: 26px !important;
+    line-height: 34px;
+  }
+  .catalog-results__controls {
+    width: 100%;
+    justify-content: stretch !important;
+  }
+  .catalog-sort-control {
+    width: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  .catalog-top-filter__fields {
+    grid-template-columns: 1fr;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__fields > .catalog-filter-control {
+    grid-column: 1 / -1;
+  }
+  .catalog-top-filter__summary {
+    display: flex;
+  }
+  .catalog-top-filter__summary-count small {
+    display: inline;
+  }
+  .deposits-page.deposits-page .catalog-top-filter__summary .catalog-top-filter__submit {
+    margin-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Authentication: catalogue-native access screen. */
+.auth-access {
+  min-height: calc(100vh - 236px);
+  padding: 0 0 64px;
+  color: var(--color-text-primary);
+  background: #f6f8fc;
+}
+
+.auth-access__hero {
+  padding: 48px 0 30px;
+  background: linear-gradient(180deg, #fff 0%, #f6f8fc 100%);
+}
+
+.auth-access__hero-inner h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 48px;
+  letter-spacing: 0;
+}
+
+.auth-access__hero-inner p {
+  max-width: 620px;
+  margin: 12px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 17px;
+  line-height: 26px;
+}
+
+.auth-access__surface {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(440px, 1.08fr);
+  overflow: hidden;
+  border: 1px solid rgb(17 133 38 / 18%);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(23 36 25 / 7%);
+}
+
+.auth-access__overview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 42px 46px;
+  border-right: 1px solid var(--color-border-subtle);
+  background: #f5f6f7;
+}
+
+.auth-access__overview-icon,
+.auth-access__benefits > li > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-action-primary);
+  background: var(--color-ref-deposit-tint);
+}
+
+.auth-access__overview-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+
+.auth-access__overview h2 {
+  max-width: 390px;
+  margin: 22px 0 0;
+  font-family: var(--font-family-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  letter-spacing: 0;
+}
+
+.auth-access__overview > p {
+  max-width: 410px;
+  margin: 10px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.auth-access__benefits {
+  display: grid;
+  gap: 0;
+  margin: 30px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-access__benefits li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  padding: 15px 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.auth-access__benefits > li > span {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.auth-access__benefits strong,
+.auth-access__benefits small {
+  display: block;
+}
+
+.auth-access__benefits strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.auth-access__benefits small {
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.auth-access .auth-access__form-panel {
+  align-self: stretch;
+  width: 100%;
+  padding: 38px 42px 42px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.auth-access .auth-card__switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  background: var(--color-surface-subtle);
+}
+
+.auth-access .auth-card__switch button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+
+.auth-access .auth-card__switch button:hover {
+  color: var(--color-text-primary);
+}
+
+.auth-access .auth-card__switch button.is-active,
+.auth-access .auth-card__switch button[data-selected="true"] {
+  border-color: rgb(17 133 38 / 26%);
+  color: var(--color-action-primary);
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(23 36 25 / 6%);
+}
+
+.auth-access .auth-card__heading {
+  margin: 30px 0 24px;
+}
+
+.auth-access .auth-card__heading h2 {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  letter-spacing: 0;
+}
+
+.auth-access .auth-card__heading p {
+  max-width: 420px;
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.auth-access .auth-form,
+.auth-access .auth-form__fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-access .auth-form {
+  gap: 0;
+}
+
+.auth-access .auth-form__fields {
+  gap: 18px;
+}
+
+.auth-access .auth-form .form-field {
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-access .auth-form .field-shell {
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 12px;
+  color: var(--color-text-primary);
+  background: #fff;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.auth-access .auth-form .field-shell:hover {
+  border-color: var(--color-border-strong);
+}
+
+.auth-access .auth-form .field-shell:focus-within {
+  border-color: var(--color-action-primary);
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(17 133 38 / 9%);
+}
+
+.auth-access .auth-form .field-shell input:not([type="checkbox"]) {
+  width: 100%;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font-family: var(--font-family-interface);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.auth-access .auth-form__password-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.auth-access .auth-form__password-field > small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.auth-access .auth-form__agreement {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 13px 14px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.auth-access .auth-form__agreement input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--color-action-primary);
+}
+
+.auth-access .auth-form__submit {
+  display: inline-flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 0 24px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--color-action-on-primary);
+  background: var(--color-action-fill);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.auth-access .auth-form__submit:hover {
+  background: var(--color-action-fill-hover);
+}
+
+.auth-access .auth-form__submit:active {
+  transform: translateY(1px);
+}
+
+.auth-access .auth-form__submit:disabled {
+  color: var(--color-text-disabled);
+  background: var(--color-action-primary-disabled);
+  cursor: not-allowed;
+}
+
+.auth-access .auth-form__submit .system-icon {
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.auth-access .auth-form__submit:hover .system-icon {
+  transform: translateX(2px);
+}
+
+.auth-access .form-message {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-error-border);
+  border-radius: 10px;
+  color: var(--color-error);
+  background: var(--color-error-surface);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+@media (max-width: 900px) {
+  .auth-access__surface {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-access__overview {
+    padding: 32px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .auth-access__benefits {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .auth-access__benefits li {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    padding-bottom: 0;
+  }
+
+  .auth-access__benefits small {
+    display: none;
+  }
+
+  .auth-access .auth-access__form-panel {
+    padding: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-access {
+    padding: 24px 0 40px;
+  }
+
+  .auth-access__hero {
+    display: none;
+  }
+
+  .auth-access__surface {
+    border-radius: 16px;
+  }
+
+  .auth-access .auth-access__form-panel {
+    padding: 24px 20px;
+  }
+
+  .auth-access__overview {
+    display: none;
+  }
+
+  .auth-access .auth-card__heading {
+    margin: 24px 0 20px;
+  }
+
+  .auth-access .auth-card__heading h2 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .auth-access .auth-card__switch button {
+    padding-inline: 12px;
+  }
+
+  .auth-access .auth-form__fields {
+    gap: 16px;
+  }
+}
+
+/* Rates workspace: compact market overview in the current Процент Плюс system. */
+.rates-page.rates-page {
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+
+.rates-page .rates-page__hero-panel {
+  position: relative;
+  min-height: 0;
+  padding: 52px 0 38px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+
+.rates-page .deposit-category-hero__copy {
+  max-width: 700px;
+}
+
+.rates-page .deposit-category-hero__copy > small {
+  margin: 0 0 10px;
+  color: var(--color-action-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.rates-page .deposit-category-hero__copy h1 {
+  margin: 0;
+  font-size: clamp(38px, 4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.rates-page .deposit-category-hero__copy p {
+  max-width: 650px;
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.rates-page .rates-page__content {
+  padding: 0 0 88px;
+  gap: 42px;
+}
+
+.rates-page .rates-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.rates-page .rates-overview > .rates-section {
+  height: 100%;
+  padding: 24px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-page);
+}
+
+.rates-page .rates-section__heading {
+  min-height: 48px;
+  margin-bottom: 18px;
+  align-items: flex-end;
+}
+
+.rates-page .rates-section__heading h2 {
+  font-size: 28px;
+  line-height: 34px;
+}
+
+.rates-page .rates-section__heading p {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.rates-page .rates-popular-currencies {
+  padding: 24px;
+}
+
+.rates-page .popular-currency-grid {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.rates-page .popular-currency-card {
+  min-height: 52px;
+  padding: 8px 12px;
+  grid-template-columns: 34px minmax(0, 1fr) auto 18px;
+  grid-template-rows: 1fr;
+  gap: 10px;
+  border-color: var(--color-border-subtle);
+  border-radius: 12px;
+}
+
+.rates-page .popular-currency-card .currency-flag {
+  grid-row: auto;
+}
+
+.rates-page .popular-currency-card__name {
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+}
+
+.rates-page .popular-currency-card__name strong {
+  font-size: 14px;
+}
+
+.rates-page .popular-currency-card__name small {
+  font-size: 12px;
+}
+
+.rates-page .popular-currency-card__value {
+  min-width: 112px;
+  color: var(--color-text-primary);
+  font-size: 18px;
+  text-align: right;
+}
+
+.rates-page .popular-currency-card__arrow {
+  width: 18px;
+  height: 18px;
+  stroke: var(--color-text-secondary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.rates-page .rates-converter-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.rates-page .currency-converter {
+  flex: 1 1 auto;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--color-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.rates-page .currency-converter__field {
+  gap: 7px;
+}
+
+.rates-page .currency-converter__input-shell {
+  position: relative;
+  width: 100%;
+  display: block;
+}
+
+.rates-page .currency-converter__input-shell input {
+  padding-right: 56px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rates-page .currency-converter__input-shell > b {
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateY(-50%);
+}
+
+.rates-page .currency-converter input,
+.rates-page .currency-converter select,
+.rates-page .currency-converter .currency-converter__select {
+  --site-select-height: 52px;
+  --site-select-radius: 12px;
+  height: 52px;
+}
+
+.rates-page .currency-converter__pair {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.rates-page .currency-converter__swap {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-color: color-mix(in srgb, var(--color-action-primary) 18%, var(--color-border-subtle));
+  border-radius: 50%;
+  background: var(--preview-tint);
+  font-size: 18px;
+}
+
+.rates-page .currency-converter__result {
+  width: 100%;
+  min-height: 108px;
+  margin-top: auto;
+  padding: 18px;
+  border-color: color-mix(in srgb, var(--color-action-primary) 12%, var(--color-border-subtle));
+  border-radius: var(--radius-3);
+  background: var(--preview-tint);
+  align-content: center;
+  gap: 5px;
+}
+
+.rates-page .currency-converter__result strong {
+  color: var(--color-action-primary);
+  font-size: clamp(27px, 2.5vw, 36px);
+  line-height: 1.08;
+}
+
+.rates-page .rates-section__toggle {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rates-page .rates-section__toggle:hover {
+  border-color: var(--color-action-primary);
+  color: var(--color-action-primary);
+}
+
+.rates-page .benchmark-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rates-page .benchmark-card {
+  min-height: 196px;
+  padding: 18px;
+  border-radius: var(--radius-3);
+}
+
+.rates-page .benchmark-card--featured {
+  border-color: color-mix(in srgb, var(--color-action-primary) 22%, var(--color-border-subtle));
+  background: var(--preview-tint);
+}
+
+.rates-page .benchmark-card > div span {
+  color: var(--color-action-primary);
+  background: var(--preview-tint);
+}
+
+.rates-page .benchmark-card--featured > div span {
+  background: var(--color-surface-page);
+}
+
+.rates-page .benchmark-card > strong {
+  margin-top: 16px;
+  font-size: 32px;
+  line-height: 38px;
+}
+
+.rates-page .benchmark-card h3 {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.rates-page .benchmark-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.rates-page .benchmark-card a {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.rates-page #currencies {
+  scroll-margin-top: 100px;
+}
+
+.rates-page #currencies .rates-section__heading {
+  align-items: flex-end;
+}
+
+.rates-page .rates-currencies-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.rates-page .rates-search {
+  width: 310px;
+  min-height: 42px;
+  height: 42px;
+  margin: 0;
+  padding: 0 12px;
+  border-color: var(--color-border-default);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rates-page .rates-search svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  stroke: var(--color-text-secondary);
+  stroke-linecap: round;
+  stroke-width: 1.7;
+}
+
+.rates-page .rates-search input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--color-text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+}
+
+.rates-page .rates-search input::placeholder {
+  color: var(--color-text-tertiary, var(--color-text-secondary));
+}
+
+.rates-page .rates-search button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.rates-page .rates-currencies-count {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.rates-page .currency-table-wrap {
+  border-radius: var(--radius-3);
+}
+
+.rates-page .currency-table th {
+  height: 44px;
+  padding: 0 20px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rates-page .currency-table td {
+  height: 58px;
+  padding: 0 20px;
+}
+
+.rates-page .currency-flag {
+  width: 32px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background-color: transparent;
+  background-size: cover;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+}
+
+@media (max-width: 1080px) {
+  .rates-page .rates-overview {
+    grid-template-columns: 1fr;
+  }
+
+  .rates-page .popular-currency-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rates-page .popular-currency-card:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .rates-page .benchmark-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .rates-page.deposits-page .rates-page__hero-panel {
+    min-height: 0;
+    padding: 32px 0 28px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .rates-page .deposit-category-hero__copy > small {
+    margin-bottom: 8px;
+  }
+
+  .rates-page .deposit-category-hero__copy h1 {
+    font-size: 36px;
+  }
+
+  .rates-page .deposit-category-hero__copy p {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .rates-page .rates-page__content {
+    padding-bottom: 56px;
+    gap: 34px;
+  }
+
+  .rates-page .rates-overview > .rates-section,
+  .rates-page .rates-popular-currencies {
+    padding: 18px;
+  }
+
+  .rates-page .rates-section__heading {
+    min-height: 0;
+    align-items: flex-start;
+  }
+
+  .rates-page .rates-section__heading h2 {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .rates-page .popular-currency-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rates-page .popular-currency-card:last-child {
+    grid-column: auto;
+  }
+
+  .rates-page .popular-currency-card__name {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+
+  .rates-page .currency-converter__pair {
+    grid-template-columns: 1fr;
+  }
+
+  .rates-page .currency-converter__swap {
+    width: 100%;
+    height: 42px;
+    margin: 0;
+    border-radius: 10px;
+  }
+
+  .rates-page .benchmark-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rates-page .benchmark-card {
+    min-height: 0;
+  }
+
+  .rates-page #currencies .rates-section__heading {
+    align-items: stretch;
+  }
+
+  .rates-page .rates-currencies-tools {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .rates-page .rates-search {
+    width: 100%;
+    height: 46px;
+    min-height: 46px;
+    padding: 0 12px;
+    flex-direction: row;
+  }
+
+  .rates-page .currency-table-wrap {
+    overflow-x: auto;
+  }
+
+  .rates-page .currency-table {
+    min-width: 700px;
+  }
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "catalog"."interest_rate_band" ADD COLUMN "public_id" uuid DEFAULT gen_random_uuid() NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "interest_rate_band_public_id_uidx" ON "catalog"."interest_rate_band" USING btree ("public_id");

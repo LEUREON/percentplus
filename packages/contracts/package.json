@@ -1,0 +1,62 @@
+{
+  "name": "@bank-scanner/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js"
+    },
+    "./customer-auth": {
+      "types": "./dist/customer-auth.d.ts",
+      "import": "./dist/customer-auth.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "import": "./dist/catalog.js"
+    },
+    "./deposit-rate": {
+      "types": "./dist/deposit-rate.d.ts",
+      "import": "./dist/deposit-rate.js"
+    },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js"
+    },
+    "./favorites": {
+      "types": "./dist/favorites.d.ts",
+      "import": "./dist/favorites.js"
+    },
+    "./crm-catalog": {
+      "types": "./dist/crm-catalog.d.ts",
+      "import": "./dist/crm-catalog.js"
+    },
+    "./consultations": {
+      "types": "./dist/consultations.d.ts",
+      "import": "./dist/consultations.js"
+    },
+    "./complaints": {
+      "types": "./dist/complaints.d.ts",
+      "import": "./dist/complaints.js"
+    },
+    "./identity": {
+      "types": "./dist/identity.d.ts",
+      "import": "./dist/identity.js"
+    },
+    "./reviews": {
+      "types": "./dist/reviews.d.ts",
+      "import": "./dist/reviews.js"
+    },
+    "./site-settings": {
+      "types": "./dist/site-settings.d.ts",
+      "import": "./dist/site-settings.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src --max-warnings 0",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

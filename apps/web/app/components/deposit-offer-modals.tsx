@@ -1,0 +1,1066 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type {
+  PublicDepositOfferDetails,
+  PublicDepositOfferListItem,
+  PublicRateBand
+} from "@bank-scanner/contracts/catalog";
+
+import { formatCurrency } from "../../lib/currency";
+import { calculateNominalIncome } from "../../lib/deposit-income";
+import { calculateDepositTaxEstimate } from "../../lib/deposit-tax";
+import { BankMark } from "./bank-mark";
+import type { CatalogFavoriteItem } from "./catalog-favorites";
+import { FavoriteButton } from "./favorite-button";
+import { Button } from "./ui/button";
+import { SystemIcon, type SystemIconName } from "./system-icon";
+
+const RATE_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+const INTEGER_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+const FOCUSABLE_SELECTOR =
+  "a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
+const SOVCOMBANK_PDS_URL =
+  "https://sovcombank.ru/solutions/private/programma-dolgosrochnih-sberezhenii";
+const MODAL_QUERY_PARAM = "modal";
+const MODAL_AMOUNT_QUERY_PARAM = "calcAmount";
+const MODAL_TERM_QUERY_PARAM = "calcTermDays";
+const MODAL_RATE_QUERY_PARAM = "calcRateBand";
+const MODAL_STATE_EVENT = "bank-scanner:deposit-modal-state";
+
+type DetailTone = "conditional" | "info" | "neutral" | "positive" | "unknown" | "warning";
+
+interface DetailItem {
+  description?: string | null | undefined;
+  details?: string[] | undefined;
+  icon: SystemIconName;
+  label: string;
+  tone: DetailTone;
+  value: string;
+}
+
+interface RateTermRow {
+  bands: PublicRateBand[];
+  key: string;
+  termFromDays: number;
+  termToDays: number;
+}
+
+interface DepositModalConfiguration {
+  amount?: number | undefined;
+  rateBandKey?: string | undefined;
+  termDays?: number | undefined;
+}
+
+interface ResolvedDepositModalConfiguration {
+  amount: number;
+  rateBandKey: string;
+  termDays: number;
+}
+
+function favoritePublicId(publicId: string): string {
+  return publicId.length > 36 ? publicId.slice(0, 36) : publicId;
+}
+
+function modalMatchesPublicId(modalPublicId: string | null, publicId: string): boolean {
+  return modalPublicId !== null && favoritePublicId(modalPublicId) === favoritePublicId(publicId);
+}
+
+function parsePositiveInteger(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/.test(value)) return undefined;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function readDepositModalConfiguration(href: string, publicId: string): DepositModalConfiguration {
+  try {
+    const url = new URL(href, window.location.origin);
+    const modalPublicId = url.searchParams.get(MODAL_QUERY_PARAM);
+    if (!modalMatchesPublicId(modalPublicId, publicId)) return {};
+
+    return {
+      amount: parsePositiveInteger(url.searchParams.get(MODAL_AMOUNT_QUERY_PARAM)),
+      rateBandKey: url.searchParams.get(MODAL_RATE_QUERY_PARAM) ?? undefined,
+      termDays: parsePositiveInteger(url.searchParams.get(MODAL_TERM_QUERY_PARAM))
+    };
+  } catch {
+    return {};
+  }
+}
+
+function setModalConfiguration(
+  url: URL,
+  publicId: string,
+  configuration: ResolvedDepositModalConfiguration
+): void {
+  url.searchParams.set(MODAL_QUERY_PARAM, publicId);
+  url.searchParams.set(MODAL_AMOUNT_QUERY_PARAM, String(configuration.amount));
+  url.searchParams.set(MODAL_TERM_QUERY_PARAM, String(configuration.termDays));
+  url.searchParams.set(MODAL_RATE_QUERY_PARAM, configuration.rateBandKey);
+}
+
+function canonicalDepositModalHref(
+  baseHref: string,
+  publicId: string,
+  configuration: ResolvedDepositModalConfiguration
+): string {
+  const baseUrl = new URL(baseHref, window.location.origin);
+  const url = new URL("/deposits", window.location.origin);
+  if (baseUrl.pathname === "/deposits") url.search = baseUrl.search;
+  setModalConfiguration(url, publicId, configuration);
+  url.hash = "catalog";
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function clearDepositModalUrl(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(MODAL_QUERY_PARAM);
+  url.searchParams.delete(MODAL_AMOUNT_QUERY_PARAM);
+  url.searchParams.delete(MODAL_TERM_QUERY_PARAM);
+  url.searchParams.delete(MODAL_RATE_QUERY_PARAM);
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  window.dispatchEvent(new Event(MODAL_STATE_EVENT));
+}
+
+function formatDays(days: number): string {
+  if (days >= 28 && days <= 1_100) return `${Math.max(1, Math.round(days / 30.4))} мес.`;
+  return `${days} дн.`;
+}
+
+function formatTermRange(fromDays: number, toDays: number): string {
+  const fromLabel = formatDays(fromDays);
+  const toLabel = formatDays(toDays);
+  return fromDays === toDays || fromLabel === toLabel ? fromLabel : `${fromLabel}–${toLabel}`;
+}
+
+function rateBandKey(band: PublicRateBand): string {
+  return [
+    band.termFromDays,
+    band.termToDays,
+    band.amountFrom,
+    band.amountTo ?? "",
+    band.nominalRate,
+    band.rateKind,
+    band.conditionGroup ?? ""
+  ].join(":");
+}
+
+function initialRateBandKey(
+  rateBands: PublicRateBand[],
+  matchedRate: string,
+  matchedTermDays: number
+): string {
+  const matchedBand = rateBands.find(
+    (band) =>
+      matchedTermDays >= band.termFromDays &&
+      matchedTermDays <= band.termToDays &&
+      Number(band.nominalRate) === Number(matchedRate)
+  );
+  return matchedBand ? rateBandKey(matchedBand) : "";
+}
+
+function rateKindPriority(rateKind: string): number {
+  return { base: 0, conditional: 1, promotional: 2 }[rateKind] ?? 3;
+}
+
+function rateChoiceTitle(rateKind: string): string {
+  return (
+    {
+      base: "Без дополнительных условий",
+      conditional: "Повышенная ставка",
+      promotional: "Специальная ставка"
+    }[rateKind] ?? rateKind
+  );
+}
+
+function rateConditionLabel(band: PublicRateBand): string {
+  if (band.conditionGroup?.trim()) return band.conditionGroup;
+  return (
+    {
+      base: "Базовая ставка",
+      conditional: "При выполнении условий",
+      promotional: "Промоусловия"
+    }[band.rateKind] ?? band.rateKind
+  );
+}
+
+function amountFitsRateBand(amount: number, band: PublicRateBand): boolean {
+  const amountFrom = Number(band.amountFrom);
+  const amountTo = band.amountTo === null ? null : Number(band.amountTo);
+  return amount >= amountFrom && (amountTo === null || amount <= amountTo);
+}
+
+function rateChoiceDescription(band: PublicRateBand): string {
+  if (band.rateKind === "base") {
+    return "Подходит, если не хотите выполнять дополнительные требования.";
+  }
+  if (band.rateKind === "conditional") {
+    return "Нужно выполнить условия банка. Они перечислены ниже.";
+  }
+  return rateConditionLabel(band);
+}
+
+function conditionReferenceUrl(
+  bankName: string,
+  title: string,
+  description: string
+): string | null {
+  const conditionText = `${title} ${description}`.toLocaleLowerCase("ru-RU");
+  const isPdsCondition = conditionText.includes("пдс") || conditionText.includes("долгосрочн");
+  return isPdsCondition && bankName.toLocaleLowerCase("ru-RU").includes("совком")
+    ? SOVCOMBANK_PDS_URL
+    : null;
+}
+
+function paymentFrequency(value: string): string {
+  return (
+    {
+      annually: "Ежегодно",
+      at_maturity: "В конце срока",
+      monthly: "Ежемесячно",
+      quarterly: "Ежеквартально",
+      upfront: "В начале срока"
+    }[value] ?? value
+  );
+}
+
+function openingMethod(primary: string, channels: string[]): string {
+  const normalized = new Set(channels.map((channel) => channel.toLowerCase()));
+  const hasOnline = normalized.has("online") || normalized.has("mobile");
+  const hasBranch = normalized.has("branch");
+  if (primary === "any" || (hasOnline && hasBranch)) return "Онлайн и в отделении";
+  if (primary === "branch" || hasBranch) return "В отделении";
+  return "Онлайн";
+}
+
+function earlyTermination(value: string): string {
+  return (
+    {
+      custom: "Особые условия",
+      demand_rate: "По ставке до востребования",
+      preferential: "Льготное расторжение"
+    }[value] ?? value
+  );
+}
+
+function SummaryItem({
+  accent = false,
+  children,
+  icon,
+  label
+}: {
+  accent?: boolean;
+  children: ReactNode;
+  icon: SystemIconName;
+  label: string;
+}) {
+  return (
+    <div className={`deposit-details-summary-item${accent ? " is-accent" : ""}`}>
+      <span aria-hidden="true" className="deposit-details-summary-icon">
+        <SystemIcon name={icon} size="sm" />
+      </span>
+      <div className="deposit-details-summary-copy">
+        <span>{label}</span>
+        <strong>{children}</strong>
+      </div>
+    </div>
+  );
+}
+
+function DetailCard({ item }: { item: DetailItem }) {
+  return (
+    <article className={`deposit-detail-card is-${item.tone}`} data-tone={item.tone}>
+      <span className="deposit-detail-card-icon">
+        <SystemIcon name={item.icon} size="md" />
+      </span>
+      <div className="deposit-detail-card-copy">
+        <span>{item.label}</span>
+        <strong>{item.value}</strong>
+        {item.description ? <p>{item.description}</p> : null}
+        {item.details?.length ? (
+          <details>
+            <summary>
+              Подробнее об условии
+              <SystemIcon name="chevronDown" size="xs" />
+            </summary>
+            <ul>
+              {item.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function DetailSection({
+  items,
+  title,
+  variant
+}: {
+  items: DetailItem[];
+  title: string;
+  variant: "interest" | "lifecycle" | "money" | "opening";
+}) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="deposit-details-section">
+      <h3 id={titleId}>{title}</h3>
+      <div className={`deposit-detail-card-grid is-${variant}`}>
+        {items.map((item) => (
+          <DetailCard item={item} key={item.label} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PrimaryAction({ href, title, bank }: { href: string; title: string; bank: string }) {
+  return (
+    <a
+      aria-label={`Перейти на сайт ${bank} для вклада «${title}»`}
+      className="ui-button button-primary deposit-details-primary-action"
+      href={href}
+      rel="nofollow noreferrer"
+      target="_blank"
+    >
+      На сайт банка
+      <SystemIcon name="chevronRight" size="xs" />
+    </a>
+  );
+}
+
+function DepositSecondaryActions({
+  bank,
+  favoriteItem,
+  shareHref,
+  title
+}: {
+  bank: string;
+  favoriteItem: CatalogFavoriteItem;
+  shareHref: string;
+  title: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = window.setTimeout(() => setCopied(false), 2_000);
+    return () => window.clearTimeout(timeout);
+  }, [copied]);
+
+  async function handleShare() {
+    const url = new URL(shareHref, window.location.origin).href;
+    const shareData = { title: `${title} — ${bank}`, url };
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const input = document.createElement("textarea");
+      input.value = url;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      input.select();
+      document.execCommand("copy");
+      input.remove();
+    }
+    setCopied(true);
+  }
+
+  return (
+    <div className="deposit-details-secondary-actions">
+      <button
+        className="deposit-details-secondary-action"
+        onClick={() => void handleShare()}
+        type="button"
+      >
+        <SystemIcon name="share" />
+        <span aria-live="polite">{copied ? "Ссылка скопирована" : "Поделиться"}</span>
+      </button>
+      <FavoriteButton appearance="modal" item={favoriteItem} />
+    </div>
+  );
+}
+
+function DepositDetailsDialog({
+  amount: initialAmount,
+  configurationHref,
+  item,
+  onClose
+}: {
+  amount: number;
+  configurationHref?: string | undefined;
+  item: PublicDepositOfferListItem;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const [initialConfiguration] = useState(() =>
+    readDepositModalConfiguration(configurationHref ?? window.location.href, item.publicId)
+  );
+  const [amount, setAmount] = useState(initialConfiguration.amount ?? initialAmount);
+  const [deposit, setDeposit] = useState<PublicDepositOfferDetails | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [selectedRateBandKey, setSelectedRateBandKey] = useState(() => {
+    const configuredKey = initialConfiguration.rateBandKey;
+    return configuredKey && item.offer.rates.some((band) => rateBandKey(band) === configuredKey)
+      ? configuredKey
+      : initialRateBandKey(item.offer.rates, item.offer.matchedRate, item.offer.matchedTermDays);
+  });
+  const [selectedTermDays, setSelectedTermDays] = useState(
+    initialConfiguration.termDays ?? item.offer.matchedTermDays
+  );
+
+  useEffect(() => {
+    const selectedVariant = new URLSearchParams({
+      effectiveRate: item.offer.effectiveRate ?? "",
+      matchedRate: item.offer.matchedRate,
+      matchedTermDays: String(item.offer.matchedTermDays)
+    });
+    let active = true;
+    void fetch(`/api/deposits/${item.publicId}?${selectedVariant}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Deposit details are unavailable.");
+        return (await response.json()) as PublicDepositOfferDetails;
+      })
+      .then((response) => {
+        if (active) setDeposit(response);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item]);
+
+  useEffect(() => {
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || dialogRef.current === null) return;
+      const focusable = [
+        ...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ].filter((element) => !element.hidden && element.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    window.requestAnimationFrame(() => dialogRef.current?.focus({ preventScroll: true }));
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      trigger?.focus();
+    };
+  }, [onClose]);
+
+  const offer = deposit?.offer ?? item.offer;
+  const publishedRateBands =
+    deposit?.offer.rateBands && deposit.offer.rateBands.length > 0
+      ? deposit.offer.rateBands
+      : item.offer.rates;
+  const sortedRateBands = [...publishedRateBands].sort(
+    (left, right) =>
+      left.termFromDays - right.termFromDays ||
+      left.termToDays - right.termToDays ||
+      rateKindPriority(left.rateKind) - rateKindPriority(right.rateKind) ||
+      Number(left.amountFrom) - Number(right.amountFrom) ||
+      Number(right.nominalRate) - Number(left.nominalRate)
+  );
+  const selectedRateBand =
+    sortedRateBands.find((band) => rateBandKey(band) === selectedRateBandKey) ??
+    sortedRateBands.find(
+      (band) =>
+        item.offer.matchedTermDays >= band.termFromDays &&
+        item.offer.matchedTermDays <= band.termToDays &&
+        Number(band.nominalRate) === Number(item.offer.matchedRate)
+    ) ??
+    null;
+  const calculationTermDays = selectedRateBand
+    ? Math.min(
+        selectedRateBand.termToDays,
+        Math.max(selectedRateBand.termFromDays, selectedTermDays)
+      )
+    : item.offer.matchedTermDays;
+  const rate = Number(selectedRateBand?.nominalRate ?? item.offer.matchedRate);
+  const selectedRateAvailable =
+    selectedRateBand === null || amountFitsRateBand(amount, selectedRateBand);
+  const rateRowsByTerm = new Map<string, RateTermRow>();
+  for (const band of sortedRateBands) {
+    const key = `${band.termFromDays}:${band.termToDays}`;
+    const row = rateRowsByTerm.get(key) ?? {
+      bands: [],
+      key,
+      termFromDays: band.termFromDays,
+      termToDays: band.termToDays
+    };
+    row.bands.push(band);
+    rateRowsByTerm.set(key, row);
+  }
+  const rateRows = [...rateRowsByTerm.values()];
+  const selectedTermRow =
+    rateRows.find(
+      (row) => calculationTermDays >= row.termFromDays && calculationTermDays <= row.termToDays
+    ) ?? rateRows[0];
+  const selectedTermBands = selectedTermRow?.bands ?? [];
+  const income = calculateNominalIncome({
+    amount,
+    nominalRate: rate,
+    termDays: calculationTermDays
+  });
+  const tax = calculateDepositTaxEstimate({
+    currencyCode: item.offer.currencyCode,
+    interestIncome: income,
+    nominalRate: rate
+  });
+  const hasEstimatedTax = tax.isAvailable && tax.tax > 0;
+  const modalConfiguration: ResolvedDepositModalConfiguration = {
+    amount,
+    rateBandKey: selectedRateBandKey,
+    termDays: calculationTermDays
+  };
+  const modalHref = canonicalDepositModalHref(
+    configurationHref ?? window.location.href,
+    item.publicId,
+    modalConfiguration
+  );
+  const favoriteItem: CatalogFavoriteItem = {
+    bankName: item.bank.name,
+    href: modalHref,
+    kind: "deposit",
+    name: item.product.name,
+    publicId: favoritePublicId(item.publicId)
+  };
+  const sourceUrl = offer.sourceUrl;
+  const editorial = deposit?.offer.details;
+  const hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
+  const maximumRateConditions = item.offer.conditions.filter((condition) => condition.affectsRate);
+  const otherConditions = item.offer.conditions.filter((condition) => !condition.affectsRate);
+  const openingItems: DetailItem[] = [
+    {
+      description: editorial?.opening.note,
+      icon: "bank",
+      label: "Где открыть",
+      tone: "info",
+      value: openingMethod(item.offer.openingChannel, item.offer.openingChannels)
+    },
+    {
+      description: "Минимальная сумма для выбранного варианта.",
+      icon: "wallet",
+      label: "Сумма открытия",
+      tone: "info",
+      value: `от ${formatCurrency(item.offer.minAmount, item.offer.currencyCode)}`
+    },
+    {
+      description: editorial?.eligibilityNote,
+      icon: "user",
+      label: "Кому доступно",
+      tone: "info",
+      value: deposit?.offer.residentOnly ? "Резидентам РФ" : "Без ограничения резидентства"
+    }
+  ];
+  const moneyItems: DetailItem[] = [
+    {
+      description: editorial?.replenishmentNote,
+      icon: "refresh",
+      label: "Пополнение",
+      tone: "info",
+      value: item.offer.replenishmentAvailable ? "Доступно" : "Не предусмотрено"
+    },
+    {
+      description: editorial?.partialWithdrawalNote,
+      icon: "wallet",
+      label: "Частичное снятие",
+      tone: "info",
+      value: item.offer.partialWithdrawalAvailable ? "Доступно" : "Не предусмотрено"
+    }
+  ];
+  const interestItems: DetailItem[] = [
+    {
+      description: editorial?.interestNote,
+      icon: "calendar",
+      label: "Выплата процентов",
+      tone: "info",
+      value: paymentFrequency(item.offer.interestPaymentFrequency)
+    },
+    {
+      description: item.offer.capitalizationAvailable
+        ? "Начисленные проценты добавляются к сумме вклада."
+        : undefined,
+      icon: "chart",
+      label: "Капитализация",
+      tone: "info",
+      value: item.offer.capitalizationAvailable ? "Предусмотрена" : "Не предусмотрена"
+    }
+  ];
+  const lifecycleItems: DetailItem[] = [
+    {
+      description: editorial?.autoRenewalNote,
+      icon: "refresh",
+      label: "Автопродление",
+      tone: "info",
+      value: item.offer.autoRenewalAvailable ? "Доступно" : "Не предусмотрено"
+    },
+    {
+      description: editorial?.earlyTerminationNote,
+      icon: "warning",
+      label: "Досрочное закрытие",
+      tone: "info",
+      value: earlyTermination(item.offer.earlyTerminationRule)
+    },
+    {
+      description:
+        "Стандартный лимит возмещения на одного вкладчика в одном банке. Проверьте участие банка в системе страхования вкладов.",
+      icon: "bank",
+      label: "Страхование",
+      tone: "info",
+      value: "До 1,4 млн ₽"
+    }
+  ];
+  const checkedAt = new Date(offer.checkedAt);
+  const checkedDate = Number.isNaN(checkedAt.getTime())
+    ? null
+    : checkedAt.toLocaleDateString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Europe/Moscow"
+      });
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    setModalConfiguration(url, item.publicId, {
+      amount,
+      rateBandKey: selectedRateBandKey,
+      termDays: calculationTermDays
+    });
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }, [amount, calculationTermDays, item.publicId, selectedRateBandKey]);
+
+  function handleAmountChange(event: ChangeEvent<HTMLInputElement>) {
+    const digits = event.target.value.replace(/\D/g, "").slice(0, 12);
+    setAmount(digits ? Number(digits) : 0);
+  }
+
+  function handleRateBandSelect(band: PublicRateBand) {
+    setSelectedRateBandKey(rateBandKey(band));
+    setSelectedTermDays(band.termFromDays);
+  }
+
+  function handleTermSelect(row: RateTermRow) {
+    const nextBand =
+      row.bands.find(
+        (band) => band.rateKind === selectedRateBand?.rateKind && amountFitsRateBand(amount, band)
+      ) ??
+      row.bands.find((band) => amountFitsRateBand(amount, band)) ??
+      row.bands[0];
+    if (nextBand) handleRateBandSelect(nextBand);
+  }
+
+  return createPortal(
+    <div className="deposit-details-overlay">
+      <div aria-hidden="true" className="deposit-details-backdrop" onMouseDown={onClose} />
+      <div
+        aria-labelledby={titleId}
+        aria-modal="true"
+        className="deposit-details-dialog"
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <header className="deposit-details-header">
+          <div className="deposit-details-bank">
+            <BankMark
+              className="deposit-bank-mark"
+              logoUrl={item.bank.logoUrl}
+              name={item.bank.name}
+            />
+            <span>{item.bank.name}</span>
+          </div>
+          <div className="deposit-details-product">
+            <h2 id={titleId}>{item.product.name}</h2>
+          </div>
+          <button
+            aria-label="Закрыть информацию о вкладе"
+            className="deposit-details-close"
+            onClick={onClose}
+            type="button"
+          >
+            <SystemIcon name="close" size="md" />
+          </button>
+        </header>
+
+        <div className="deposit-details-layout">
+          <aside aria-label="Расчёт вклада" className="deposit-details-summary">
+            <div className="deposit-details-summary-grid">
+              <SummaryItem accent icon="spark" label="Ставка">
+                {RATE_FORMATTER.format(rate)}% <small>годовых</small>
+              </SummaryItem>
+              <SummaryItem icon="calendar" label="Срок">
+                {formatDays(calculationTermDays)}
+              </SummaryItem>
+              <SummaryItem icon="wallet" label="Сумма вклада">
+                {formatCurrency(amount, item.offer.currencyCode)}
+              </SummaryItem>
+              <SummaryItem accent icon="chart" label="Доход за срок">
+                {formatCurrency(income, item.offer.currencyCode)} <small>до налога</small>
+              </SummaryItem>
+            </div>
+            <p className="deposit-details-calculation-note">
+              <SystemIcon name="info" size="xs" />
+              Расчёт ориентировочный
+            </p>
+            <div className="deposit-details-desktop-action">
+              <PrimaryAction bank={item.bank.name} href={sourceUrl} title={item.product.name} />
+              <DepositSecondaryActions
+                bank={item.bank.name}
+                favoriteItem={favoriteItem}
+                shareHref={modalHref}
+                title={item.product.name}
+              />
+            </div>
+          </aside>
+
+          <div className="deposit-details-content">
+            <section
+              aria-labelledby={`${titleId}-calculation`}
+              className="deposit-details-section deposit-calculation-section"
+            >
+              <div className="deposit-calculation-heading">
+                <h3 id={`${titleId}-calculation`}>Рассчитайте доход</h3>
+                <p>Выберите сумму, срок и подходящий вариант ставки.</p>
+              </div>
+              <div className="deposit-calculator-surface">
+                <div className="deposit-simple-controls">
+                  <div className="deposit-simple-step is-amount">
+                    <div className="deposit-simple-step-title">
+                      <span>1</span>
+                      <strong>Сумма вклада</strong>
+                    </div>
+                    <label className="deposit-calculation-input">
+                      <span className="visually-hidden">Сумма вклада</span>
+                      <span className="catalog-filter-input deposit-calculation-field">
+                        <input
+                          aria-label="Сумма вклада"
+                          inputMode="numeric"
+                          onChange={handleAmountChange}
+                          type="text"
+                          value={amount ? INTEGER_FORMATTER.format(amount) : ""}
+                        />
+                        <i>{item.offer.currencyCode === "RUB" ? "₽" : item.offer.currencyCode}</i>
+                      </span>
+                    </label>
+                  </div>
+                  {rateRows.length > 0 ? (
+                    <div className="deposit-simple-step is-term">
+                      <div className="deposit-simple-step-title">
+                        <span>2</span>
+                        <strong>Срок вклада</strong>
+                      </div>
+                      <div aria-label="Срок вклада" className="deposit-term-options" role="group">
+                        {rateRows.map((row) => {
+                          const selected = selectedTermRow?.key === row.key;
+                          return (
+                            <button
+                              aria-pressed={selected}
+                              className={selected ? "is-selected" : ""}
+                              key={row.key}
+                              onClick={() => handleTermSelect(row)}
+                              type="button"
+                            >
+                              {formatTermRange(row.termFromDays, row.termToDays)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                {selectedTermBands.length > 0 ? (
+                  <div className="deposit-simple-step is-rate">
+                    <div className="deposit-simple-step-title">
+                      <span>3</span>
+                      <strong>Вариант ставки</strong>
+                    </div>
+                    <div aria-label="Вариант ставки" className="deposit-rate-choices" role="group">
+                      {selectedTermBands.map((band) => {
+                        const bandKey = rateBandKey(band);
+                        const selected = bandKey === selectedRateBandKey;
+                        const available = amountFitsRateBand(amount, band);
+                        return (
+                          <button
+                            aria-pressed={selected}
+                            className={`deposit-rate-choice${selected ? " is-selected" : ""}`}
+                            disabled={!available}
+                            key={bandKey}
+                            onClick={() => handleRateBandSelect(band)}
+                            type="button"
+                          >
+                            <span aria-hidden="true" className="deposit-rate-choice-radio" />
+                            <span className="deposit-rate-choice-copy">
+                              <strong>{rateChoiceTitle(band.rateKind)}</strong>
+                              <small>{rateChoiceDescription(band)}</small>
+                            </span>
+                            <span className="deposit-rate-choice-value">
+                              <strong>{RATE_FORMATTER.format(Number(band.nominalRate))}%</strong>
+                              <small>годовых</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!selectedRateAvailable ? (
+                      <p className="deposit-rate-unavailable">
+                        Для этой суммы выбранная ставка недоступна. Выберите другой вариант.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div aria-live="polite" className="deposit-simple-result">
+                  <div className="deposit-simple-result-main">
+                    <span>Ваш доход</span>
+                    <strong>{formatCurrency(income, item.offer.currencyCode)}</strong>
+                    <small>
+                      За {formatDays(calculationTermDays)} по ставке {RATE_FORMATTER.format(rate)}%
+                    </small>
+                  </div>
+                  <div className="deposit-simple-result-total">
+                    <span>Получите в конце срока</span>
+                    <strong>{formatCurrency(amount + income, item.offer.currencyCode)}</strong>
+                    <small>Сумма вклада и начисленный доход</small>
+                  </div>
+                  {hasEstimatedTax ? (
+                    <div className="deposit-tax-estimate-card">
+                      <span aria-hidden="true" className="deposit-tax-estimate-icon">
+                        <SystemIcon name="warning" size="sm" />
+                      </span>
+                      <div className="deposit-tax-estimate-copy">
+                        <strong>Предварительный налог</strong>
+                        <small>
+                          Показан отдельно и не вычтен из итоговой суммы. Точный налог рассчитает
+                          ФНС.
+                        </small>
+                      </div>
+                      <strong>{formatCurrency(tax.tax, "RUB")}</strong>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby={`${titleId}-conditions`}
+              className="deposit-details-section deposit-details-overview"
+            >
+              <h3 id={`${titleId}-conditions`}>Условия вклада</h3>
+              {hasConditions ? (
+                <div className="deposit-condition-group is-rate">
+                  <div className="deposit-detail-card-grid is-conditions">
+                    {(maximumRateConditions.length > 0
+                      ? maximumRateConditions
+                      : item.offer.specialConditions
+                        ? [
+                            {
+                              description: item.offer.specialConditions,
+                              title: "Условие максимальной ставки"
+                            }
+                          ]
+                        : []
+                    ).map((condition, index) => {
+                      const referenceUrl = conditionReferenceUrl(
+                        item.bank.name,
+                        condition.title,
+                        condition.description
+                      );
+                      return (
+                        <article
+                          className="deposit-detail-card is-conditional deposit-condition-card"
+                          key={`${condition.title}-${index}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="deposit-detail-card-icon deposit-condition-card-number"
+                          >
+                            {index + 1}
+                          </span>
+                          <div className="deposit-detail-card-copy">
+                            <span>Условие {index + 1}</span>
+                            <strong>{condition.title}</strong>
+                            <p>{condition.description}</p>
+                            {referenceUrl ? (
+                              <a
+                                className="deposit-condition-card-link"
+                                href={referenceUrl}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                Условия ПДС
+                                <SystemIcon name="chevronRight" size="xs" />
+                              </a>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="deposit-condition-group is-positive">
+                  <div className="deposit-detail-card-grid is-conditions">
+                    <article className="deposit-detail-card is-positive deposit-condition-card">
+                      <span className="deposit-detail-card-icon">
+                        <SystemIcon name="checkCircle" size="md" />
+                      </span>
+                      <div className="deposit-detail-card-copy">
+                        <span>Максимальная ставка</span>
+                        <strong>Без дополнительных требований</strong>
+                        <p>Ставка доступна без выполнения специальных условий.</p>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              )}
+              {otherConditions.length > 0 ? (
+                <div className="deposit-condition-group is-additional">
+                  <h4>Дополнительные условия оформления</h4>
+                  <div className="deposit-detail-card-grid is-conditions">
+                    {otherConditions.map((condition) => (
+                      <article
+                        className="deposit-detail-card is-neutral deposit-condition-card"
+                        key={condition.title}
+                      >
+                        <span className="deposit-detail-card-icon">
+                          <SystemIcon name="check" size="md" />
+                        </span>
+                        <div className="deposit-detail-card-copy">
+                          <span>Условие оформления</span>
+                          <strong>{condition.title}</strong>
+                          <p>{condition.description}</p>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {loadError ? (
+                <p className="deposit-details-load-note">
+                  Дополнительные примечания банка сейчас недоступны.
+                </p>
+              ) : null}
+            </section>
+
+            <DetailSection items={openingItems} title="Оформление вклада" variant="opening" />
+            <DetailSection items={moneyItems} title="Как распоряжаться деньгами" variant="money" />
+            <DetailSection items={interestItems} title="Начисление процентов" variant="interest" />
+            <DetailSection items={lifecycleItems} title="В конце срока" variant="lifecycle" />
+            <p className="deposit-details-source-note">
+              {offer.sourceNeedsReview
+                ? "Условия требуют повторной проверки. "
+                : checkedDate !== null
+                  ? `Условия проверены ${checkedDate}. `
+                  : ""}
+              Перед открытием уточните условия на сайте банка.
+            </p>
+          </div>
+        </div>
+        <footer className="deposit-details-mobile-action">
+          <PrimaryAction bank={item.bank.name} href={sourceUrl} title={item.product.name} />
+          <DepositSecondaryActions
+            bank={item.bank.name}
+            favoriteItem={favoriteItem}
+            shareHref={modalHref}
+            title={item.product.name}
+          />
+        </footer>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export function DepositOfferModals({
+  amount,
+  item,
+  savedHref
+}: {
+  amount: number;
+  item: PublicDepositOfferListItem;
+  savedHref?: string | undefined;
+}) {
+  const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    const modalPublicId = new URLSearchParams(window.location.search).get(MODAL_QUERY_PARAM);
+    if (!modalMatchesPublicId(modalPublicId, item.publicId)) return;
+    const frame = window.requestAnimationFrame(() => setModalOpen(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [item.publicId]);
+
+  function handleClose() {
+    setModalOpen(false);
+    clearDepositModalUrl();
+  }
+
+  return (
+    <>
+      <Button
+        aria-haspopup="dialog"
+        className="deposit-details-button"
+        onClick={() => setModalOpen(true)}
+        type="button"
+      >
+        Подробнее
+      </Button>
+      <Button
+        className="deposit-bank-link"
+        href={item.offer.sourceUrl}
+        rel="nofollow noreferrer"
+        target="_blank"
+        variant="secondary"
+      >
+        На сайт банка
+      </Button>
+      {modalOpen ? (
+        <DepositDetailsDialog
+          amount={amount}
+          configurationHref={savedHref}
+          item={item}
+          onClose={handleClose}
+        />
+      ) : null}
+    </>
+  );
+}

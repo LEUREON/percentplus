@@ -1,0 +1,357 @@
+/* Expanded filters share the catalogue's typography, icons and selection colors. */
+.deposit-finder-advanced {
+  --filter-icon-color: var(--color-action-primary);
+  --filter-icon-surface: var(--preview-tint);
+  --filter-accent: var(--color-action-primary);
+  --filter-selected-surface: var(--color-control-selected-surface);
+  --filter-control-border: #7c9b85;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 28px;
+  padding: 26px;
+  background: var(--color-surface-page);
+}
+
+.deposit-finder-advanced fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+.deposit-finder-advanced legend.deposit-finder-advanced-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.deposit-finder-advanced .deposit-finder-filter-group__heading {
+  margin-bottom: 12px;
+}
+
+.deposit-finder-advanced .deposit-finder-filter-group__heading h3,
+.deposit-finder-advanced .deposit-finder-rate-block h3,
+.deposit-finder-bank-heading h3,
+.deposit-finder-advanced .deposit-finder-opening-mode > span {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.deposit-finder-advanced .deposit-finder-filter-group__heading p,
+.deposit-finder-bank-heading p {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.deposit-finder-advanced .deposit-finder-filter-group + .deposit-finder-filter-group {
+  margin-top: 20px;
+  padding-top: 20px;
+}
+
+.deposit-finder-advanced .deposit-finder-option-grid {
+  gap: 10px;
+}
+
+.deposit-finder-advanced .deposit-finder-option {
+  min-height: 80px;
+  grid-template-columns: 36px minmax(0, 1fr) 20px;
+  grid-template-areas: "icon copy check";
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--color-surface-page);
+}
+
+.deposit-finder-advanced .deposit-finder-option:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--filter-control-border);
+  background: color-mix(in srgb, var(--preview-tint) 40%, white);
+}
+
+.deposit-finder-advanced .deposit-finder-option:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 3px;
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-premium="true"] {
+  --filter-accent: var(--color-ref-premium-action);
+  --filter-selected-surface: var(--color-ref-premium-tint);
+  --filter-icon-color: var(--color-ref-premium-action);
+  --filter-icon-surface: var(--color-ref-premium-tint);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-premium="true"]:not([data-selected="true"]) {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-page);
+}
+
+.deposit-finder-advanced
+  .deposit-finder-option[data-premium="true"]:not([data-selected="true"])
+  strong {
+  color: var(--color-text-primary);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-selected="true"] {
+  border-color: var(--filter-accent);
+  background: var(--filter-selected-surface);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-premium="true"][data-selected="true"] {
+  border-color: var(--filter-accent);
+  background: var(--filter-selected-surface);
+}
+
+.deposit-finder-advanced .deposit-finder-check {
+  grid-area: check;
+  border-color: var(--filter-control-border);
+}
+
+.deposit-finder-advanced .deposit-finder-option-icon {
+  grid-area: icon;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: var(--filter-icon-color);
+  background: var(--filter-icon-surface);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-premium="true"] .deposit-finder-option-icon {
+  color: var(--filter-icon-color);
+  background: var(--filter-icon-surface);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-premium="true"] strong {
+  color: var(--color-text-primary);
+}
+
+.deposit-finder-advanced .deposit-finder-option[data-selected="true"] .deposit-finder-option-icon,
+.deposit-finder-advanced .deposit-finder-option[data-selected="true"] .deposit-finder-check,
+.deposit-finder-advanced
+  .deposit-finder-option[data-premium="true"][data-selected="true"]
+  .deposit-finder-option-icon,
+.deposit-finder-advanced
+  .deposit-finder-option[data-premium="true"][data-selected="true"]
+  .deposit-finder-check {
+  color: #fff;
+  border-color: var(--filter-accent);
+  background: var(--filter-accent);
+}
+
+.deposit-finder-advanced .deposit-finder-option-icon .system-icon,
+.deposit-finder-advanced .deposit-finder-check .system-icon,
+.deposit-finder-advanced .deposit-finder-checkbox .system-icon {
+  stroke-width: 2px;
+}
+
+.deposit-finder-advanced .deposit-finder-option > span:last-child {
+  grid-area: copy;
+  gap: 4px;
+}
+
+.deposit-finder-advanced .deposit-finder-option strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.deposit-finder-advanced .deposit-finder-option small {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.deposit-finder-advanced .deposit-finder-opening-mode {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 20px;
+}
+
+.deposit-finder-advanced .deposit-finder-opening-mode > div {
+  background: color-mix(in srgb, var(--preview-tint) 55%, white);
+  border: 0;
+  border-radius: 14px;
+}
+
+.deposit-finder-advanced .deposit-finder-opening-mode button {
+  min-height: 46px;
+  font-size: 13px;
+  line-height: 18px;
+  border-radius: 11px;
+}
+
+.deposit-finder-advanced .deposit-finder-opening-mode button[data-selected="true"] {
+  background: white;
+  border-color: var(--color-control-selected-border);
+}
+
+.deposit-finder-advanced .deposit-finder-banks {
+  padding: 20px;
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--preview-tint) 28%, white);
+}
+
+.deposit-finder-advanced .deposit-finder-rate-block {
+  padding-bottom: 20px;
+}
+
+.deposit-finder-advanced .deposit-finder-rate-block > div {
+  margin-top: 14px;
+}
+
+.deposit-finder-advanced .deposit-finder-rate-block label > span:last-child {
+  border-radius: 12px;
+  background: white;
+}
+
+.deposit-finder-advanced .deposit-finder-rate-block input {
+  font-size: 16px;
+  padding-left: 12px;
+}
+
+.deposit-finder-bank-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.deposit-finder-bank-heading button {
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-action-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.deposit-finder-bank-heading button:hover {
+  background: var(--preview-tint);
+}
+
+.deposit-finder-bank-heading button:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 2px;
+}
+
+.deposit-finder-advanced .deposit-finder-bank-search {
+  margin-top: 12px;
+  border-radius: 12px;
+}
+
+.deposit-finder-advanced .deposit-finder-bank-list {
+  max-height: 272px;
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row {
+  min-height: 52px;
+  grid-template-columns: 36px minmax(0, 1fr) 22px;
+  grid-template-areas: "logo name check";
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row .deposit-bank-mark {
+  grid-area: logo;
+  box-shadow: none;
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row > span:last-child {
+  grid-area: name;
+}
+
+.deposit-finder-advanced .deposit-finder-checkbox {
+  grid-area: check;
+  border-color: var(--filter-control-border);
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row[data-selected="true"] {
+  border-color: var(--filter-accent);
+  background: var(--filter-selected-surface);
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row input:checked + .deposit-finder-checkbox {
+  border-color: var(--filter-accent);
+  background: var(--filter-accent);
+}
+
+.deposit-finder-advanced .deposit-finder-bank-row strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.deposit-finder-advanced-action {
+  padding-top: 16px;
+  background: var(--color-surface-page);
+}
+
+.deposit-finder-advanced-action .deposit-finder-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+@media (min-width: 821px) and (max-width: 1100px) {
+  .deposit-finder-advanced {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.8fr);
+    gap: 20px;
+    padding: 22px;
+  }
+
+  .deposit-finder-advanced .deposit-finder-option-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .deposit-finder-dialog .deposit-finder-advanced {
+    padding: 20px 16px;
+  }
+
+  .deposit-finder-dialog .deposit-finder-filter-group__heading p {
+    display: block;
+  }
+
+  .deposit-finder-dialog .deposit-finder-advanced .deposit-finder-banks {
+    margin-top: 24px;
+    padding: 16px;
+  }
+
+  .deposit-finder-dialog .deposit-finder-option {
+    min-height: 76px;
+  }
+
+  .deposit-finder-advanced-action .deposit-finder-reset {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 600px) {
+  .deposit-finder-advanced .deposit-finder-option-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .deposit-finder-advanced .deposit-finder-opening-mode > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .deposit-finder-advanced .deposit-finder-opening-mode button {
+    padding-inline: 5px;
+    font-size: 12px;
+    min-height: 56px;
+  }
+}

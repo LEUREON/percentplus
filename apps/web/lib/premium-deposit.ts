@@ -1,0 +1,18 @@
+import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
+
+export const PREMIUM_DEPOSIT_THRESHOLD = 3_000_000;
+
+export function isPremiumDepositOffer(item: PublicDepositOfferListItem): boolean {
+  const offerText = [
+    item.product.name,
+    item.product.summary,
+    item.offer.conditionTitle,
+    item.offer.specialConditions,
+    ...item.offer.conditions.flatMap((condition) => [condition.title, condition.description])
+  ]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLocaleLowerCase("ru-RU");
+
+  return /преми|premium|привилег|а-клуб/.test(offerText);
+}

@@ -1,0 +1,4 @@
+CREATE INDEX "bank_public_active_cursor_idx" ON "catalog"."bank" USING btree ("public_id") WHERE "catalog"."bank"."status" = 'active' and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX "deposit_offer_public_active_cursor_idx" ON "catalog"."deposit_offer" USING btree ("public_id") WHERE "catalog"."deposit_offer"."status" = 'active' and "catalog"."deposit_offer"."archived_at" is null and "catalog"."deposit_offer"."current_published_version_id" is not null;--> statement-breakpoint
+CREATE INDEX "deposit_product_public_active_bank_idx" ON "catalog"."deposit_product" USING btree ("bank_id","id") WHERE "catalog"."deposit_product"."status" = 'active' and "catalog"."deposit_product"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX "interest_rate_band_public_match_idx" ON "catalog"."interest_rate_band" USING btree ("offer_version_id","currency_code","term_from_days","amount_from","nominal_rate" DESC NULLS LAST);

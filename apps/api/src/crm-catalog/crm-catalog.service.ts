@@ -1,0 +1,761 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type {
+  CrmBank,
+  CrmBankLogoUpload,
+  CrmDepositProduct,
+  CrmListResponse
+} from "@bank-scanner/contracts/crm-catalog";
+import type { DatabaseConnection } from "@bank-scanner/database/connection";
+import {
+  auditLogs,
+  bankLogoFiles,
+  banks,
+  consultationRequests,
+  depositOfferDataIssues,
+  depositOffers,
+  depositOfferVersions,
+  depositProducts,
+  investmentProducts
+} from "@bank-scanner/database/schema";
+
+import { DATABASE_CONNECTION } from "../database/database.tokens.js";
+import type { CrmAuthContext } from "../auth/auth.types.js";
+import type {
+  BankCreateInput,
+  BankPatchInput,
+  ProductCreateInput,
+  ProductPatchInput
+} from "./crm-catalog.input.js";
+
+interface MutationMetadata {
+  ipAddress: string;
+  requestId: string;
+  userAgent?: string;
+}
+
+interface BankProductCounts {
+  depositProductCount: number;
+  investmentProductCount: number;
+}
+
+function logoDimensions(
+  content: Buffer,
+  mimeType: "image/png" | "image/webp"
+): { height: number; width: number } {
+  if (mimeType === "image/png") {
+    const signature = content.subarray(0, 8).toString("hex");
+    if (signature !== "89504e470d0a1a0a" || content.length < 24) {
+      throw new ConflictException("The uploaded file is not a valid PNG image.");
+    }
+    return { height: content.readUInt32BE(20), width: content.readUInt32BE(16) };
+  }
+  if (
+    content.length < 30 ||
+    content.subarray(0, 4).toString("ascii") !== "RIFF" ||
+    content.subarray(8, 12).toString("ascii") !== "WEBP"
+  ) {
+    throw new ConflictException("The uploaded file is not a valid WebP image.");
+  }
+  const chunk = content.subarray(12, 16).toString("ascii");
+  if (chunk === "VP8X") {
+    return { height: 1 + content.readUIntLE(27, 3), width: 1 + content.readUIntLE(24, 3) };
+  }
+  if (chunk === "VP8 ") {
+    return { height: content.readUInt16LE(28) & 0x3fff, width: content.readUInt16LE(26) & 0x3fff };
+  }
+  if (chunk === "VP8L") {
+    const bits = content.readUInt32LE(21);
+    return { height: ((bits >> 14) & 0x3fff) + 1, width: (bits & 0x3fff) + 1 };
+  }
+  throw new ConflictException("This WebP encoding is not supported.");
+}
+
+function bankView(
+  row: typeof banks.$inferSelect,
+  counts: BankProductCounts = { depositProductCount: 0, investmentProductCount: 0 }
+): CrmBank {
+  return {
+    bic: row.bic,
+    checkedAt: row.checkedAt?.toISOString() ?? null,
+    depositProductCount: counts.depositProductCount,
+    description: row.description,
+    inn: row.inn,
+    investmentProductCount: counts.investmentProductCount,
+    isDepositInsuranceMember: row.isDepositInsuranceMember,
+    legalName: row.legalName,
+    licenseNumber: row.licenseNumber,
+    logoUrl: row.logoUrl,
+    name: row.name,
+    publicId: row.publicId,
+    rating: row.rating,
+    revision: row.revision.toString(),
+    shortName: row.shortName,
+    slug: row.slug,
+    status: row.status,
+    updatedAt: row.updatedAt.toISOString(),
+    websiteUrl: row.websiteUrl
+  };
+}
+
+function productView(
+  row: typeof depositProducts.$inferSelect,
+  bank: { name: string; publicId: string }
+): CrmDepositProduct {
+  return {
+    bank: {
+      name: bank.name,
+      publicId: bank.publicId
+    },
+    description: row.description,
+    externalCode: row.externalCode,
+    name: row.name,
+    productType: row.productType as CrmDepositProduct["productType"],
+    publicId: row.publicId,
+    revision: row.revision.toString(),
+    seoDescription: row.seoDescription,
+    seoTitle: row.seoTitle,
+    slug: row.slug,
+    status: row.status,
+    summary: row.summary,
+    updatedAt: row.updatedAt.toISOString()
+  };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+}
+
+@Injectable()
+export class CrmCatalogService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly connection: DatabaseConnection
+  ) {}
+
+  async uploadBankLogo(
+    input: { content: Buffer; fileName: string; mimeType: "image/png" | "image/webp" },
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmBankLogoUpload> {
+    const dimensions = logoDimensions(input.content, input.mimeType);
+    if (
+      dimensions.width < 128 ||
+      dimensions.width > 2048 ||
+      dimensions.height < 128 ||
+      dimensions.height > 2048
+    ) {
+      throw new ConflictException("Logo dimensions must be between 128×128 and 2048×2048 px.");
+    }
+    const row = await this.connection.database.transaction(async (transaction) => {
+      const inserted = await transaction
+        .insert(bankLogoFiles)
+        .values({
+          byteSize: input.content.byteLength,
+          content: input.content,
+          createdBy: auth.user.id,
+          height: dimensions.height,
+          mimeType: input.mimeType,
+          originalName: input.fileName,
+          width: dimensions.width
+        })
+        .returning();
+      const created = inserted[0];
+      if (created === undefined) throw new Error("Bank logo insert did not return a record.");
+      await transaction.insert(auditLogs).values({
+        action: "content.bank_logo.uploaded",
+        actorUserId: auth.user.id,
+        afterState: { ...dimensions, byteSize: input.content.byteLength, mimeType: input.mimeType },
+        entityId: created.id,
+        entityPublicId: created.publicId,
+        entityType: "content.bank_logo_file",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+      return created;
+    });
+    return {
+      height: row.height,
+      mimeType: row.mimeType as CrmBankLogoUpload["mimeType"],
+      publicId: row.publicId,
+      url: `/media/bank-logos/${row.publicId}`,
+      width: row.width
+    };
+  }
+
+  async readBankLogo(publicId: string): Promise<{ content: Buffer; mimeType: string }> {
+    const rows = await this.connection.database
+      .select({ content: bankLogoFiles.content, mimeType: bankLogoFiles.mimeType })
+      .from(bankLogoFiles)
+      .where(eq(bankLogoFiles.publicId, publicId))
+      .limit(1);
+    if (rows[0] === undefined) throw new NotFoundException("Bank logo was not found.");
+    return rows[0];
+  }
+
+  async listBanks(): Promise<CrmListResponse<CrmBank>> {
+    const rows = await this.connection.database
+      .select()
+      .from(banks)
+      .where(isNull(banks.archivedAt))
+      .orderBy(desc(banks.updatedAt))
+      .limit(100);
+
+    if (rows.length === 0) return { items: [] };
+
+    const bankIds = rows.map(({ id }) => id);
+    const [depositCounts, investmentCounts] = await Promise.all([
+      this.connection.database
+        .select({ bankId: depositProducts.bankId, count: sql<number>`count(*)::integer` })
+        .from(depositProducts)
+        .where(and(inArray(depositProducts.bankId, bankIds), isNull(depositProducts.archivedAt)))
+        .groupBy(depositProducts.bankId),
+      this.connection.database
+        .select({ bankId: investmentProducts.bankId, count: sql<number>`count(*)::integer` })
+        .from(investmentProducts)
+        .where(
+          and(inArray(investmentProducts.bankId, bankIds), isNull(investmentProducts.archivedAt))
+        )
+        .groupBy(investmentProducts.bankId)
+    ]);
+    const depositsByBank = new Map(
+      depositCounts.map(({ bankId, count }) => [bankId.toString(), count])
+    );
+    const investmentsByBank = new Map(
+      investmentCounts.map(({ bankId, count }) => [bankId.toString(), count])
+    );
+
+    return {
+      items: rows.map((bank) =>
+        bankView(bank, {
+          depositProductCount: depositsByBank.get(bank.id.toString()) ?? 0,
+          investmentProductCount: investmentsByBank.get(bank.id.toString()) ?? 0
+        })
+      )
+    };
+  }
+
+  async getBank(publicId: string): Promise<CrmBank> {
+    const row = await this.findBank(publicId);
+
+    if (row === undefined) {
+      throw new NotFoundException("Bank was not found.");
+    }
+
+    return bankView(row, await this.countBankProducts(row.id));
+  }
+
+  async createBank(
+    input: BankCreateInput,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmBank> {
+    try {
+      const row = await this.connection.database.transaction(async (transaction) => {
+        const inserted = await transaction
+          .insert(banks)
+          .values({
+            ...input,
+            createdBy: auth.user.id,
+            updatedBy: auth.user.id
+          })
+          .returning();
+        const created = inserted[0];
+
+        if (created === undefined) {
+          throw new Error("Bank insert did not return a record.");
+        }
+
+        await transaction.insert(auditLogs).values({
+          action: "catalog.bank.created",
+          actorUserId: auth.user.id,
+          afterState: bankView(created),
+          entityId: created.id,
+          entityPublicId: created.publicId,
+          entityType: "catalog.bank",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+
+        return created;
+      });
+
+      return bankView(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("An active bank already uses one of these identifiers.");
+      }
+
+      throw error;
+    }
+  }
+
+  async updateBank(
+    publicId: string,
+    input: BankPatchInput,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmBank> {
+    const before = await this.findBank(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Bank was not found.");
+    }
+
+    const { revision, ...changes } = input;
+    const counts = await this.countBankProducts(before.id);
+
+    try {
+      const updated = await this.connection.database.transaction(async (transaction) => {
+        const rows = await transaction
+          .update(banks)
+          .set({
+            ...changes,
+            revision: sql`${banks.revision} + 1`,
+            updatedAt: new Date(),
+            updatedBy: auth.user.id
+          })
+          .where(
+            and(
+              eq(banks.publicId, publicId),
+              eq(banks.revision, revision),
+              isNull(banks.archivedAt)
+            )
+          )
+          .returning();
+        const row = rows[0];
+
+        if (row === undefined) {
+          return undefined;
+        }
+
+        await transaction.insert(auditLogs).values({
+          action: "catalog.bank.updated",
+          actorUserId: auth.user.id,
+          afterState: bankView(row, counts),
+          beforeState: bankView(before, counts),
+          entityId: row.id,
+          entityPublicId: row.publicId,
+          entityType: "catalog.bank",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+
+        return row;
+      });
+
+      if (updated === undefined) {
+        throw new ConflictException("The bank was changed by another user. Reload and try again.");
+      }
+
+      return bankView(updated, counts);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("An active bank already uses one of these identifiers.");
+      }
+
+      throw error;
+    }
+  }
+
+  async archiveBank(
+    publicId: string,
+    revision: bigint,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmBank> {
+    const before = await this.findBank(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Bank was not found.");
+    }
+
+    const counts = await this.countBankProducts(before.id);
+    if (counts.depositProductCount > 0 || counts.investmentProductCount > 0) {
+      throw new ConflictException(
+        "Archive the bank's deposit and investment products before archiving the bank."
+      );
+    }
+
+    const updated = await this.connection.database.transaction(async (transaction) => {
+      const rows = await transaction
+        .update(banks)
+        .set({
+          archivedAt: new Date(),
+          revision: sql`${banks.revision} + 1`,
+          status: "archived",
+          updatedAt: new Date(),
+          updatedBy: auth.user.id
+        })
+        .where(
+          and(eq(banks.publicId, publicId), eq(banks.revision, revision), isNull(banks.archivedAt))
+        )
+        .returning();
+      const row = rows[0];
+
+      if (row !== undefined) {
+        await transaction.insert(auditLogs).values({
+          action: "catalog.bank.archived",
+          actorUserId: auth.user.id,
+          afterState: bankView(row, counts),
+          beforeState: bankView(before, counts),
+          entityId: row.id,
+          entityPublicId: row.publicId,
+          entityType: "catalog.bank",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+      }
+
+      return row;
+    });
+
+    if (updated === undefined) {
+      throw new ConflictException("The bank was changed by another user. Reload and try again.");
+    }
+
+    return bankView(updated, counts);
+  }
+
+  async listProducts(): Promise<CrmListResponse<CrmDepositProduct>> {
+    const rows = await this.connection.database
+      .select({ bankName: banks.name, bankPublicId: banks.publicId, product: depositProducts })
+      .from(depositProducts)
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(isNull(depositProducts.archivedAt))
+      .orderBy(desc(depositProducts.updatedAt))
+      .limit(100);
+
+    return {
+      items: rows.map(({ bankName, bankPublicId, product }) =>
+        productView(product, { name: bankName, publicId: bankPublicId })
+      )
+    };
+  }
+
+  async getProduct(publicId: string): Promise<CrmDepositProduct> {
+    const result = await this.findProduct(publicId);
+
+    if (result === undefined) {
+      throw new NotFoundException("Deposit product was not found.");
+    }
+
+    return productView(result.product, result.bank);
+  }
+
+  async createProduct(
+    input: ProductCreateInput,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmDepositProduct> {
+    const bankRows = await this.connection.database
+      .select({ id: banks.id, name: banks.name, publicId: banks.publicId })
+      .from(banks)
+      .where(and(eq(banks.publicId, input.bankPublicId), isNull(banks.archivedAt)))
+      .limit(1);
+    const bank = bankRows[0];
+
+    if (bank === undefined) {
+      throw new NotFoundException("The selected bank was not found.");
+    }
+
+    try {
+      const created = await this.connection.database.transaction(async (transaction) => {
+        const rows = await transaction
+          .insert(depositProducts)
+          .values({
+            bankId: bank.id,
+            createdBy: auth.user.id,
+            description: input.description,
+            externalCode: input.externalCode,
+            name: input.name,
+            productType: input.productType,
+            seoDescription: input.seoDescription,
+            seoTitle: input.seoTitle,
+            slug: input.slug,
+            status: input.status,
+            summary: input.summary,
+            updatedBy: auth.user.id
+          })
+          .returning();
+        const row = rows[0];
+
+        if (row === undefined) {
+          throw new Error("Deposit product insert did not return a record.");
+        }
+
+        const view = productView(row, bank);
+        await transaction.insert(auditLogs).values({
+          action: "catalog.product.created",
+          actorUserId: auth.user.id,
+          afterState: view,
+          entityId: row.id,
+          entityPublicId: row.publicId,
+          entityType: "catalog.deposit_product",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+
+        return view;
+      });
+
+      return created;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("This bank already has a product with that identifier.");
+      }
+
+      throw error;
+    }
+  }
+
+  async updateProduct(
+    publicId: string,
+    input: ProductPatchInput,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmDepositProduct> {
+    const before = await this.findProduct(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Deposit product was not found.");
+    }
+
+    const { revision, ...changes } = input;
+
+    try {
+      const updated = await this.connection.database.transaction(async (transaction) => {
+        const rows = await transaction
+          .update(depositProducts)
+          .set({
+            ...changes,
+            revision: sql`${depositProducts.revision} + 1`,
+            updatedAt: new Date(),
+            updatedBy: auth.user.id
+          })
+          .where(
+            and(
+              eq(depositProducts.publicId, publicId),
+              eq(depositProducts.revision, revision),
+              isNull(depositProducts.archivedAt)
+            )
+          )
+          .returning();
+        const row = rows[0];
+
+        if (row === undefined) {
+          return undefined;
+        }
+
+        const view = productView(row, before.bank);
+        await transaction.insert(auditLogs).values({
+          action: "catalog.product.updated",
+          actorUserId: auth.user.id,
+          afterState: view,
+          beforeState: productView(before.product, before.bank),
+          entityId: row.id,
+          entityPublicId: row.publicId,
+          entityType: "catalog.deposit_product",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+
+        return view;
+      });
+
+      if (updated === undefined) {
+        throw new ConflictException(
+          "The deposit product was changed by another user. Reload and try again."
+        );
+      }
+
+      return updated;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("This bank already has a product with that identifier.");
+      }
+
+      throw error;
+    }
+  }
+
+  async archiveProduct(
+    publicId: string,
+    revision: bigint,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmDepositProduct> {
+    const before = await this.findProduct(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Deposit product was not found.");
+    }
+
+    const updated = await this.connection.database.transaction(async (transaction) => {
+      const rows = await transaction
+        .update(depositProducts)
+        .set({
+          archivedAt: new Date(),
+          revision: sql`${depositProducts.revision} + 1`,
+          status: "archived",
+          updatedAt: new Date(),
+          updatedBy: auth.user.id
+        })
+        .where(
+          and(
+            eq(depositProducts.publicId, publicId),
+            eq(depositProducts.revision, revision),
+            isNull(depositProducts.archivedAt)
+          )
+        )
+        .returning();
+      const row = rows[0];
+
+      if (row === undefined) {
+        return undefined;
+      }
+
+      const view = productView(row, before.bank);
+      await transaction.insert(auditLogs).values({
+        action: "catalog.product.archived",
+        actorUserId: auth.user.id,
+        afterState: view,
+        beforeState: productView(before.product, before.bank),
+        entityId: row.id,
+        entityPublicId: row.publicId,
+        entityType: "catalog.deposit_product",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+
+      return view;
+    });
+
+    if (updated === undefined) {
+      throw new ConflictException(
+        "The deposit product was changed by another user. Reload and try again."
+      );
+    }
+
+    return updated;
+  }
+
+  async deleteProduct(
+    publicId: string,
+    revision: bigint,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<void> {
+    const before = await this.findProduct(publicId);
+    if (before === undefined) throw new NotFoundException("Deposit product was not found.");
+    if (before.product.revision !== revision) {
+      throw new ConflictException("The deposit product was changed by another user.");
+    }
+    await this.connection.database.transaction(async (transaction) => {
+      const offers = await transaction
+        .select({ id: depositOffers.id })
+        .from(depositOffers)
+        .where(eq(depositOffers.depositProductId, before.product.id));
+      const offerIds = offers.map(({ id }) => id);
+      await transaction.insert(auditLogs).values({
+        action: "catalog.product.deleted",
+        actorUserId: auth.user.id,
+        beforeState: productView(before.product, before.bank),
+        entityId: before.product.id,
+        entityPublicId: before.product.publicId,
+        entityType: "catalog.deposit_product",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+      if (offerIds.length > 0) {
+        await transaction
+          .update(consultationRequests)
+          .set({
+            depositOfferId: null,
+            revision: sql`${consultationRequests.revision} + 1`,
+            updatedAt: new Date()
+          })
+          .where(inArray(consultationRequests.depositOfferId, offerIds));
+        await transaction
+          .delete(depositOfferDataIssues)
+          .where(inArray(depositOfferDataIssues.depositOfferId, offerIds));
+        await transaction
+          .update(depositOffers)
+          .set({ currentPublishedVersionId: null })
+          .where(inArray(depositOffers.id, offerIds));
+        await transaction
+          .delete(depositOfferVersions)
+          .where(inArray(depositOfferVersions.depositOfferId, offerIds));
+        await transaction.delete(depositOffers).where(inArray(depositOffers.id, offerIds));
+      }
+      const deleted = await transaction
+        .delete(depositProducts)
+        .where(
+          and(eq(depositProducts.id, before.product.id), eq(depositProducts.revision, revision))
+        )
+        .returning({ id: depositProducts.id });
+      if (deleted[0] === undefined) {
+        throw new ConflictException("The deposit product was changed by another user.");
+      }
+    });
+  }
+
+  private async findBank(publicId: string): Promise<typeof banks.$inferSelect | undefined> {
+    const rows = await this.connection.database
+      .select()
+      .from(banks)
+      .where(and(eq(banks.publicId, publicId), isNull(banks.archivedAt)))
+      .limit(1);
+
+    return rows[0];
+  }
+
+  private async countBankProducts(bankId: bigint): Promise<BankProductCounts> {
+    const [depositRows, investmentRows] = await Promise.all([
+      this.connection.database
+        .select({ count: sql<number>`count(*)::integer` })
+        .from(depositProducts)
+        .where(and(eq(depositProducts.bankId, bankId), isNull(depositProducts.archivedAt))),
+      this.connection.database
+        .select({ count: sql<number>`count(*)::integer` })
+        .from(investmentProducts)
+        .where(and(eq(investmentProducts.bankId, bankId), isNull(investmentProducts.archivedAt)))
+    ]);
+
+    return {
+      depositProductCount: depositRows[0]?.count ?? 0,
+      investmentProductCount: investmentRows[0]?.count ?? 0
+    };
+  }
+
+  private async findProduct(publicId: string): Promise<
+    | {
+        bank: { name: string; publicId: string };
+        product: typeof depositProducts.$inferSelect;
+      }
+    | undefined
+  > {
+    const rows = await this.connection.database
+      .select({ bankName: banks.name, bankPublicId: banks.publicId, product: depositProducts })
+      .from(depositProducts)
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(and(eq(depositProducts.publicId, publicId), isNull(depositProducts.archivedAt)))
+      .limit(1);
+    const row = rows[0];
+
+    return row === undefined
+      ? undefined
+      : {
+          bank: { name: row.bankName, publicId: row.bankPublicId },
+          product: row.product
+        };
+  }
+}

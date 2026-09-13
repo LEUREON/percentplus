@@ -1,0 +1,1285 @@
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql
+} from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { Inject, Injectable, InternalServerErrorException } from "@nestjs/common";
+import type {
+  CursorPage,
+  DepositOfferEditorialDetails,
+  PublicBankDirectoryItem,
+  PublicBankDetails,
+  PublicDepositListQuery,
+  PublicDepositOfferDetails,
+  PublicDepositRateHistoryPoint,
+  PublicDepositOfferListItem,
+  PublicDepositProductDetails,
+  PublicInvestmentListQuery,
+  PublicInvestmentProduct,
+  PublicRateBand
+} from "@bank-scanner/contracts/catalog";
+import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
+import type { DatabaseConnection } from "@bank-scanner/database/connection";
+import {
+  banks,
+  depositOffers,
+  depositOfferVersions,
+  depositProducts,
+  interestRateBands,
+  investmentProducts,
+  investmentProductVersions
+} from "@bank-scanner/database/schema";
+
+import { DATABASE_CONNECTION } from "../database/database.tokens.js";
+import { findMatchingBankSlugs } from "./bank-aliases.js";
+import {
+  decodeCatalogSortCursor,
+  decodePublicCursor,
+  encodeCatalogSortCursor,
+  encodePublicCursor
+} from "./catalog-query.js";
+import type { BankListQuery, CatalogSortCursor } from "./catalog-query.js";
+import { depositTermDayRange } from "./catalog-term.js";
+
+interface OfferRow {
+  allRegions: boolean;
+  autoRenewalAvailable: boolean;
+  bankInsuranceMember: boolean | null;
+  bankLogoUrl: string | null;
+  bankName: string;
+  bankRating: string | null;
+  bankSlug: string;
+  capitalizationAvailable: boolean;
+  currencyCode: string;
+  earlyTerminationRule: string;
+  earlyTerminationRate: string | null;
+  extraConditions: unknown;
+  interestPaymentFrequency: string;
+  maxAmount: string | null;
+  maxTermDays: number;
+  minAmount: string;
+  minTermDays: number;
+  offerId: bigint;
+  offerPublicId: string;
+  offerSlug: string;
+  openingChannel: string;
+  partialWithdrawalAvailable: boolean;
+  productDescription: string | null;
+  productName: string;
+  productSeoDescription: string | null;
+  productSeoTitle: string | null;
+  productSlug: string;
+  productSummary: string | null;
+  productType: string;
+  replenishmentAvailable: boolean;
+  residentOnly: boolean;
+  sourceCheckedAt: Date | null;
+  sourceNeedsReview: boolean;
+  sourceUrl: string | null;
+  specialConditions: string | null;
+  sortValue: string;
+  validFrom: Date | null;
+  versionId: bigint;
+}
+
+function afterSortCursor(
+  sortExpression: SQL,
+  publicIdExpression: SQL,
+  cursor: CatalogSortCursor,
+  descending: boolean
+): SQL {
+  const sortComparison = descending
+    ? sql`${sortExpression} < ${cursor.value}`
+    : sql`${sortExpression} > ${cursor.value}`;
+
+  return sql`(${sortComparison} or (${sortExpression} = ${cursor.value} and ${publicIdExpression} > ${cursor.publicId}))`;
+}
+
+interface RateRow {
+  amountFrom: string;
+  amountTo: string | null;
+  conditionGroup: string | null;
+  effectiveRate: string | null;
+  nominalRate: string;
+  offerVersionId: bigint;
+  rateKind: string;
+  termFromDays: number;
+  termToDays: number;
+}
+
+function resolveEffectiveRate(row: OfferRow, rateBand: PublicRateBand): PublicRateBand {
+  if (rateBand.effectiveRate !== null) {
+    return rateBand;
+  }
+
+  return {
+    ...rateBand,
+    effectiveRate: effectiveDepositRateDecimal({
+      capitalizationAvailable: row.capitalizationAvailable,
+      interestPaymentFrequency: row.interestPaymentFrequency,
+      nominalRate: rateBand.nominalRate,
+      termDays: rateBand.termToDays
+    })
+  };
+}
+
+function requirePublishedDate(value: Date | null, field: string): Date {
+  if (value === null) {
+    throw new InternalServerErrorException(`Published catalog field "${field}" is missing.`);
+  }
+
+  return value;
+}
+
+function requirePublishedString(value: string | null, field: string): string {
+  if (value === null) {
+    throw new InternalServerErrorException(`Published catalog field "${field}" is missing.`);
+  }
+
+  return value;
+}
+
+function objectValue(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function optionalText(value: unknown, maximum = 3_000): string | null {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim().slice(0, maximum)
+    : null;
+}
+
+const presentationIcons = new Set([
+  "bank",
+  "calendar",
+  "cashOut",
+  "check",
+  "info",
+  "refresh",
+  "star",
+  "wallet",
+  "warning"
+]);
+const presentationFeatureKeys = new Set([
+  "auto_renewal",
+  "capitalization",
+  "interest_payment",
+  "minimum_amount",
+  "partial_withdrawal",
+  "replenishment"
+]);
+const presentationMetricKeys = new Set(["income", "rate", "term"]);
+
+function color(value: unknown, fallback = "#dfe8df"): string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+
+function presentation(
+  value: unknown,
+  defaultCategory: "Счёт" | "Вклад"
+): DepositOfferEditorialDetails["presentation"] {
+  const source = objectValue(value);
+  const features = Array.isArray(source.features) ? source.features : [];
+  const metrics = Array.isArray(source.metrics) ? source.metrics : [];
+  const parsedFeatures = features.slice(0, 6).flatMap((item) => {
+    const feature = objectValue(item);
+    const key = typeof feature.key === "string" ? feature.key : "";
+    const icon = typeof feature.icon === "string" ? feature.icon : "";
+    const label = optionalText(feature.label, 80);
+    return presentationFeatureKeys.has(key) && presentationIcons.has(icon) && label !== null
+      ? [
+          {
+            borderColor: color(feature.borderColor),
+            icon: icon as DepositOfferEditorialDetails["presentation"]["features"][number]["icon"],
+            key: key as DepositOfferEditorialDetails["presentation"]["features"][number]["key"],
+            label
+          }
+        ]
+      : [];
+  });
+  const parsedMetrics = metrics.slice(0, 3).flatMap((item) => {
+    const metric = objectValue(item);
+    const key = typeof metric.key === "string" ? metric.key : "";
+    const label = optionalText(metric.label, 80);
+    return presentationMetricKeys.has(key) && label !== null
+      ? [
+          {
+            borderColor: color(metric.borderColor),
+            key: key as DepositOfferEditorialDetails["presentation"]["metrics"][number]["key"],
+            label
+          }
+        ]
+      : [];
+  });
+  return {
+    categoryLabel: optionalText(source.categoryLabel, 60) ?? defaultCategory,
+    conditionBorderColor: color(source.conditionBorderColor, "#f1dfbd"),
+    conditionIcon: presentationIcons.has(String(source.conditionIcon))
+      ? (source.conditionIcon as DepositOfferEditorialDetails["presentation"]["conditionIcon"])
+      : "warning",
+    conditionLabel:
+      optionalText(source.conditionLabel, 120) ?? "Дополнительные условия не требуются",
+    features:
+      parsedFeatures.length > 0
+        ? parsedFeatures
+        : [
+            {
+              borderColor: "#dfe8df",
+              icon: "calendar",
+              key: "interest_payment",
+              label: "Выплата процентов"
+            },
+            { borderColor: "#dfe8df", icon: "refresh", key: "replenishment", label: "Пополнение" },
+            {
+              borderColor: "#dfe8df",
+              icon: "cashOut",
+              key: "partial_withdrawal",
+              label: "Частичное снятие"
+            },
+            {
+              borderColor: "#dfe8df",
+              icon: "bank",
+              key: "minimum_amount",
+              label: "Минимальная сумма"
+            }
+          ],
+    metrics:
+      parsedMetrics.length > 0
+        ? parsedMetrics
+        : [
+            { borderColor: "#cce7d0", key: "rate", label: "Ставка" },
+            { borderColor: "#dfe8df", key: "term", label: "Срок" },
+            { borderColor: "#dfe8df", key: "income", label: "Доход" }
+          ]
+  };
+}
+
+function publishedReviewAverageRating(): SQL<string | null> {
+  return sql<string | null>`(
+    select round(avg(review.rating), 2)::text
+    from catalog.bank_review review
+    join identity.customer_account customer on customer.id = review.customer_id
+    where review.bank_id = "catalog"."bank"."id"
+      and review.status = 'published'
+      and review.archived_at is null
+      and customer.status = 'active'
+      and customer.archived_at is null
+  )`;
+}
+
+function editorialDetails(
+  value: unknown,
+  productType: string = "deposit"
+): DepositOfferEditorialDetails {
+  const source = objectValue(value);
+  const opening = objectValue(source.opening);
+  const conditions = Array.isArray(source.conditions) ? source.conditions : [];
+  const nuances = Array.isArray(source.nuances) ? source.nuances : [];
+  const branchMinAmountValue = opening.branchMinAmount;
+
+  return {
+    autoRenewalNote: optionalText(source.autoRenewalNote),
+    conditions: conditions.slice(0, 12).flatMap((item) => {
+      const condition = objectValue(item);
+      const title = optionalText(condition.title, 180);
+      const description = optionalText(condition.description);
+
+      return title === null || description === null
+        ? []
+        : [
+            {
+              affectsRate: condition.affectsRate !== false,
+              description,
+              required: condition.required !== false,
+              title
+            }
+          ];
+    }),
+    earlyTerminationNote: optionalText(source.earlyTerminationNote),
+    eligibilityNote: optionalText(source.eligibilityNote),
+    interestNote: optionalText(source.interestNote),
+    nuances: nuances
+      .slice(0, 24)
+      .flatMap((item) => (optionalText(item, 600) === null ? [] : [optionalText(item, 600)!])),
+    opening: {
+      branchMinAmount:
+        typeof branchMinAmountValue === "string" && /^\d+(?:\.\d{1,2})?$/.test(branchMinAmountValue)
+          ? branchMinAmountValue
+          : null,
+      channels: Array.isArray(opening.channels)
+        ? opening.channels
+            .slice(0, 8)
+            .flatMap((item) => (optionalText(item, 80) === null ? [] : [optionalText(item, 80)!]))
+        : [],
+      note: optionalText(opening.note, 600)
+    },
+    partialWithdrawalNote: optionalText(source.partialWithdrawalNote),
+    presentation: presentation(
+      source.presentation,
+      productType === "savings_account" ? "Счёт" : "Вклад"
+    ),
+    replenishmentNote: optionalText(source.replenishmentNote),
+    schemaVersion: source.schemaVersion === 2 ? 2 : 1
+  };
+}
+
+@Injectable()
+export class CatalogService {
+  constructor(
+    @Inject(DATABASE_CONNECTION)
+    private readonly connection: DatabaseConnection
+  ) {}
+
+  async listBanks(query: BankListQuery): Promise<CursorPage<PublicBankDirectoryItem>> {
+    const cursor = decodePublicCursor(query.cursor);
+    const conditions: SQL[] = [eq(banks.status, "active"), isNull(banks.archivedAt)];
+
+    if (cursor !== undefined) {
+      conditions.push(gt(banks.publicId, cursor));
+    }
+
+    if (query.query !== undefined) {
+      const rawQuery = query.query.trim();
+      const q = `%${rawQuery}%`;
+      const matchingSlugs = findMatchingBankSlugs(rawQuery);
+      const searchFilters = [
+        ilike(banks.name, q),
+        ilike(banks.shortName, q),
+        ilike(banks.legalName, q),
+        ilike(banks.slug, q)
+      ];
+      if (matchingSlugs.length > 0) {
+        searchFilters.push(inArray(banks.slug, matchingSlugs));
+      }
+      conditions.push(or(...searchFilters)!);
+    }
+
+    const rows = await this.connection.database
+      .select({
+        description: banks.description,
+        hasActiveDeposits: sql<boolean>`exists (
+          select 1
+          from catalog.deposit_product product
+          join catalog.deposit_offer offer
+            on offer.deposit_product_id = product.id
+          join catalog.deposit_offer_version version
+            on version.id = offer.current_published_version_id
+          where product.bank_id = "catalog"."bank"."id"
+            and product.status = 'active'
+            and product.archived_at is null
+            and offer.status = 'active'
+            and offer.archived_at is null
+            and version.publication_status = 'published'
+            and version.valid_to is null
+        )`,
+        hasActiveInvestments: sql<boolean>`exists (
+          select 1
+          from catalog.investment_product investment
+          join catalog.investment_product_version version
+            on version.id = investment.current_published_version_id
+          where investment.bank_id = "catalog"."bank"."id"
+            and investment.status = 'active'
+            and investment.archived_at is null
+            and version.publication_status = 'published'
+            and version.valid_to is null
+        )`,
+        isDepositInsuranceMember: banks.isDepositInsuranceMember,
+        legalName: banks.legalName,
+        licenseNumber: banks.licenseNumber,
+        logoUrl: banks.logoUrl,
+        name: banks.name,
+        publicId: banks.publicId,
+        productCount: sql<number>`(
+          select count(distinct product.id)::int
+          from catalog.deposit_product product
+          join catalog.deposit_offer offer
+            on offer.deposit_product_id = product.id
+          join catalog.deposit_offer_version version
+            on version.id = offer.current_published_version_id
+          where product.bank_id = "catalog"."bank"."id"
+            and product.status = 'active'
+            and product.archived_at is null
+            and offer.status = 'active'
+            and offer.archived_at is null
+            and version.publication_status = 'published'
+            and version.valid_to is null
+        ) + (
+          select count(*)::int
+          from catalog.investment_product investment
+          join catalog.investment_product_version version
+            on version.id = investment.current_published_version_id
+          where investment.bank_id = "catalog"."bank"."id"
+            and investment.status = 'active'
+            and investment.archived_at is null
+            and version.publication_status = 'published'
+            and version.valid_to is null
+        )`,
+        rating: publishedReviewAverageRating(),
+        reviewAverageRating: publishedReviewAverageRating(),
+        reviewCount: sql<number>`(
+          select count(*)::int
+          from catalog.bank_review review
+          join identity.customer_account customer on customer.id = review.customer_id
+          where review.bank_id = "catalog"."bank"."id"
+            and review.status = 'published'
+            and review.archived_at is null
+            and customer.status = 'active'
+            and customer.archived_at is null
+        )`,
+        shortName: banks.shortName,
+        slug: banks.slug,
+        websiteUrl: banks.websiteUrl
+      })
+      .from(banks)
+      .where(and(...conditions))
+      .orderBy(asc(banks.publicId))
+      .limit(query.limit + 1);
+
+    const hasNextPage = rows.length > query.limit;
+    const items = rows.slice(0, query.limit);
+    const lastItem = items.at(-1);
+
+    return {
+      items,
+      pageInfo: {
+        hasNextPage,
+        nextCursor:
+          hasNextPage && lastItem !== undefined ? encodePublicCursor(lastItem.publicId) : null
+      }
+    };
+  }
+
+  async getBank(bankSlug: string): Promise<PublicBankDetails | undefined> {
+    const rows = await this.connection.database
+      .select({
+        description: banks.description,
+        hasActiveDeposits: sql<boolean>`exists (
+          select 1
+          from catalog.deposit_product product
+          join catalog.deposit_offer offer
+            on offer.deposit_product_id = product.id
+          where product.bank_id = "catalog"."bank"."id"
+            and product.status = 'active'
+            and product.archived_at is null
+            and offer.status = 'active'
+            and offer.archived_at is null
+            and offer.current_published_version_id is not null
+        )`,
+        hasActiveInvestments: sql<boolean>`exists (
+          select 1
+          from catalog.investment_product investment
+          join catalog.investment_product_version version
+            on version.id = investment.current_published_version_id
+          where investment.bank_id = "catalog"."bank"."id"
+            and investment.status = 'active'
+            and investment.archived_at is null
+            and version.publication_status = 'published'
+            and version.valid_to is null
+        )`,
+        isDepositInsuranceMember: banks.isDepositInsuranceMember,
+        legalName: banks.legalName,
+        licenseNumber: banks.licenseNumber,
+        logoUrl: banks.logoUrl,
+        name: banks.name,
+        publicId: banks.publicId,
+        rating: publishedReviewAverageRating(),
+        shortName: banks.shortName,
+        slug: banks.slug,
+        websiteUrl: banks.websiteUrl
+      })
+      .from(banks)
+      .where(and(eq(banks.slug, bankSlug), eq(banks.status, "active"), isNull(banks.archivedAt)))
+      .limit(1);
+
+    return rows[0];
+  }
+
+  async listDepositOffers(
+    query: PublicDepositListQuery
+  ): Promise<CursorPage<PublicDepositOfferListItem>> {
+    const rows = await this.selectOfferRows(query, [], query.limit + 1);
+    const hasNextPage = rows.length > query.limit;
+    const pageRows = rows.slice(0, query.limit);
+    const rates = await this.loadRates(
+      pageRows.map(({ versionId }) => versionId),
+      query
+    );
+    const items = pageRows.map((row) =>
+      this.toListItem(row, rates.get(row.versionId.toString()) ?? [], query)
+    );
+    const lastRow = pageRows.at(-1);
+
+    return {
+      items,
+      pageInfo: {
+        hasNextPage,
+        nextCursor:
+          hasNextPage && lastRow !== undefined
+            ? encodeCatalogSortCursor(
+                "deposits",
+                query.sort,
+                String(lastRow.sortValue),
+                lastRow.offerPublicId
+              )
+            : null
+      }
+    };
+  }
+
+  async listDepositCurrencies(): Promise<string[]> {
+    const availableRate = this.connection.database
+      .select({ id: interestRateBands.id })
+      .from(interestRateBands)
+      .where(
+        and(
+          eq(interestRateBands.offerVersionId, depositOfferVersions.id),
+          eq(interestRateBands.currencyCode, depositOfferVersions.currencyCode)
+        )
+      );
+    const rows = await this.connection.database
+      .selectDistinct({ currencyCode: depositOfferVersions.currencyCode })
+      .from(depositOffers)
+      .innerJoin(
+        depositOfferVersions,
+        eq(depositOfferVersions.id, depositOffers.currentPublishedVersionId)
+      )
+      .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(
+        and(
+          eq(banks.status, "active"),
+          isNull(banks.archivedAt),
+          eq(depositProducts.status, "active"),
+          isNull(depositProducts.archivedAt),
+          eq(depositOffers.status, "active"),
+          isNull(depositOffers.archivedAt),
+          eq(depositOfferVersions.publicationStatus, "published"),
+          isNull(depositOfferVersions.validTo),
+          exists(availableRate)
+        )
+      )
+      .orderBy(asc(depositOfferVersions.currencyCode));
+
+    return rows.map(({ currencyCode }) => currencyCode);
+  }
+
+  async getDepositOffer(publicId: string): Promise<PublicDepositOfferDetails | undefined> {
+    const rows = await this.selectOfferRows(
+      { limit: 1, sort: "rate_desc" },
+      [eq(depositOffers.publicId, publicId)],
+      1
+    );
+    const row = rows[0];
+
+    if (row === undefined) {
+      return undefined;
+    }
+
+    const [rates, rateHistory] = await Promise.all([
+      this.loadRates([row.versionId], { limit: 1, sort: "rate_desc" }),
+      this.loadRateHistory(row.offerId)
+    ]);
+
+    return this.toDetails(row, rates.get(row.versionId.toString()) ?? [], rateHistory);
+  }
+
+  async listInvestmentProducts(
+    query: PublicInvestmentListQuery
+  ): Promise<CursorPage<PublicInvestmentProduct>> {
+    const cursor = decodeCatalogSortCursor(query.cursor, "investments", query.sort);
+    const yieldSortValue = sql<string>`coalesce(${investmentProductVersions.expectedYieldTo}, ${investmentProductVersions.expectedYieldFrom}, 0)`;
+    const sortExpression =
+      query.sort === "amount_asc"
+        ? sql<string>`${investmentProductVersions.minAmount}`
+        : query.sort === "horizon_asc"
+          ? sql<string>`${investmentProductVersions.horizonFromMonths}`
+          : yieldSortValue;
+    const descending = query.sort === "yield_desc";
+    const conditions: SQL[] = [
+      eq(investmentProducts.status, "active"),
+      isNull(investmentProducts.archivedAt),
+      eq(investmentProductVersions.publicationStatus, "published"),
+      isNull(investmentProductVersions.validTo),
+      eq(banks.status, "active"),
+      isNull(banks.archivedAt)
+    ];
+
+    if (cursor !== undefined) {
+      conditions.push(
+        afterSortCursor(sortExpression, sql`${investmentProducts.publicId}`, cursor, descending)
+      );
+    }
+    if (query.amount !== undefined)
+      conditions.push(lte(investmentProductVersions.minAmount, query.amount));
+    if (query.horizonMonths !== undefined) {
+      conditions.push(lte(investmentProductVersions.horizonFromMonths, query.horizonMonths));
+      conditions.push(gte(investmentProductVersions.horizonToMonths, query.horizonMonths));
+    }
+    if (query.bankSlugs !== undefined) conditions.push(inArray(banks.slug, query.bankSlugs));
+    if (query.riskLevel !== undefined) {
+      conditions.push(eq(investmentProductVersions.riskLevel, query.riskLevel));
+    }
+    if (query.liquidity !== undefined) {
+      conditions.push(eq(investmentProductVersions.liquidity, query.liquidity));
+    }
+    if (query.productType !== undefined) {
+      conditions.push(eq(investmentProductVersions.productType, query.productType));
+    }
+    if (query.capitalProtection !== undefined) {
+      conditions.push(eq(investmentProductVersions.capitalProtection, query.capitalProtection));
+    }
+    if (query.qualifiedInvestor !== undefined) {
+      conditions.push(
+        eq(investmentProductVersions.qualifiedInvestorRequired, query.qualifiedInvestor)
+      );
+    }
+    if (query.yieldFrom !== undefined) {
+      conditions.push(gte(yieldSortValue, query.yieldFrom));
+    }
+
+    const rows = await this.connection.database
+      .select({
+        bankLogoUrl: banks.logoUrl,
+        bankName: banks.name,
+        bankRating: publishedReviewAverageRating(),
+        bankSlug: banks.slug,
+        investment: investmentProducts,
+        sortValue: sortExpression,
+        version: investmentProductVersions
+      })
+      .from(investmentProducts)
+      .innerJoin(
+        investmentProductVersions,
+        eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
+      )
+      .innerJoin(banks, eq(banks.id, investmentProducts.bankId))
+      .where(and(...conditions))
+      .orderBy(
+        descending ? desc(sortExpression) : asc(sortExpression),
+        asc(investmentProducts.publicId)
+      )
+      .limit(query.limit + 1);
+    const hasNextPage = rows.length > query.limit;
+    const pageRows = rows.slice(0, query.limit);
+    const items = pageRows.map(
+      ({ bankLogoUrl, bankName, bankRating, bankSlug, investment, version }) =>
+        this.toInvestmentProduct(investment, version, {
+          logoUrl: bankLogoUrl,
+          name: bankName,
+          rating: bankRating,
+          slug: bankSlug
+        })
+    );
+    const lastRow = pageRows.at(-1);
+
+    return {
+      items,
+      pageInfo: {
+        hasNextPage,
+        nextCursor:
+          hasNextPage && lastRow !== undefined
+            ? encodeCatalogSortCursor(
+                "investments",
+                query.sort,
+                String(lastRow.sortValue),
+                lastRow.investment.publicId
+              )
+            : null
+      }
+    };
+  }
+
+  async getInvestmentProduct(publicId: string): Promise<PublicInvestmentProduct | undefined> {
+    const rows = await this.connection.database
+      .select({
+        bankLogoUrl: banks.logoUrl,
+        bankName: banks.name,
+        bankRating: publishedReviewAverageRating(),
+        bankSlug: banks.slug,
+        investment: investmentProducts,
+        version: investmentProductVersions
+      })
+      .from(investmentProducts)
+      .innerJoin(
+        investmentProductVersions,
+        eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
+      )
+      .innerJoin(banks, eq(banks.id, investmentProducts.bankId))
+      .where(
+        and(
+          eq(investmentProducts.publicId, publicId),
+          eq(investmentProducts.status, "active"),
+          isNull(investmentProducts.archivedAt),
+          eq(investmentProductVersions.publicationStatus, "published"),
+          isNull(investmentProductVersions.validTo),
+          eq(banks.status, "active"),
+          isNull(banks.archivedAt)
+        )
+      )
+      .limit(1);
+    const row = rows[0];
+
+    return row === undefined
+      ? undefined
+      : this.toInvestmentProduct(row.investment, row.version, {
+          logoUrl: row.bankLogoUrl,
+          name: row.bankName,
+          rating: row.bankRating,
+          slug: row.bankSlug
+        });
+  }
+
+  async getDepositProduct(
+    bankSlug: string,
+    productSlug: string
+  ): Promise<PublicDepositProductDetails | undefined> {
+    const products = await this.connection.database
+      .select({
+        bankInsuranceMember: banks.isDepositInsuranceMember,
+        bankLogoUrl: banks.logoUrl,
+        bankName: banks.name,
+        bankPublicId: banks.publicId,
+        bankRating: publishedReviewAverageRating(),
+        bankShortName: banks.shortName,
+        bankSlug: banks.slug,
+        description: depositProducts.description,
+        hasActiveInvestments: sql<boolean>`exists (
+          select 1
+          from catalog.investment_product investment
+          where investment.bank_id = "catalog"."bank"."id"
+            and investment.status = 'active'
+            and investment.archived_at is null
+        )`,
+        name: depositProducts.name,
+        productId: depositProducts.id,
+        publicId: depositProducts.publicId,
+        slug: depositProducts.slug,
+        summary: depositProducts.summary
+      })
+      .from(depositProducts)
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(
+        and(
+          eq(banks.slug, bankSlug),
+          eq(banks.status, "active"),
+          isNull(banks.archivedAt),
+          eq(depositProducts.slug, productSlug),
+          eq(depositProducts.status, "active"),
+          isNull(depositProducts.archivedAt)
+        )
+      )
+      .limit(1);
+    const product = products[0];
+
+    if (product === undefined) {
+      return undefined;
+    }
+
+    const offerRows = await this.selectOfferRows(
+      { limit: 100, sort: "rate_desc" },
+      [eq(depositProducts.id, product.productId)],
+      100
+    );
+    const rates = await this.loadRates(
+      offerRows.map(({ versionId }) => versionId),
+      { limit: 100, sort: "rate_desc" }
+    );
+
+    return {
+      bank: {
+        hasActiveDeposits: offerRows.length > 0,
+        hasActiveInvestments: product.hasActiveInvestments,
+        isDepositInsuranceMember: product.bankInsuranceMember,
+        logoUrl: product.bankLogoUrl,
+        name: product.bankName,
+        publicId: product.bankPublicId,
+        rating: product.bankRating,
+        shortName: product.bankShortName,
+        slug: product.bankSlug
+      },
+      description: product.description,
+      name: product.name,
+      offers: offerRows.map((row) =>
+        this.toDetails(row, rates.get(row.versionId.toString()) ?? [])
+      ),
+      publicId: product.publicId,
+      slug: product.slug,
+      summary: product.summary
+    };
+  }
+
+  private buildRateConditions(query: PublicDepositListQuery, correlateToVersion: boolean): SQL[] {
+    const conditions: SQL[] = [];
+
+    if (correlateToVersion) {
+      conditions.push(eq(interestRateBands.offerVersionId, depositOfferVersions.id));
+    }
+
+    if (query.currency !== undefined) {
+      conditions.push(eq(interestRateBands.currencyCode, query.currency));
+    }
+
+    if (query.amount !== undefined) {
+      conditions.push(lte(interestRateBands.amountFrom, query.amount));
+      conditions.push(
+        or(isNull(interestRateBands.amountTo), gte(interestRateBands.amountTo, query.amount))!
+      );
+    }
+
+    if (query.termDays !== undefined) {
+      conditions.push(
+        or(
+          ...query.termDays.map((termDays) => {
+            const termRange = depositTermDayRange(termDays);
+            return and(
+              lte(interestRateBands.termFromDays, termRange.toDays),
+              gte(interestRateBands.termToDays, termRange.fromDays)
+            )!;
+          })
+        )!
+      );
+    } else {
+      if (query.termFromDays !== undefined) {
+        const termFromRange = depositTermDayRange(query.termFromDays);
+        conditions.push(gte(interestRateBands.termToDays, termFromRange.fromDays));
+      }
+      if (query.termToDays !== undefined) {
+        const termToRange = depositTermDayRange(query.termToDays);
+        conditions.push(lte(interestRateBands.termFromDays, termToRange.toDays));
+      }
+    }
+
+    if (query.rateFrom !== undefined) {
+      conditions.push(gte(interestRateBands.nominalRate, query.rateFrom));
+    }
+    if (query.rateTo !== undefined) {
+      conditions.push(lte(interestRateBands.nominalRate, query.rateTo));
+    }
+
+    return conditions;
+  }
+
+  private matchedRateExpression(query: PublicDepositListQuery): SQL<string> {
+    const conditions: SQL[] = [sql`rate.offer_version_id = ${depositOfferVersions.id}`];
+
+    if (query.currency !== undefined) {
+      conditions.push(sql`rate.currency_code = ${query.currency}`);
+    }
+    if (query.amount !== undefined) {
+      conditions.push(sql`rate.amount_from <= ${query.amount}`);
+      conditions.push(sql`(rate.amount_to is null or rate.amount_to >= ${query.amount})`);
+    }
+    if (query.termDays !== undefined) {
+      const termConditions = query.termDays.map((termDays) => {
+        const termRange = depositTermDayRange(termDays);
+        return sql`(rate.term_from_days <= ${termRange.toDays} and rate.term_to_days >= ${termRange.fromDays})`;
+      });
+      conditions.push(sql`(${sql.join(termConditions, sql` or `)})`);
+    } else {
+      if (query.termFromDays !== undefined) {
+        const termFromRange = depositTermDayRange(query.termFromDays);
+        conditions.push(sql`rate.term_to_days >= ${termFromRange.fromDays}`);
+      }
+      if (query.termToDays !== undefined) {
+        const termToRange = depositTermDayRange(query.termToDays);
+        conditions.push(sql`rate.term_from_days <= ${termToRange.toDays}`);
+      }
+    }
+    if (query.rateFrom !== undefined) {
+      conditions.push(sql`rate.nominal_rate >= ${query.rateFrom}`);
+    }
+    if (query.rateTo !== undefined) {
+      conditions.push(sql`rate.nominal_rate <= ${query.rateTo}`);
+    }
+
+    return sql<string>`(
+      select rate.nominal_rate
+      from catalog.interest_rate_band rate
+      where ${and(...conditions)}
+      order by rate.nominal_rate desc, rate.display_priority asc
+      limit 1
+    )`;
+  }
+
+  private async selectOfferRows(
+    query: PublicDepositListQuery,
+    extraConditions: SQL[],
+    limit: number
+  ): Promise<OfferRow[]> {
+    const cursor = decodeCatalogSortCursor(query.cursor, "deposits", query.sort);
+    const matchedRate = this.matchedRateExpression(query);
+    const sortExpression =
+      query.sort === "amount_asc"
+        ? sql<string>`${depositOfferVersions.minAmount}`
+        : query.sort === "term_asc"
+          ? sql<string>`${depositOfferVersions.minTermDays}`
+          : matchedRate;
+    const descending = query.sort === "rate_desc" || query.sort === "income_desc";
+    const rateMatch = this.connection.database
+      .select({ id: interestRateBands.id })
+      .from(interestRateBands)
+      .where(and(...this.buildRateConditions(query, true)));
+    const conditions: SQL[] = [
+      eq(banks.status, "active"),
+      isNull(banks.archivedAt),
+      eq(depositProducts.status, "active"),
+      isNull(depositProducts.archivedAt),
+      eq(depositOffers.status, "active"),
+      isNull(depositOffers.archivedAt),
+      eq(depositOfferVersions.publicationStatus, "published"),
+      isNull(depositOfferVersions.validTo),
+      exists(rateMatch),
+      ...extraConditions
+    ];
+
+    if (cursor !== undefined) {
+      conditions.push(
+        afterSortCursor(sortExpression, sql`${depositOffers.publicId}`, cursor, descending)
+      );
+    }
+
+    if (query.currency !== undefined) {
+      conditions.push(eq(depositOfferVersions.currencyCode, query.currency));
+    }
+
+    if (query.bankSlugs !== undefined) {
+      conditions.push(inArray(banks.slug, query.bankSlugs));
+    }
+
+    if (query.productType !== undefined) {
+      conditions.push(eq(depositProducts.productType, query.productType));
+    }
+
+    if (query.insuredOnly === true) {
+      conditions.push(eq(banks.isDepositInsuranceMember, true));
+    }
+
+    if (query.openingChannel !== undefined) {
+      if (query.openingChannel === "online") {
+        conditions.push(inArray(depositOfferVersions.openingChannel, ["online", "mobile", "any"]));
+      } else if (query.openingChannel === "branch") {
+        conditions.push(inArray(depositOfferVersions.openingChannel, ["branch", "any"]));
+      } else {
+        conditions.push(eq(depositOfferVersions.openingChannel, query.openingChannel));
+      }
+    }
+
+    if (query.capitalization !== undefined) {
+      conditions.push(eq(depositOfferVersions.capitalizationAvailable, query.capitalization));
+    }
+
+    if (query.autoRenewal !== undefined) {
+      conditions.push(eq(depositOfferVersions.autoRenewalAvailable, query.autoRenewal));
+    }
+
+    if (query.interestPaymentFrequency !== undefined) {
+      conditions.push(
+        eq(depositOfferVersions.interestPaymentFrequency, query.interestPaymentFrequency)
+      );
+    }
+
+    if (query.earlyTerminationRule !== undefined) {
+      conditions.push(eq(depositOfferVersions.earlyTerminationRule, query.earlyTerminationRule));
+    }
+
+    if (query.replenishment !== undefined) {
+      conditions.push(eq(depositOfferVersions.replenishmentAvailable, query.replenishment));
+    }
+
+    if (query.partialWithdrawal !== undefined) {
+      conditions.push(eq(depositOfferVersions.partialWithdrawalAvailable, query.partialWithdrawal));
+    }
+
+    return this.connection.database
+      .select({
+        allRegions: depositOfferVersions.allRegions,
+        autoRenewalAvailable: depositOfferVersions.autoRenewalAvailable,
+        bankInsuranceMember: banks.isDepositInsuranceMember,
+        bankLogoUrl: banks.logoUrl,
+        bankName: banks.name,
+        bankRating: publishedReviewAverageRating(),
+        bankSlug: banks.slug,
+        capitalizationAvailable: depositOfferVersions.capitalizationAvailable,
+        currencyCode: depositOfferVersions.currencyCode,
+        earlyTerminationRate: depositOfferVersions.earlyTerminationRate,
+        earlyTerminationRule: depositOfferVersions.earlyTerminationRule,
+        extraConditions: depositOfferVersions.extraConditions,
+        interestPaymentFrequency: depositOfferVersions.interestPaymentFrequency,
+        maxAmount: depositOfferVersions.maxAmount,
+        maxTermDays: depositOfferVersions.maxTermDays,
+        minAmount: depositOfferVersions.minAmount,
+        minTermDays: depositOfferVersions.minTermDays,
+        offerId: depositOffers.id,
+        offerPublicId: depositOffers.publicId,
+        offerSlug: depositOffers.slug,
+        openingChannel: depositOfferVersions.openingChannel,
+        partialWithdrawalAvailable: depositOfferVersions.partialWithdrawalAvailable,
+        productDescription: depositProducts.description,
+        productName: depositProducts.name,
+        productSeoDescription: depositProducts.seoDescription,
+        productSeoTitle: depositProducts.seoTitle,
+        productSlug: depositProducts.slug,
+        productSummary: depositProducts.summary,
+        productType: depositProducts.productType,
+        replenishmentAvailable: depositOfferVersions.replenishmentAvailable,
+        residentOnly: depositOfferVersions.residentOnly,
+        sourceCheckedAt: depositOfferVersions.sourceCheckedAt,
+        sourceNeedsReview: sql<boolean>`${depositOfferVersions.sourceCheckedAt} < statement_timestamp() - interval '30 days'`,
+        sourceUrl: depositOfferVersions.sourceUrl,
+        specialConditions: depositOfferVersions.specialConditions,
+        sortValue: sortExpression,
+        validFrom: depositOfferVersions.validFrom,
+        versionId: depositOfferVersions.id
+      })
+      .from(depositOffers)
+      .innerJoin(
+        depositOfferVersions,
+        eq(depositOfferVersions.id, depositOffers.currentPublishedVersionId)
+      )
+      .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(and(...conditions))
+      .orderBy(descending ? desc(sortExpression) : asc(sortExpression), asc(depositOffers.publicId))
+      .limit(limit);
+  }
+
+  private async loadRates(
+    versionIds: bigint[],
+    query: PublicDepositListQuery
+  ): Promise<Map<string, PublicRateBand[]>> {
+    if (versionIds.length === 0) {
+      return new Map();
+    }
+
+    const conditions = [
+      inArray(interestRateBands.offerVersionId, versionIds),
+      ...this.buildRateConditions(query, false)
+    ];
+    const rows: RateRow[] = await this.connection.database
+      .select({
+        amountFrom: interestRateBands.amountFrom,
+        amountTo: interestRateBands.amountTo,
+        conditionGroup: interestRateBands.conditionGroup,
+        effectiveRate: interestRateBands.effectiveRate,
+        nominalRate: interestRateBands.nominalRate,
+        offerVersionId: interestRateBands.offerVersionId,
+        rateKind: interestRateBands.rateKind,
+        termFromDays: interestRateBands.termFromDays,
+        termToDays: interestRateBands.termToDays
+      })
+      .from(interestRateBands)
+      .where(and(...conditions))
+      .orderBy(
+        asc(interestRateBands.offerVersionId),
+        desc(interestRateBands.nominalRate),
+        asc(interestRateBands.displayPriority)
+      );
+    const result = new Map<string, PublicRateBand[]>();
+
+    for (const row of rows) {
+      const key = row.offerVersionId.toString();
+      const rateBands = result.get(key) ?? [];
+
+      rateBands.push({
+        amountFrom: row.amountFrom,
+        amountTo: row.amountTo,
+        conditionGroup: row.conditionGroup,
+        effectiveRate: row.effectiveRate,
+        nominalRate: row.nominalRate,
+        rateKind: row.rateKind,
+        termFromDays: row.termFromDays,
+        termToDays: row.termToDays
+      });
+      result.set(key, rateBands);
+    }
+
+    return result;
+  }
+
+  private toListItem(
+    row: OfferRow,
+    rateBands: PublicRateBand[],
+    query?: PublicDepositListQuery
+  ): PublicDepositOfferListItem {
+    const sourceRate = rateBands[0];
+    const details = editorialDetails(row.extraConditions, row.productType);
+
+    if (sourceRate === undefined) {
+      throw new InternalServerErrorException(
+        "Published offer has no rate matching its catalog query."
+      );
+    }
+
+    const matchedRate = resolveEffectiveRate(row, sourceRate);
+    const selectedTermDays = query?.termDays?.find((termDays) => {
+      const termRange = depositTermDayRange(termDays);
+      return (
+        sourceRate.termFromDays <= termRange.toDays && sourceRate.termToDays >= termRange.fromDays
+      );
+    });
+
+    return {
+      bank: {
+        isDepositInsuranceMember: row.bankInsuranceMember,
+        logoUrl: row.bankLogoUrl,
+        name: row.bankName,
+        rating: row.bankRating,
+        slug: row.bankSlug
+      },
+      offer: {
+        autoRenewalAvailable: row.autoRenewalAvailable,
+        branchMinAmount: details.opening.branchMinAmount,
+        capitalizationAvailable: row.capitalizationAvailable,
+        checkedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
+        conditionTitle:
+          details.conditions.find((condition) => condition.required && condition.affectsRate)
+            ?.title ??
+          details.conditions.find((condition) => condition.required)?.title ??
+          null,
+        conditions: details.conditions,
+        currencyCode: row.currencyCode,
+        earlyTerminationRule: row.earlyTerminationRule,
+        effectiveRate: matchedRate.effectiveRate,
+        interestPaymentFrequency: row.interestPaymentFrequency,
+        matchedRate: matchedRate.nominalRate,
+        matchedTermDays:
+          selectedTermDays ??
+          Math.max(matchedRate.termFromDays, query?.termFromDays ?? matchedRate.termFromDays),
+        maxAmount: row.maxAmount,
+        maxTermDays: row.maxTermDays,
+        minAmount: row.minAmount,
+        minTermDays: row.minTermDays,
+        openingChannel: row.openingChannel,
+        openingChannels: details.opening.channels,
+        partialWithdrawalAvailable: row.partialWithdrawalAvailable,
+        presentation: details.presentation,
+        rates: rateBands,
+        replenishmentAvailable: row.replenishmentAvailable,
+        sourceNeedsReview: row.sourceNeedsReview,
+        sourceUrl: requirePublishedString(row.sourceUrl, "source_url"),
+        specialConditions: row.specialConditions
+      },
+      product: {
+        name: row.productName,
+        productType: row.productType as PublicDepositOfferListItem["product"]["productType"],
+        slug: row.productSlug,
+        summary: row.productSummary
+      },
+      publicId: row.offerPublicId,
+      slug: row.offerSlug
+    };
+  }
+
+  private toDetails(
+    row: OfferRow,
+    rateBands: PublicRateBand[],
+    rateHistory: PublicDepositRateHistoryPoint[] = []
+  ): PublicDepositOfferDetails {
+    const resolvedRateBands = rateBands.map((rateBand) => resolveEffectiveRate(row, rateBand));
+    const listItem = this.toListItem(row, resolvedRateBands);
+
+    return {
+      ...listItem,
+      offer: {
+        ...listItem.offer,
+        allRegions: row.allRegions,
+        autoRenewalAvailable: row.autoRenewalAvailable,
+        details: editorialDetails(row.extraConditions, row.productType),
+        earlyTerminationRate: row.earlyTerminationRate,
+        rateBands: resolvedRateBands,
+        rateHistory,
+        residentOnly: row.residentOnly,
+        specialConditions: row.specialConditions,
+        validFrom: requirePublishedDate(row.validFrom, "valid_from").toISOString()
+      },
+      product: {
+        ...listItem.product,
+        description: row.productDescription,
+        seoDescription: row.productSeoDescription,
+        seoTitle: row.productSeoTitle
+      }
+    };
+  }
+
+  private async loadRateHistory(offerId: bigint): Promise<PublicDepositRateHistoryPoint[]> {
+    const rows = await this.connection.database
+      .select({
+        effectiveFrom: sql<string>`coalesce(
+          ${depositOfferVersions.validFrom},
+          ${depositOfferVersions.publishedAt},
+          ${depositOfferVersions.createdAt}
+        )`,
+        nominalRate: sql<string>`max(${interestRateBands.nominalRate})::text`
+      })
+      .from(depositOfferVersions)
+      .innerJoin(interestRateBands, eq(interestRateBands.offerVersionId, depositOfferVersions.id))
+      .where(
+        and(
+          eq(depositOfferVersions.depositOfferId, offerId),
+          inArray(depositOfferVersions.publicationStatus, ["archived", "published"])
+        )
+      )
+      .groupBy(
+        depositOfferVersions.id,
+        depositOfferVersions.validFrom,
+        depositOfferVersions.publishedAt,
+        depositOfferVersions.createdAt
+      )
+      .orderBy(
+        asc(sql`coalesce(
+        ${depositOfferVersions.validFrom},
+        ${depositOfferVersions.publishedAt},
+        ${depositOfferVersions.createdAt}
+      )`)
+      )
+      .limit(24);
+
+    return rows.map((row) => ({
+      effectiveFrom: new Date(row.effectiveFrom).toISOString(),
+      nominalRate: row.nominalRate
+    }));
+  }
+
+  private toInvestmentProduct(
+    product: typeof investmentProducts.$inferSelect,
+    row: typeof investmentProductVersions.$inferSelect,
+    bank: { logoUrl: string | null; name: string; rating: string | null; slug: string }
+  ): PublicInvestmentProduct {
+    return {
+      bank,
+      capitalProtection: row.capitalProtection as PublicInvestmentProduct["capitalProtection"],
+      currencyCode: row.currencyCode,
+      description: row.description,
+      expectedYieldFrom: row.expectedYieldFrom,
+      expectedYieldTo: row.expectedYieldTo,
+      horizonFromMonths: row.horizonFromMonths,
+      horizonToMonths: row.horizonToMonths,
+      liquidity: row.liquidity as PublicInvestmentProduct["liquidity"],
+      managementFee: row.managementFee,
+      minAmount: row.minAmount,
+      name: row.name,
+      productType: row.productType as PublicInvestmentProduct["productType"],
+      publicId: product.publicId,
+      qualifiedInvestorRequired: row.qualifiedInvestorRequired,
+      riskLevel: row.riskLevel as PublicInvestmentProduct["riskLevel"],
+      slug: product.slug,
+      sourceCheckedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
+      sourceUrl: row.sourceUrl,
+      specialConditions: row.specialConditions,
+      summary: row.summary
+    };
+  }
+}

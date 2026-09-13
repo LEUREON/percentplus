@@ -1,0 +1,2232 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
+import type { CrmAuthenticatedUser } from "@bank-scanner/contracts/auth";
+import type {
+  CrmBank,
+  CrmDepositOffer,
+  CrmDepositOfferVersion,
+  CrmDepositProduct,
+  CrmInterestRateBand,
+  CrmListResponse
+} from "@bank-scanner/contracts/crm-catalog";
+import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
+import type {
+  DepositCardFeatureKey,
+  DepositCardIcon,
+  DepositCardPresentation
+} from "@bank-scanner/contracts/catalog";
+
+import { apiRequest } from "../lib/api";
+
+interface EditorContext {
+  offer: CrmDepositOffer | null;
+  publishedVersion: CrmDepositOfferVersion | null;
+  product: CrmDepositProduct | null;
+  templateProduct: CrmDepositProduct | null;
+  version: CrmDepositOfferVersion | null;
+}
+
+interface ProductFormValues {
+  allRegions: boolean;
+  autoRenewalAvailable: boolean;
+  bankPublicId: string;
+  branchMinAmount: string;
+  capitalizationAvailable: boolean;
+  categoryLabel: string;
+  conditionBorderColor: string;
+  conditionIcon: DepositCardIcon;
+  conditionLabel: string;
+  conditions: ConditionFormValues[];
+  description: string;
+  earlyTerminationNote: string;
+  earlyTerminationRate: string;
+  earlyTerminationRule: "custom" | "demand_rate" | "preferential";
+  eligibilityNote: string;
+  externalCode: string;
+  interestNote: string;
+  interestPaymentFrequency: "annually" | "at_maturity" | "monthly" | "quarterly" | "upfront";
+  featurePresentation: FeaturePresentationFormValues[];
+  maxAmount: string;
+  maxTermDays: string;
+  minAmount: string;
+  minTermDays: string;
+  name: string;
+  metricPresentation: DepositCardPresentation["metrics"];
+  nuances: string;
+  openingChannel: "any" | "branch" | "mobile" | "online";
+  openingNote: string;
+  partialWithdrawalAvailable: boolean;
+  partialWithdrawalNote: string;
+  productType: "deposit" | "savings_account";
+  rateBands: RateBandFormValues[];
+  replenishmentAvailable: boolean;
+  replenishmentNote: string;
+  residentOnly: boolean;
+  seoDescription: string;
+  seoTitle: string;
+  slug: string;
+  sourceCheckedAt: string;
+  sourceUrl: string;
+  specialConditions: string;
+  summary: string;
+  autoRenewalNote: string;
+}
+
+interface FeaturePresentationFormValues {
+  borderColor: string;
+  enabled: boolean;
+  icon: DepositCardIcon;
+  key: DepositCardFeatureKey;
+  label: string;
+}
+
+interface ConditionFormValues {
+  affectsRate: boolean;
+  description: string;
+  key: string;
+  required: boolean;
+  title: string;
+}
+
+interface RateBandFormValues {
+  amountFrom: string;
+  amountTo: string;
+  conditionGroup: string;
+  effectiveRate: string;
+  key: string;
+  nominalRate: string;
+  publicId: string | null;
+  rateKind: "base" | "conditional" | "promotional";
+  termFromDays: string;
+  termToDays: string;
+}
+
+const publicationLabels: Record<string, string> = {
+  approved: "Одобрена",
+  archived: "Архив",
+  draft: "Черновик",
+  in_review: "На проверке",
+  published: "Опубликована",
+  rejected: "Возвращена"
+};
+
+const statusLabels: Record<string, string> = {
+  active: "Опубликован",
+  archived: "Архив",
+  draft: "Черновик"
+};
+
+const iconOptions: Array<{ label: string; value: DepositCardIcon }> = [
+  { label: "Банк", value: "bank" },
+  { label: "Календарь", value: "calendar" },
+  { label: "Снятие", value: "cashOut" },
+  { label: "Галочка", value: "check" },
+  { label: "Информация", value: "info" },
+  { label: "Обновление", value: "refresh" },
+  { label: "Звезда", value: "star" },
+  { label: "Кошелёк", value: "wallet" },
+  { label: "Условие", value: "warning" }
+];
+
+const featureDefaults: Array<Omit<FeaturePresentationFormValues, "enabled">> = [
+  { borderColor: "#dfe8df", icon: "calendar", key: "interest_payment", label: "Выплата процентов" },
+  { borderColor: "#dfe8df", icon: "refresh", key: "replenishment", label: "Пополнение" },
+  { borderColor: "#dfe8df", icon: "cashOut", key: "partial_withdrawal", label: "Частичное снятие" },
+  { borderColor: "#dfe8df", icon: "star", key: "capitalization", label: "Капитализация" },
+  { borderColor: "#dfe8df", icon: "refresh", key: "auto_renewal", label: "Продление" },
+  { borderColor: "#dfe8df", icon: "bank", key: "minimum_amount", label: "Минимальная сумма" }
+];
+
+const defaultMetrics: DepositCardPresentation["metrics"] = [
+  { borderColor: "#cce7d0", key: "rate", label: "Ставка" },
+  { borderColor: "#dfe8df", key: "term", label: "Срок" },
+  { borderColor: "#dfe8df", key: "income", label: "Доход" }
+];
+
+const transliteration: Record<string, string> = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ё: "e",
+  ж: "zh",
+  з: "z",
+  и: "i",
+  й: "y",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "h",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "sch",
+  ы: "y",
+  э: "e",
+  ю: "yu",
+  я: "ya"
+};
+
+function createSlug(value: string): string {
+  return value
+    .toLowerCase()
+    .split("")
+    .map((letter) => transliteration[letter] ?? letter)
+    .join("")
+    .replace(/[ъь]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 110);
+}
+
+function decimal(value: string): string {
+  return value.replace(/\s/g, "").replace(",", ".");
+}
+
+function formatRate(value: string): string {
+  return decimal(value)
+    .replace(/\.0+$/, "")
+    .replace(/(\.\d*?)0+$/, "$1")
+    .replace(".", ",");
+}
+
+function objectValue(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function textValue(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function editorialValues(extraConditions: unknown) {
+  const details = objectValue(extraConditions);
+  const opening = objectValue(details.opening);
+  const conditions = Array.isArray(details.conditions) ? details.conditions : [];
+  const presentation = objectValue(details.presentation);
+  const presentationFeatures = Array.isArray(presentation.features) ? presentation.features : [];
+  const presentationMetrics = Array.isArray(presentation.metrics) ? presentation.metrics : [];
+
+  return {
+    autoRenewalNote: textValue(details.autoRenewalNote),
+    branchMinAmount: textValue(opening.branchMinAmount),
+    categoryLabel: textValue(presentation.categoryLabel),
+    conditionBorderColor: textValue(presentation.conditionBorderColor) || "#f1dfbd",
+    conditionIcon: (iconOptions.some(({ value }) => value === presentation.conditionIcon)
+      ? presentation.conditionIcon
+      : "warning") as DepositCardIcon,
+    conditionLabel: textValue(presentation.conditionLabel) || "Дополнительные условия не требуются",
+    conditions: conditions.flatMap((item, index) => {
+      const condition = objectValue(item);
+      const title = textValue(condition.title);
+      const description = textValue(condition.description);
+
+      return title.length === 0 && description.length === 0
+        ? []
+        : [
+            {
+              affectsRate: condition.affectsRate !== false,
+              description,
+              key: `condition-${index}`,
+              required: condition.required !== false,
+              title
+            }
+          ];
+    }),
+    earlyTerminationNote: textValue(details.earlyTerminationNote),
+    eligibilityNote: textValue(details.eligibilityNote),
+    interestNote: textValue(details.interestNote),
+    featurePresentation: featureDefaults.map((fallback) => {
+      const saved = presentationFeatures
+        .map(objectValue)
+        .find((feature) => feature.key === fallback.key);
+      return {
+        ...fallback,
+        borderColor: textValue(saved?.borderColor) || fallback.borderColor,
+        enabled:
+          saved !== undefined ||
+          (presentationFeatures.length === 0 &&
+            ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount"].includes(
+              fallback.key
+            )),
+        icon: (iconOptions.some(({ value }) => value === saved?.icon)
+          ? saved?.icon
+          : fallback.icon) as DepositCardIcon,
+        label: textValue(saved?.label) || fallback.label
+      };
+    }),
+    metricPresentation: defaultMetrics.map((fallback) => {
+      const saved = presentationMetrics
+        .map(objectValue)
+        .find((metric) => metric.key === fallback.key);
+      return {
+        ...fallback,
+        borderColor: textValue(saved?.borderColor) || fallback.borderColor,
+        label: textValue(saved?.label) || fallback.label
+      };
+    }),
+    nuances: Array.isArray(details.nuances)
+      ? details.nuances.filter((item): item is string => typeof item === "string").join("\n")
+      : "",
+    openingNote: textValue(opening.note),
+    partialWithdrawalNote: textValue(details.partialWithdrawalNote),
+    replenishmentNote: textValue(details.replenishmentNote)
+  };
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  }).format(new Date(value));
+}
+
+function rateBandValues(
+  band: CrmInterestRateBand | undefined,
+  fallback: { amountFrom: string; amountTo: string; termFromDays: string; termToDays: string },
+  index: number
+): RateBandFormValues {
+  return {
+    amountFrom: band?.amountFrom ?? fallback.amountFrom,
+    amountTo: band?.amountTo ?? fallback.amountTo,
+    conditionGroup: band?.conditionGroup ?? "",
+    effectiveRate: band?.effectiveRate ?? "",
+    key: band?.publicId ?? `new-rate-${index}`,
+    nominalRate: band?.nominalRate ?? "",
+    publicId: band?.publicId ?? null,
+    rateKind: (band?.rateKind as RateBandFormValues["rateKind"] | undefined) ?? "base",
+    termFromDays: String(band?.termFromDays ?? fallback.termFromDays),
+    termToDays: String(band?.termToDays ?? fallback.termToDays)
+  };
+}
+
+function automaticEffectiveRate(
+  band: RateBandFormValues,
+  values: Pick<ProductFormValues, "capitalizationAvailable" | "interestPaymentFrequency">
+): string {
+  return (
+    effectiveDepositRateDecimal({
+      capitalizationAvailable: values.capitalizationAvailable,
+      interestPaymentFrequency: values.interestPaymentFrequency,
+      nominalRate: band.nominalRate.replace(",", "."),
+      termDays: Number(band.termToDays)
+    }) ?? ""
+  )
+    .replace(/\.0+$/, "")
+    .replace(/(\.\d*?)0+$/, "$1");
+}
+
+function dateInputValue(value: string | null | undefined): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "Europe/Moscow",
+    year: "numeric"
+  }).formatToParts(value === undefined || value === null ? new Date() : new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function initialValues(
+  banks: CrmBank[],
+  product: CrmDepositProduct | null,
+  version: CrmDepositOfferVersion | null,
+  templateProduct: CrmDepositProduct | null = null
+): ProductFormValues {
+  const sourceProduct = product ?? templateProduct;
+  const band = version?.rateBands[0];
+  const details = editorialValues(version?.extraConditions);
+  const fallback = {
+    amountFrom: band?.amountFrom ?? version?.minAmount ?? "100000.00",
+    amountTo: band?.amountTo ?? version?.maxAmount ?? "",
+    termFromDays: String(band?.termFromDays ?? version?.minTermDays ?? 365),
+    termToDays: String(band?.termToDays ?? version?.maxTermDays ?? 365)
+  };
+  return {
+    allRegions: version?.allRegions ?? true,
+    autoRenewalAvailable: version?.autoRenewalAvailable ?? false,
+    autoRenewalNote: details.autoRenewalNote,
+    bankPublicId:
+      sourceProduct?.bank.publicId ??
+      banks.find((bank) => bank.status === "active")?.publicId ??
+      "",
+    branchMinAmount: details.branchMinAmount,
+    capitalizationAvailable: version?.capitalizationAvailable ?? false,
+    categoryLabel:
+      details.categoryLabel ||
+      (sourceProduct?.productType === "savings_account" ? "Счёт" : "Вклад"),
+    conditionBorderColor: details.conditionBorderColor,
+    conditionIcon: details.conditionIcon,
+    conditionLabel: details.conditionLabel,
+    conditions: details.conditions,
+    description: sourceProduct?.description ?? "",
+    earlyTerminationNote: details.earlyTerminationNote,
+    earlyTerminationRate: version?.earlyTerminationRate ?? "",
+    earlyTerminationRule:
+      (version?.earlyTerminationRule as ProductFormValues["earlyTerminationRule"] | undefined) ??
+      "demand_rate",
+    eligibilityNote: details.eligibilityNote,
+    externalCode: product === null ? "" : (product.externalCode ?? ""),
+    featurePresentation: details.featurePresentation,
+    interestNote: details.interestNote,
+    interestPaymentFrequency:
+      (version?.interestPaymentFrequency as
+        ProductFormValues["interestPaymentFrequency"] | undefined) ?? "at_maturity",
+    maxAmount: version?.maxAmount ?? "",
+    maxTermDays: String(version?.maxTermDays ?? 365),
+    minAmount: version?.minAmount ?? "100000.00",
+    minTermDays: String(version?.minTermDays ?? 365),
+    metricPresentation: details.metricPresentation,
+    name: templateProduct === null ? (product?.name ?? "") : `${templateProduct.name} — копия`,
+    nuances: details.nuances,
+    openingChannel:
+      (version?.openingChannel as ProductFormValues["openingChannel"] | undefined) ?? "online",
+    openingNote: details.openingNote,
+    partialWithdrawalAvailable: version?.partialWithdrawalAvailable ?? false,
+    partialWithdrawalNote: details.partialWithdrawalNote,
+    productType: sourceProduct?.productType ?? "deposit",
+    rateBands:
+      version !== null && version.rateBands.length > 0
+        ? version.rateBands.map((item, index) => rateBandValues(item, fallback, index))
+        : [rateBandValues(undefined, fallback, 0)],
+    replenishmentAvailable: version?.replenishmentAvailable ?? false,
+    replenishmentNote: details.replenishmentNote,
+    residentOnly: version?.residentOnly ?? true,
+    seoDescription: sourceProduct?.seoDescription ?? "",
+    seoTitle: sourceProduct?.seoTitle ?? "",
+    slug:
+      templateProduct === null
+        ? (product?.slug ?? "")
+        : `${templateProduct.slug}-copy-${Date.now().toString().slice(-6)}`,
+    sourceCheckedAt: dateInputValue(version?.sourceCheckedAt),
+    sourceUrl: version?.sourceUrl ?? "",
+    specialConditions: version?.specialConditions ?? "",
+    summary: sourceProduct?.summary ?? ""
+  };
+}
+
+function CatalogBankMark({ bank }: { bank: CrmBank | undefined }) {
+  const label = bank?.shortName ?? bank?.name ?? "Банк";
+
+  return (
+    <span className="catalog-admin-bank-mark" aria-hidden="true">
+      {bank?.logoUrl ? (
+        // Bank logos are editorial content and can be served from the public catalogue.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt="" src={bank.logoUrl} />
+      ) : (
+        label.slice(0, 2).toUpperCase()
+      )}
+    </span>
+  );
+}
+
+function ProductPreview({
+  bank,
+  values
+}: {
+  bank: CrmBank | undefined;
+  values: ProductFormValues;
+}) {
+  const previewBand = values.rateBands.reduce<RateBandFormValues | undefined>((best, band) => {
+    if (best === undefined) return band;
+    return Number(decimal(band.nominalRate)) > Number(decimal(best.nominalRate)) ? band : best;
+  }, undefined);
+
+  return (
+    <section className="catalog-preview catalog-preview--wide">
+      <div className="catalog-preview__heading">
+        <h3>Предпросмотр на сайте</h3>
+        <span>Карточка обновляется сразу</span>
+      </div>
+      <div className="catalog-preview-card">
+        <div className="catalog-preview-card__identity">
+          <CatalogBankMark bank={bank} />
+          <span>
+            <small>{bank?.shortName ?? bank?.name ?? "Банк"}</small>
+            <strong>{values.name || "Название вклада"}</strong>
+          </span>
+        </div>
+        <div className="catalog-preview-card__terms">
+          <span>
+            <strong>
+              {previewBand?.nominalRate ? `${formatRate(previewBand.nominalRate)}%` : "—"}
+            </strong>
+            <small>годовых</small>
+          </span>
+          <span>
+            <strong>
+              {Number(previewBand?.termToDays) >= 30
+                ? `${Math.round(Number(previewBand?.termToDays) / 30.4375)} мес.`
+                : `${previewBand?.termToDays || "—"} дн.`}
+            </strong>
+            <small>срок</small>
+          </span>
+        </div>
+        <div className="catalog-preview-card__condition">
+          {values.specialConditions ||
+            values.conditionLabel ||
+            "Дополнительные условия не требуются"}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ProductStatus({ status }: { status: string }) {
+  return (
+    <span className={`catalog-admin-status catalog-admin-status--${status}`}>
+      {statusLabels[status] ?? status}
+    </span>
+  );
+}
+
+function requestCatalogData() {
+  return Promise.all([
+    apiRequest<CrmListResponse<CrmBank>>("/crm/banks"),
+    apiRequest<CrmListResponse<CrmDepositProduct>>("/crm/deposit-products"),
+    apiRequest<CrmListResponse<CrmDepositOffer>>("/crm/deposit-offers")
+  ]);
+}
+
+function ProductEditor({
+  banks,
+  context,
+  currentUser,
+  onCancel,
+  onDelete,
+  onSaved,
+  onTemplateSelect,
+  products,
+  csrfToken
+}: {
+  banks: CrmBank[];
+  context: EditorContext;
+  currentUser: CrmAuthenticatedUser;
+  onCancel: () => void;
+  onDelete: (product: CrmDepositProduct) => Promise<void>;
+  onSaved: (message: string) => Promise<void>;
+  onTemplateSelect: (productPublicId: string) => Promise<void>;
+  products: CrmDepositProduct[];
+  csrfToken: string;
+}) {
+  const [values, setValues] = useState(() =>
+    initialValues(banks, context.product, context.version, context.templateProduct)
+  );
+  const [slugTouched, setSlugTouched] = useState(context.product !== null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canApprove = currentUser.permissions.includes("catalog.version.approve");
+  const canPublish = currentUser.permissions.includes("catalog.version.publish");
+  const selectedBank = banks.find((bank) => bank.publicId === values.bankPublicId);
+
+  function setField<Key extends keyof ProductFormValues>(key: Key, value: ProductFormValues[Key]) {
+    setValues((current) => ({ ...current, [key]: value }));
+    setError(null);
+  }
+
+  function setRateBand<Key extends keyof RateBandFormValues>(
+    index: number,
+    key: Key,
+    value: RateBandFormValues[Key]
+  ) {
+    setValues((current) => ({
+      ...current,
+      rateBands: current.rateBands.map((band, bandIndex) =>
+        bandIndex === index ? { ...band, [key]: value } : band
+      )
+    }));
+    setError(null);
+  }
+
+  function addRateBand() {
+    setValues((current) => {
+      const previous = current.rateBands[current.rateBands.length - 1];
+      const previousTermTo = Number(previous?.termToDays ?? current.minTermDays);
+      const nextTerm = String(
+        previous === undefined || !Number.isFinite(previousTermTo)
+          ? current.minTermDays
+          : Math.max(1, previousTermTo + 1)
+      );
+      return {
+        ...current,
+        rateBands: [
+          ...current.rateBands,
+          {
+            amountFrom: current.minAmount,
+            amountTo: current.maxAmount,
+            conditionGroup: "",
+            effectiveRate: "",
+            key: `new-rate-${Date.now()}-${current.rateBands.length}`,
+            nominalRate: "",
+            publicId: null,
+            rateKind: "base",
+            termFromDays: nextTerm,
+            termToDays: nextTerm
+          }
+        ]
+      };
+    });
+  }
+
+  function removeRateBand(index: number) {
+    setValues((current) => ({
+      ...current,
+      rateBands: current.rateBands.filter((_, bandIndex) => bandIndex !== index)
+    }));
+    setError(null);
+  }
+
+  function addCondition() {
+    setValues((current) => ({
+      ...current,
+      conditions: [
+        ...current.conditions,
+        {
+          affectsRate: true,
+          description: "",
+          key: `new-condition-${Date.now()}-${current.conditions.length}`,
+          required: true,
+          title: ""
+        }
+      ]
+    }));
+  }
+
+  function setCondition<Key extends keyof ConditionFormValues>(
+    index: number,
+    key: Key,
+    value: ConditionFormValues[Key]
+  ) {
+    setValues((current) => ({
+      ...current,
+      conditions: current.conditions.map((condition, conditionIndex) =>
+        conditionIndex === index ? { ...condition, [key]: value } : condition
+      )
+    }));
+    setError(null);
+  }
+
+  function removeCondition(index: number) {
+    setValues((current) => ({
+      ...current,
+      conditions: current.conditions.filter((_, conditionIndex) => conditionIndex !== index)
+    }));
+  }
+
+  function setFeaturePresentation(index: number, changes: Partial<FeaturePresentationFormValues>) {
+    setValues((current) => ({
+      ...current,
+      featurePresentation: current.featurePresentation.map((feature, featureIndex) =>
+        featureIndex === index ? { ...feature, ...changes } : feature
+      )
+    }));
+  }
+
+  function setMetricPresentation(
+    index: number,
+    changes: Partial<DepositCardPresentation["metrics"][number]>
+  ) {
+    setValues((current) => ({
+      ...current,
+      metricPresentation: current.metricPresentation.map((metric, metricIndex) =>
+        metricIndex === index ? { ...metric, ...changes } : metric
+      )
+    }));
+  }
+
+  function changeName(name: string) {
+    setValues((current) => ({
+      ...current,
+      name,
+      slug: slugTouched ? current.slug : createSlug(name)
+    }));
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+
+    try {
+      const minAmount = decimal(values.minAmount);
+      const maxAmount = values.maxAmount.trim().length === 0 ? null : decimal(values.maxAmount);
+      const earlyTerminationRate =
+        values.earlyTerminationRate.trim().length === 0
+          ? null
+          : decimal(values.earlyTerminationRate);
+      const minTermDays = Number(values.minTermDays);
+      const maxTermDays = Number(values.maxTermDays);
+      let product = context.product;
+
+      if (product === null) {
+        product = await apiRequest<CrmDepositProduct>(
+          "/crm/deposit-products",
+          {
+            body: JSON.stringify({
+              bankPublicId: values.bankPublicId,
+              description: values.description.trim() || null,
+              externalCode: values.externalCode.trim() || null,
+              name: values.name.trim(),
+              productType: values.productType,
+              seoDescription: values.seoDescription.trim() || null,
+              seoTitle: values.seoTitle.trim() || null,
+              slug: values.slug,
+              status: "active",
+              summary: values.summary.trim() || null
+            }),
+            method: "POST"
+          },
+          csrfToken
+        );
+      } else {
+        product = await apiRequest<CrmDepositProduct>(
+          `/crm/deposit-products/${product.publicId}`,
+          {
+            body: JSON.stringify({
+              description: values.description.trim() || null,
+              externalCode: values.externalCode.trim() || null,
+              name: values.name.trim(),
+              productType: values.productType,
+              revision: product.revision,
+              seoDescription: values.seoDescription.trim() || null,
+              seoTitle: values.seoTitle.trim() || null,
+              slug: values.slug,
+              status: "active",
+              summary: values.summary.trim() || null
+            }),
+            method: "PATCH"
+          },
+          csrfToken
+        );
+      }
+
+      let offer = context.offer;
+      if (offer === null) {
+        offer = await apiRequest<CrmDepositOffer>(
+          "/crm/deposit-offers",
+          {
+            body: JSON.stringify({
+              depositProductPublicId: product.publicId,
+              slug: "main"
+            }),
+            method: "POST"
+          },
+          csrfToken
+        );
+      }
+
+      const versionPayload = {
+        allRegions: values.allRegions,
+        autoRenewalAvailable: values.autoRenewalAvailable,
+        capitalizationAvailable: values.capitalizationAvailable,
+        currencyCode: "RUB",
+        earlyTerminationRate,
+        earlyTerminationRule: values.earlyTerminationRule,
+        extraConditions: {
+          autoRenewalNote: values.autoRenewalNote.trim() || null,
+          conditions: values.conditions
+            .map((condition) => ({
+              affectsRate: condition.affectsRate,
+              description: condition.description.trim(),
+              required: condition.required,
+              title: condition.title.trim()
+            }))
+            .filter((condition) => condition.title.length > 0 && condition.description.length > 0),
+          earlyTerminationNote: values.earlyTerminationNote.trim() || null,
+          eligibilityNote: values.eligibilityNote.trim() || null,
+          interestNote: values.interestNote.trim() || null,
+          nuances: values.nuances
+            .split("\n")
+            .map((item) => item.trim())
+            .filter(Boolean),
+          opening: {
+            branchMinAmount:
+              values.branchMinAmount.trim().length === 0 ? null : decimal(values.branchMinAmount),
+            channels: [values.openingChannel],
+            note: values.openingNote.trim() || null
+          },
+          partialWithdrawalNote: values.partialWithdrawalNote.trim() || null,
+          presentation: {
+            categoryLabel: values.categoryLabel.trim() || "Вклад",
+            conditionBorderColor: values.conditionBorderColor,
+            conditionIcon: values.conditionIcon,
+            conditionLabel: values.conditionLabel.trim() || "Дополнительные условия не требуются",
+            features: values.featurePresentation
+              .filter((feature) => feature.enabled)
+              .map(({ borderColor, icon, key, label }) => ({ borderColor, icon, key, label })),
+            metrics: values.metricPresentation
+          },
+          replenishmentNote: values.replenishmentNote.trim() || null,
+          schemaVersion: 2
+        },
+        interestPaymentFrequency: values.interestPaymentFrequency,
+        maxAmount,
+        maxTermDays,
+        minAmount,
+        minTermDays,
+        openingChannel: values.openingChannel,
+        partialWithdrawalAvailable: values.partialWithdrawalAvailable,
+        replenishmentAvailable: values.replenishmentAvailable,
+        residentOnly: values.residentOnly,
+        sourceCheckedAt: new Date(`${values.sourceCheckedAt}T00:00:00+03:00`).toISOString(),
+        sourceUrl: values.sourceUrl.trim(),
+        specialConditions: values.specialConditions.trim() || null
+      };
+      const editableVersion =
+        context.product !== null &&
+        context.version !== null &&
+        ["draft", "rejected"].includes(context.version.publicationStatus)
+          ? context.version
+          : null;
+      let version =
+        editableVersion === null
+          ? await apiRequest<CrmDepositOfferVersion>(
+              `/crm/deposit-offers/${offer.publicId}/versions`,
+              { body: JSON.stringify(versionPayload), method: "POST" },
+              csrfToken
+            )
+          : await apiRequest<CrmDepositOfferVersion>(
+              `/crm/deposit-offers/${offer.publicId}/versions/${editableVersion.versionNumber}`,
+              {
+                body: JSON.stringify({ ...versionPayload, revision: editableVersion.revision }),
+                method: "PATCH"
+              },
+              csrfToken
+            );
+      const retainedBandIds = new Set(
+        values.rateBands
+          .map((bandValue) => bandValue.publicId)
+          .filter((publicId): publicId is string => publicId !== null)
+      );
+
+      for (const existingBand of [...version.rateBands]) {
+        if (retainedBandIds.has(existingBand.publicId)) continue;
+        const currentBand = version.rateBands.find(
+          (candidate) => candidate.publicId === existingBand.publicId
+        );
+        if (currentBand === undefined) continue;
+        version = await apiRequest<CrmDepositOfferVersion>(
+          `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands/${currentBand.publicId}`,
+          {
+            body: JSON.stringify({
+              revision: currentBand.revision,
+              versionRevision: version.revision
+            }),
+            method: "DELETE"
+          },
+          csrfToken
+        );
+      }
+
+      for (const [index, bandValue] of values.rateBands.entries()) {
+        const ratePayload = {
+          amountFrom: decimal(bandValue.amountFrom),
+          amountTo: bandValue.amountTo.trim().length === 0 ? null : decimal(bandValue.amountTo),
+          conditionGroup: bandValue.conditionGroup.trim() || null,
+          displayPriority: (index + 1) * 10,
+          effectiveRate: null,
+          nominalRate: decimal(bandValue.nominalRate),
+          rateKind: bandValue.rateKind,
+          termFromDays: Number(bandValue.termFromDays),
+          termToDays: Number(bandValue.termToDays)
+        };
+        const currentBand =
+          bandValue.publicId === null
+            ? undefined
+            : version.rateBands.find((candidate) => candidate.publicId === bandValue.publicId);
+
+        version =
+          currentBand === undefined
+            ? await apiRequest<CrmDepositOfferVersion>(
+                `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands`,
+                {
+                  body: JSON.stringify({ ...ratePayload, versionRevision: version.revision }),
+                  method: "POST"
+                },
+                csrfToken
+              )
+            : await apiRequest<CrmDepositOfferVersion>(
+                `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands/${currentBand.publicId}`,
+                {
+                  body: JSON.stringify({
+                    ...ratePayload,
+                    revision: currentBand.revision,
+                    versionRevision: version.revision
+                  }),
+                  method: "PATCH"
+                },
+                csrfToken
+              );
+      }
+
+      version = await apiRequest<CrmDepositOfferVersion>(
+        `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/submit`,
+        { body: JSON.stringify({ revision: version.revision }), method: "POST" },
+        csrfToken
+      );
+
+      if (canApprove && canPublish) {
+        version = await apiRequest<CrmDepositOfferVersion>(
+          `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/approve`,
+          { body: JSON.stringify({ revision: version.revision }), method: "POST" },
+          csrfToken
+        );
+        await apiRequest<CrmDepositOfferVersion>(
+          `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/publish`,
+          {
+            body: JSON.stringify({ revision: version.revision }),
+            headers: { "idempotency-key": `crm-editor-${offer.publicId}-${version.versionNumber}` },
+            method: "POST"
+          },
+          csrfToken
+        );
+        await onSaved("Вклад сохранён и опубликован в каталоге.");
+      } else {
+        await onSaved("Изменения сохранены и отправлены на проверку.");
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось сохранить вклад.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function unpublish() {
+    const offer = context.offer;
+    const publishedVersion = context.publishedVersion;
+    if (offer === null || publishedVersion === null) return;
+    if (
+      !window.confirm(
+        `Снять «${values.name}» с публикации? Вклад исчезнет из каталога, но версия останется в журнале.`
+      )
+    ) {
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+    try {
+      await apiRequest<CrmDepositOfferVersion>(
+        `/crm/deposit-offers/${offer.publicId}/versions/${publishedVersion.versionNumber}/archive`,
+        {
+          body: JSON.stringify({ revision: publishedVersion.revision }),
+          method: "POST"
+        },
+        csrfToken
+      );
+      await onSaved("Вклад снят с публикации. Данные и история версий сохранены.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось снять вклад с публикации.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const readiness = [
+    {
+      label: "Название и банк",
+      ready: values.name.trim().length > 0 && values.bankPublicId.length > 0
+    },
+    {
+      label: "Тарифы заполнены",
+      ready:
+        values.rateBands.length > 0 &&
+        values.rateBands.every(
+          (band) =>
+            Number(band.nominalRate.replace(",", ".")) > 0 &&
+            Number(band.termFromDays) > 0 &&
+            Number(band.termToDays) >= Number(band.termFromDays) &&
+            Number(band.amountFrom.replace(",", ".")) >= 0
+        )
+    },
+    {
+      label: "Официальный источник",
+      ready: /^https?:\/\//.test(values.sourceUrl) && values.sourceCheckedAt.length === 10
+    }
+  ];
+  const canUnpublish =
+    context.publishedVersion !== null &&
+    currentUser.permissions.includes("catalog.version.archive");
+
+  return (
+    <form className="catalog-editor" onSubmit={save}>
+      <header className="catalog-editor__header">
+        <div>
+          <button className="catalog-editor__back" onClick={onCancel} type="button">
+            ← К продуктам
+          </button>
+          <div className="catalog-editor__title">
+            <h2>
+              {context.product === null
+                ? context.templateProduct === null
+                  ? "Новый вклад"
+                  : `Новый на основе «${context.templateProduct.name}»`
+                : values.name}
+            </h2>
+            <span>
+              {context.version === null
+                ? "Новая версия"
+                : (publicationLabels[context.version.publicationStatus] ??
+                  context.version.publicationStatus)}
+            </span>
+          </div>
+          <p>
+            {banks.find((bank) => bank.publicId === values.bankPublicId)?.name ?? "Банк не выбран"}
+            {context.version === null
+              ? " · Черновик"
+              : ` · Версия ${context.version.versionNumber}`}
+          </p>
+        </div>
+        <div className="catalog-editor__actions">
+          {context.product === null ? (
+            <label className="catalog-template-select">
+              Взять за основу
+              <select
+                disabled={pending}
+                onChange={(event) => void onTemplateSelect(event.target.value)}
+                value={context.templateProduct?.publicId ?? ""}
+              >
+                <option value="">Пустая карточка</option>
+                {products.map((product) => (
+                  <option key={product.publicId} value={product.publicId}>
+                    {product.bank.name} — {product.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {canUnpublish ? (
+            <button
+              className="secondary-button danger-button"
+              disabled={pending}
+              onClick={() => void unpublish()}
+              type="button"
+            >
+              Снять с публикации
+            </button>
+          ) : null}
+          {context.product === null ? null : (
+            <button
+              className="secondary-button danger-button"
+              disabled={pending}
+              onClick={() => void onDelete(context.product!)}
+              type="button"
+            >
+              Удалить навсегда
+            </button>
+          )}
+          <button className="secondary-button" disabled={pending} onClick={onCancel} type="button">
+            Отмена
+          </button>
+          <button className="primary-button" disabled={pending} type="submit">
+            {pending
+              ? "Сохраняем…"
+              : canApprove && canPublish
+                ? "Сохранить и опубликовать"
+                : "Отправить на проверку"}
+          </button>
+        </div>
+      </header>
+
+      <ProductPreview bank={selectedBank} values={values} />
+
+      <div className="catalog-editor__grid">
+        <div className="catalog-editor__main">
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>01</span>
+              <div>
+                <h3>Основные данные</h3>
+                <p>Название и описание, которые увидит клиент.</p>
+              </div>
+            </div>
+            <div className="catalog-form-fields">
+              <label>
+                Банк
+                <select
+                  disabled={context.product !== null}
+                  onChange={(event) => setField("bankPublicId", event.target.value)}
+                  required
+                  value={values.bankPublicId}
+                >
+                  <option value="">Выберите банк</option>
+                  {banks
+                    .filter((bank) => bank.status === "active")
+                    .map((bank) => (
+                      <option key={bank.publicId} value={bank.publicId}>
+                        {bank.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <div className="catalog-bank-logo-control">
+                <span>Логотип банка</span>
+                <div>
+                  <CatalogBankMark bank={selectedBank} />
+                  <span>
+                    <strong>
+                      {selectedBank?.shortName ?? selectedBank?.name ?? "Банк не выбран"}
+                    </strong>
+                    <small>Меняется в разделе «Банки»</small>
+                  </span>
+                </div>
+              </div>
+              <label>
+                Название продукта
+                <input
+                  maxLength={500}
+                  onChange={(event) => changeName(event.target.value)}
+                  required
+                  value={values.name}
+                />
+              </label>
+              <label>
+                Тип продукта
+                <select
+                  onChange={(event) =>
+                    setField("productType", event.target.value as ProductFormValues["productType"])
+                  }
+                  value={values.productType}
+                >
+                  <option value="deposit">Вклад</option>
+                  <option value="savings_account">Накопительный счёт</option>
+                </select>
+              </label>
+              <label className="catalog-form-field--wide">
+                Краткое описание
+                <textarea
+                  maxLength={1000}
+                  onChange={(event) => setField("summary", event.target.value)}
+                  rows={2}
+                  value={values.summary}
+                />
+              </label>
+              <label className="catalog-form-field--wide">
+                Полное описание
+                <textarea
+                  maxLength={10000}
+                  onChange={(event) => setField("description", event.target.value)}
+                  rows={3}
+                  value={values.description}
+                />
+              </label>
+              <label className="catalog-form-field--technical">
+                Адрес в каталоге
+                <input
+                  onChange={(event) => {
+                    setSlugTouched(true);
+                    setField("slug", event.target.value.toLowerCase());
+                  }}
+                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                  required
+                  value={values.slug}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>02</span>
+              <div>
+                <h3>Параметры открытия</h3>
+                <p>Сумма, срок и доступные операции.</p>
+              </div>
+            </div>
+            <div className="catalog-form-fields catalog-form-fields--four">
+              <label>
+                Сумма от, ₽
+                <input
+                  inputMode="decimal"
+                  onChange={(event) => setField("minAmount", event.target.value)}
+                  required
+                  value={values.minAmount}
+                />
+              </label>
+              <label>
+                Сумма до, ₽
+                <input
+                  inputMode="decimal"
+                  onChange={(event) => setField("maxAmount", event.target.value)}
+                  placeholder="Без ограничения"
+                  value={values.maxAmount}
+                />
+              </label>
+              <label>
+                Минимум в офисе, ₽
+                <input
+                  inputMode="decimal"
+                  onChange={(event) => setField("branchMinAmount", event.target.value)}
+                  placeholder="Как онлайн"
+                  value={values.branchMinAmount}
+                />
+              </label>
+              <label>
+                Срок от, дней
+                <input
+                  inputMode="numeric"
+                  min={1}
+                  onChange={(event) => setField("minTermDays", event.target.value)}
+                  required
+                  type="number"
+                  value={values.minTermDays}
+                />
+              </label>
+              <label>
+                Срок до, дней
+                <input
+                  inputMode="numeric"
+                  min={1}
+                  onChange={(event) => setField("maxTermDays", event.target.value)}
+                  required
+                  type="number"
+                  value={values.maxTermDays}
+                />
+              </label>
+              <label>
+                Способ открытия
+                <select
+                  onChange={(event) =>
+                    setField(
+                      "openingChannel",
+                      event.target.value as ProductFormValues["openingChannel"]
+                    )
+                  }
+                  value={values.openingChannel}
+                >
+                  <option value="online">Онлайн</option>
+                  <option value="mobile">В приложении</option>
+                  <option value="branch">В отделении</option>
+                  <option value="any">Любым способом</option>
+                </select>
+              </label>
+              <label>
+                Выплата процентов
+                <select
+                  onChange={(event) =>
+                    setField(
+                      "interestPaymentFrequency",
+                      event.target.value as ProductFormValues["interestPaymentFrequency"]
+                    )
+                  }
+                  value={values.interestPaymentFrequency}
+                >
+                  <option value="at_maturity">В конце срока</option>
+                  <option value="monthly">Ежемесячно</option>
+                  <option value="quarterly">Ежеквартально</option>
+                  <option value="annually">Ежегодно</option>
+                  <option value="upfront">В начале срока</option>
+                </select>
+              </label>
+              <label>
+                Досрочное расторжение
+                <select
+                  onChange={(event) =>
+                    setField(
+                      "earlyTerminationRule",
+                      event.target.value as ProductFormValues["earlyTerminationRule"]
+                    )
+                  }
+                  value={values.earlyTerminationRule}
+                >
+                  <option value="demand_rate">По ставке до востребования</option>
+                  <option value="preferential">Льготная ставка</option>
+                  <option value="custom">Особое правило</option>
+                </select>
+              </label>
+              <label>
+                Ставка при закрытии, %
+                <input
+                  inputMode="decimal"
+                  onChange={(event) => setField("earlyTerminationRate", event.target.value)}
+                  placeholder="0,01"
+                  value={values.earlyTerminationRate}
+                />
+              </label>
+            </div>
+            <div className="catalog-form-checks">
+              <label>
+                <input
+                  checked={values.replenishmentAvailable}
+                  onChange={(event) => setField("replenishmentAvailable", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Пополнение
+              </label>
+              <label>
+                <input
+                  checked={values.partialWithdrawalAvailable}
+                  onChange={(event) => setField("partialWithdrawalAvailable", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Частичное снятие
+              </label>
+              <label>
+                <input
+                  checked={values.capitalizationAvailable}
+                  onChange={(event) => setField("capitalizationAvailable", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Капитализация
+              </label>
+              <label>
+                <input
+                  checked={values.autoRenewalAvailable}
+                  onChange={(event) => setField("autoRenewalAvailable", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Автопродление
+              </label>
+              <label>
+                <input
+                  checked={values.allRegions}
+                  onChange={(event) => setField("allRegions", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Все регионы РФ
+              </label>
+              <label>
+                <input
+                  checked={values.residentOnly}
+                  onChange={(event) => setField("residentOnly", event.target.checked)}
+                  type="checkbox"
+                />{" "}
+                Только резиденты РФ
+              </label>
+            </div>
+          </section>
+
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>03</span>
+              <div>
+                <h3>Тарифные диапазоны</h3>
+                <p>Ставки по сроку, сумме и типу условий.</p>
+              </div>
+            </div>
+            <div className="catalog-rate-bands">
+              {values.rateBands.map((band, index) => (
+                <div className="catalog-rate-band" key={band.key}>
+                  <div className="catalog-rate-band__heading">
+                    <strong>Диапазон {index + 1}</strong>
+                    {values.rateBands.length > 1 ? (
+                      <button
+                        aria-label={`Удалить тарифный диапазон ${index + 1}`}
+                        onClick={() => removeRateBand(index)}
+                        type="button"
+                      >
+                        Удалить
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="catalog-rate-band__fields">
+                    <label>
+                      Срок от, дней
+                      <input
+                        min={1}
+                        onChange={(event) => setRateBand(index, "termFromDays", event.target.value)}
+                        required
+                        type="number"
+                        value={band.termFromDays}
+                      />
+                    </label>
+                    <label>
+                      Срок до, дней
+                      <input
+                        min={1}
+                        onChange={(event) => setRateBand(index, "termToDays", event.target.value)}
+                        required
+                        type="number"
+                        value={band.termToDays}
+                      />
+                    </label>
+                    <label>
+                      Сумма от, ₽
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setRateBand(index, "amountFrom", event.target.value)}
+                        required
+                        value={band.amountFrom}
+                      />
+                    </label>
+                    <label>
+                      Сумма до, ₽
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setRateBand(index, "amountTo", event.target.value)}
+                        placeholder="Без ограничения"
+                        value={band.amountTo}
+                      />
+                    </label>
+                    <label>
+                      Ставка, %
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setRateBand(index, "nominalRate", event.target.value)}
+                        required
+                        value={band.nominalRate}
+                      />
+                    </label>
+                    <label>
+                      Эффективная ставка, %
+                      <input
+                        inputMode="decimal"
+                        readOnly
+                        title="Рассчитывается автоматически по номинальной ставке, капитализации и периодичности выплат"
+                        value={automaticEffectiveRate(band, values)}
+                      />
+                      <small>Рассчитывается автоматически</small>
+                    </label>
+                    <label>
+                      Тип ставки
+                      <select
+                        onChange={(event) =>
+                          setRateBand(
+                            index,
+                            "rateKind",
+                            event.target.value as RateBandFormValues["rateKind"]
+                          )
+                        }
+                        value={band.rateKind}
+                      >
+                        <option value="base">Базовая</option>
+                        <option value="conditional">При выполнении условий</option>
+                        <option value="promotional">Промо</option>
+                      </select>
+                    </label>
+                    <label className="catalog-rate-band__condition">
+                      Группа условий
+                      <input
+                        maxLength={200}
+                        onChange={(event) =>
+                          setRateBand(index, "conditionGroup", event.target.value)
+                        }
+                        placeholder="Например, новый клиент"
+                        value={band.conditionGroup}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+              <button className="catalog-add-rate" onClick={addRateBand} type="button">
+                ＋ Добавить диапазон
+              </button>
+            </div>
+          </section>
+
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>04</span>
+              <div>
+                <h3>Условия</h3>
+                <p>Требования для получения указанной ставки.</p>
+              </div>
+            </div>
+            <label className="catalog-form-textarea">
+              Краткое резюме условий для карточки
+              <textarea
+                onChange={(event) => setField("specialConditions", event.target.value)}
+                placeholder="Например: максимальная ставка — для новых денег"
+                rows={4}
+                value={values.specialConditions}
+              />
+            </label>
+            <div className="catalog-editorial-grid">
+              <label>
+                Как открыть
+                <textarea
+                  onChange={(event) => setField("openingNote", event.target.value)}
+                  placeholder="Приложение, интернет-банк или отделение"
+                  rows={2}
+                  value={values.openingNote}
+                />
+              </label>
+              <label>
+                Пополнение — подробности
+                <textarea
+                  onChange={(event) => setField("replenishmentNote", event.target.value)}
+                  placeholder="Срок, минимальная сумма и ограничения"
+                  rows={2}
+                  value={values.replenishmentNote}
+                />
+              </label>
+              <label>
+                Частичное снятие — подробности
+                <textarea
+                  onChange={(event) => setField("partialWithdrawalNote", event.target.value)}
+                  placeholder="Минимальный остаток и доступная сумма"
+                  rows={2}
+                  value={values.partialWithdrawalNote}
+                />
+              </label>
+              <label>
+                Выплата процентов — подробности
+                <textarea
+                  onChange={(event) => setField("interestNote", event.target.value)}
+                  placeholder="Куда и когда выплачиваются проценты"
+                  rows={2}
+                  value={values.interestNote}
+                />
+              </label>
+              <label>
+                Досрочное закрытие — подробности
+                <textarea
+                  onChange={(event) => setField("earlyTerminationNote", event.target.value)}
+                  placeholder="Как именно банк пересчитает доход"
+                  rows={2}
+                  value={values.earlyTerminationNote}
+                />
+              </label>
+              <label>
+                Автопродление — подробности
+                <textarea
+                  onChange={(event) => setField("autoRenewalNote", event.target.value)}
+                  placeholder="Количество продлений и применяемая ставка"
+                  rows={2}
+                  value={values.autoRenewalNote}
+                />
+              </label>
+              <label className="catalog-form-field--wide">
+                Требования к клиенту
+                <textarea
+                  onChange={(event) => setField("eligibilityNote", event.target.value)}
+                  placeholder="Возраст, резидентство, регион и другие ограничения"
+                  rows={2}
+                  value={values.eligibilityNote}
+                />
+              </label>
+            </div>
+
+            <div className="catalog-editorial-list">
+              <div className="catalog-editorial-list__heading">
+                <div>
+                  <strong>Условия ставки</strong>
+                  <small>
+                    Каждое требование хранится отдельно и показывается клиенту полностью.
+                  </small>
+                </div>
+                <button onClick={addCondition} type="button">
+                  ＋ Добавить условие
+                </button>
+              </div>
+              {values.conditions.length === 0 ? (
+                <p className="catalog-editorial-empty">
+                  Дополнительные условия не требуются. Это будет явно показано клиенту.
+                </p>
+              ) : (
+                values.conditions.map((condition, index) => (
+                  <div className="catalog-editorial-condition" key={condition.key}>
+                    <div className="catalog-editorial-condition__heading">
+                      <strong>Условие {index + 1}</strong>
+                      <button onClick={() => removeCondition(index)} type="button">
+                        Удалить
+                      </button>
+                    </div>
+                    <label>
+                      Название
+                      <input
+                        maxLength={180}
+                        onChange={(event) => setCondition(index, "title", event.target.value)}
+                        placeholder="Например, новые деньги"
+                        value={condition.title}
+                      />
+                    </label>
+                    <label>
+                      Полное объяснение
+                      <textarea
+                        maxLength={3000}
+                        onChange={(event) => setCondition(index, "description", event.target.value)}
+                        rows={3}
+                        value={condition.description}
+                      />
+                    </label>
+                    <div className="catalog-editorial-condition__checks">
+                      <label>
+                        <input
+                          checked={condition.required}
+                          onChange={(event) =>
+                            setCondition(index, "required", event.target.checked)
+                          }
+                          type="checkbox"
+                        />{" "}
+                        Обязательно
+                      </label>
+                      <label>
+                        <input
+                          checked={condition.affectsRate}
+                          onChange={(event) =>
+                            setCondition(index, "affectsRate", event.target.checked)
+                          }
+                          type="checkbox"
+                        />{" "}
+                        Влияет на ставку
+                      </label>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <label className="catalog-form-textarea">
+              Нюансы и ограничения — по одному на строку
+              <textarea
+                onChange={(event) => setField("nuances", event.target.value)}
+                placeholder={
+                  "Максимальная ставка действует при…\nПополнение доступно только…\nПеред открытием проверьте…"
+                }
+                rows={7}
+                value={values.nuances}
+              />
+            </label>
+          </section>
+
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>05</span>
+              <div>
+                <h3>Карточка и фильтры</h3>
+                <p>
+                  Подписи, иконки и цвета действуют только для этого вклада. Галочки доступности
+                  выше автоматически участвуют в фильтрах каталога.
+                </p>
+              </div>
+            </div>
+            <div className="catalog-form-fields catalog-card-style-fields">
+              <label>
+                Категория
+                <input
+                  maxLength={60}
+                  onChange={(event) => setField("categoryLabel", event.target.value)}
+                  placeholder="Вклад"
+                  value={values.categoryLabel}
+                />
+              </label>
+              <label>
+                Текст без условий
+                <input
+                  maxLength={120}
+                  onChange={(event) => setField("conditionLabel", event.target.value)}
+                  value={values.conditionLabel}
+                />
+              </label>
+              <label>
+                Иконка условий
+                <select
+                  onChange={(event) =>
+                    setField("conditionIcon", event.target.value as DepositCardIcon)
+                  }
+                  value={values.conditionIcon}
+                >
+                  {iconOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Цвет рамки условий
+                <input
+                  onChange={(event) => setField("conditionBorderColor", event.target.value)}
+                  type="color"
+                  value={values.conditionBorderColor}
+                />
+              </label>
+            </div>
+
+            <div className="catalog-presentation-group">
+              <header>
+                <strong>Основные карточки</strong>
+                <small>Можно менять подпись и цвет рамки у ставки, срока и дохода.</small>
+              </header>
+              <div className="catalog-presentation-list catalog-presentation-list--metrics">
+                {values.metricPresentation.map((metric, index) => (
+                  <div className="catalog-presentation-row" key={metric.key}>
+                    <span>
+                      {metric.key === "rate" ? "Ставка" : metric.key === "term" ? "Срок" : "Доход"}
+                    </span>
+                    <input
+                      aria-label={`Подпись: ${metric.key}`}
+                      maxLength={80}
+                      onChange={(event) =>
+                        setMetricPresentation(index, { label: event.target.value })
+                      }
+                      value={metric.label}
+                    />
+                    <input
+                      aria-label={`Цвет рамки: ${metric.key}`}
+                      onChange={(event) =>
+                        setMetricPresentation(index, { borderColor: event.target.value })
+                      }
+                      type="color"
+                      value={metric.borderColor}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="catalog-presentation-group">
+              <header>
+                <strong>Дополнительные параметры</strong>
+                <small>Добавляйте или убирайте плитки и настраивайте каждую отдельно.</small>
+              </header>
+              <div className="catalog-presentation-list">
+                {values.featurePresentation.map((feature, index) => (
+                  <div className="catalog-presentation-row" key={feature.key}>
+                    <label className="catalog-presentation-enabled">
+                      <input
+                        checked={feature.enabled}
+                        onChange={(event) =>
+                          setFeaturePresentation(index, { enabled: event.target.checked })
+                        }
+                        type="checkbox"
+                      />
+                      Показывать
+                    </label>
+                    <input
+                      aria-label={`Подпись: ${feature.key}`}
+                      maxLength={80}
+                      onChange={(event) =>
+                        setFeaturePresentation(index, { label: event.target.value })
+                      }
+                      value={feature.label}
+                    />
+                    <select
+                      aria-label={`Иконка: ${feature.key}`}
+                      onChange={(event) =>
+                        setFeaturePresentation(index, {
+                          icon: event.target.value as DepositCardIcon
+                        })
+                      }
+                      value={feature.icon}
+                    >
+                      {iconOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label={`Цвет рамки: ${feature.key}`}
+                      onChange={(event) =>
+                        setFeaturePresentation(index, { borderColor: event.target.value })
+                      }
+                      type="color"
+                      value={feature.borderColor}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="catalog-form-section">
+            <div className="catalog-form-section__heading">
+              <span>06</span>
+              <div>
+                <h3>SEO и служебные данные</h3>
+                <p>Поисковые подписи и идентификатор продукта для внутреннего учёта.</p>
+              </div>
+            </div>
+            <div className="catalog-form-fields">
+              <label>
+                Внешний код
+                <input
+                  maxLength={200}
+                  onChange={(event) => setField("externalCode", event.target.value)}
+                  placeholder="Например, bank-product-001"
+                  value={values.externalCode}
+                />
+              </label>
+              <label>
+                SEO-заголовок
+                <input
+                  maxLength={250}
+                  onChange={(event) => setField("seoTitle", event.target.value)}
+                  placeholder="Название вклада и банк"
+                  value={values.seoTitle}
+                />
+              </label>
+              <label className="catalog-form-field--wide">
+                SEO-описание
+                <textarea
+                  maxLength={500}
+                  onChange={(event) => setField("seoDescription", event.target.value)}
+                  placeholder="Краткое описание для поисковой выдачи"
+                  rows={3}
+                  value={values.seoDescription}
+                />
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <aside className="catalog-editor__aside">
+          <section>
+            <h3>Источник</h3>
+            <div className="catalog-source-fields">
+              <label>
+                Дата фактической проверки
+                <input
+                  max={dateInputValue(null)}
+                  onChange={(event) => setField("sourceCheckedAt", event.target.value)}
+                  required
+                  type="date"
+                  value={values.sourceCheckedAt}
+                />
+              </label>
+              <label>
+                Официальная страница
+                <input
+                  onChange={(event) => setField("sourceUrl", event.target.value)}
+                  placeholder="https://bank.ru/deposit"
+                  required
+                  type="url"
+                  value={values.sourceUrl}
+                />
+              </label>
+            </div>
+            <small>Меняйте дату только после проверки условий на официальной странице.</small>
+          </section>
+          <section>
+            <h3>Готовность</h3>
+            <ul className="catalog-readiness">
+              {readiness.map((item) => (
+                <li className={item.ready ? "is-ready" : ""} key={item.label}>
+                  <span>{item.ready ? "✓" : "!"}</span>
+                  {item.label}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <div className="catalog-editor__note">
+            Изменение опубликованного вклада создаёт новую версию. Предыдущая версия остаётся в
+            журнале.
+          </div>
+          {error === null ? null : (
+            <div className="form-error" role="alert">
+              {error}
+            </div>
+          )}
+        </aside>
+      </div>
+    </form>
+  );
+}
+
+export function CatalogProductsWorkspace({
+  csrfToken,
+  currentUser
+}: {
+  csrfToken: string;
+  currentUser: CrmAuthenticatedUser;
+}) {
+  const [banks, setBanks] = useState<CrmBank[]>([]);
+  const [products, setProducts] = useState<CrmDepositProduct[]>([]);
+  const [offers, setOffers] = useState<CrmDepositOffer[]>([]);
+  const [query, setQuery] = useState("");
+  const [editor, setEditor] = useState<EditorContext | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function loadCatalog() {
+    setLoading(true);
+    try {
+      const [bankPage, productPage, offerPage] = await requestCatalogData();
+      setBanks(bankPage.items);
+      setProducts(productPage.items);
+      setOffers(offerPage.items);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось загрузить каталог.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void requestCatalogData()
+      .then(([bankPage, productPage, offerPage]) => {
+        if (cancelled) return;
+        setBanks(bankPage.items);
+        setProducts(productPage.items);
+        setOffers(offerPage.items);
+        setError(null);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(reason instanceof Error ? reason.message : "Не удалось загрузить каталог.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function showEditor(context: EditorContext) {
+    setEditor(context);
+    window.requestAnimationFrame(() => window.scrollTo({ behavior: "smooth", top: 0 }));
+  }
+
+  async function editProduct(product: CrmDepositProduct) {
+    setOpeningId(product.publicId);
+    setError(null);
+    try {
+      const offer = offers.find((item) => item.product.publicId === product.publicId) ?? null;
+      if (offer === null) {
+        showEditor({
+          offer: null,
+          product,
+          publishedVersion: null,
+          templateProduct: null,
+          version: null
+        });
+        return;
+      }
+      const versions = await apiRequest<CrmListResponse<CrmDepositOfferVersion>>(
+        `/crm/deposit-offers/${offer.publicId}/versions`
+      );
+      const editable = versions.items.find((version) =>
+        ["draft", "rejected"].includes(version.publicationStatus)
+      );
+      const published = versions.items.find(
+        (version) => version.versionNumber === offer.currentPublishedVersionNumber
+      );
+      showEditor({
+        offer,
+        product,
+        publishedVersion: published ?? null,
+        templateProduct: null,
+        version: editable ?? published ?? versions.items[0] ?? null
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось открыть вклад.");
+    } finally {
+      setOpeningId(null);
+    }
+  }
+
+  async function createFromTemplate(productPublicId: string) {
+    if (productPublicId.length === 0) {
+      showEditor({
+        offer: null,
+        product: null,
+        publishedVersion: null,
+        templateProduct: null,
+        version: null
+      });
+      return;
+    }
+    const product = products.find((item) => item.publicId === productPublicId);
+    if (product === undefined) return;
+    setOpeningId(product.publicId);
+    setError(null);
+    try {
+      const offer = offers.find((item) => item.product.publicId === product.publicId) ?? null;
+      let version: CrmDepositOfferVersion | null = null;
+      if (offer !== null) {
+        const versions = await apiRequest<CrmListResponse<CrmDepositOfferVersion>>(
+          `/crm/deposit-offers/${offer.publicId}/versions`
+        );
+        version =
+          versions.items.find(
+            (item) => item.versionNumber === offer.currentPublishedVersionNumber
+          ) ??
+          versions.items[0] ??
+          null;
+      }
+      showEditor({
+        offer: null,
+        product: null,
+        publishedVersion: null,
+        templateProduct: product,
+        version
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось взять вклад за основу.");
+    } finally {
+      setOpeningId(null);
+    }
+  }
+
+  async function deleteProduct(product: CrmDepositProduct) {
+    if (
+      !window.confirm(
+        `Удалить вклад «${product.name}» навсегда? Карточка, предложение, ставки и история версий будут удалены. Это действие нельзя отменить.`
+      )
+    )
+      return;
+    try {
+      await apiRequest<void>(
+        `/crm/deposit-products/${product.publicId}`,
+        { body: JSON.stringify({ revision: product.revision }), method: "DELETE" },
+        csrfToken
+      );
+      setEditor(null);
+      setNotice("Вклад и вся история его версий удалены навсегда.");
+      await loadCatalog();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось удалить вклад.");
+    }
+  }
+
+  const summary = useMemo(
+    () => ({
+      drafts: products.filter((product) => {
+        const offer = offers.find((item) => item.product.publicId === product.publicId);
+        return offer?.currentPublishedVersionNumber === null || offer === undefined;
+      }).length,
+      published: offers.filter((offer) => offer.currentPublishedVersionNumber !== null).length
+    }),
+    [offers, products]
+  );
+  const visibleProducts = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase("ru-RU");
+    if (normalized.length === 0) return products;
+
+    return products.filter((product) =>
+      [product.name, product.bank.name].join(" ").toLocaleLowerCase("ru-RU").includes(normalized)
+    );
+  }, [products, query]);
+  const canWrite = currentUser.permissions.includes("catalog.product.write");
+
+  if (editor !== null) {
+    return (
+      <div className="crm-content catalog-admin-content catalog-workspace">
+        <aside className="catalog-editor-rail">
+          <div className="catalog-editor-rail__tools">
+            <label className="catalog-admin-search">
+              <span aria-hidden="true">⌕</span>
+              <input
+                aria-label="Поиск вкладов"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Название или банк"
+                type="search"
+                value={query}
+              />
+            </label>
+            {canWrite ? (
+              <button
+                aria-label="Новый вклад"
+                className="primary-button catalog-editor-rail__add"
+                onClick={() =>
+                  showEditor({
+                    offer: null,
+                    product: null,
+                    publishedVersion: null,
+                    templateProduct: null,
+                    version: null
+                  })
+                }
+                type="button"
+              >
+                ＋
+              </button>
+            ) : null}
+          </div>
+          <p>Найдено {visibleProducts.length} вкладов</p>
+          <div className="catalog-editor-rail__list">
+            {visibleProducts.map((product) => {
+              const bank = banks.find((item) => item.publicId === product.bank.publicId);
+              const offer = offers.find((item) => item.product.publicId === product.publicId);
+              const active = editor.product?.publicId === product.publicId;
+
+              return (
+                <button
+                  aria-current={active ? "true" : undefined}
+                  className="catalog-editor-rail__row"
+                  disabled={openingId === product.publicId}
+                  key={product.publicId}
+                  onClick={() => void editProduct(product)}
+                  type="button"
+                >
+                  <CatalogBankMark bank={bank} />
+                  <span>
+                    <small>{product.bank.name}</small>
+                    <strong>{product.name}</strong>
+                  </span>
+                  <ProductStatus
+                    status={
+                      offer?.currentPublishedVersionNumber === null || offer === undefined
+                        ? "draft"
+                        : "active"
+                    }
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+        <div className="catalog-workspace__editor">
+          <ProductEditor
+            banks={banks}
+            context={editor}
+            csrfToken={csrfToken}
+            currentUser={currentUser}
+            key={editor.product?.publicId ?? editor.templateProduct?.publicId ?? "new-product"}
+            onCancel={() => setEditor(null)}
+            onDelete={deleteProduct}
+            onSaved={async (message) => {
+              setEditor(null);
+              setNotice(message);
+              await loadCatalog();
+            }}
+            onTemplateSelect={createFromTemplate}
+            products={products}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="crm-content catalog-admin-content">
+      <div className="catalog-admin-toolbar">
+        <div>
+          <label className="catalog-admin-search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              aria-label="Поиск вкладов"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Поиск по названию или банку"
+              type="search"
+              value={query}
+            />
+          </label>
+          <p>
+            Найдено: {visibleProducts.length} <span>•</span> Опубликовано: {summary.published}{" "}
+            <span>•</span> Черновиков: {summary.drafts}
+          </p>
+        </div>
+        {canWrite ? (
+          <button
+            className="primary-button"
+            onClick={() =>
+              showEditor({
+                offer: null,
+                product: null,
+                publishedVersion: null,
+                templateProduct: null,
+                version: null
+              })
+            }
+            type="button"
+          >
+            ＋ Добавить вклад
+          </button>
+        ) : null}
+      </div>
+
+      {notice === null ? null : (
+        <div className="page-message" role="status">
+          {notice}
+          <button aria-label="Закрыть" onClick={() => setNotice(null)} type="button">
+            ×
+          </button>
+        </div>
+      )}
+      {error === null ? null : (
+        <div className="page-message page-message--error" role="alert">
+          {error}
+          <button aria-label="Закрыть" onClick={() => setError(null)} type="button">
+            ×
+          </button>
+        </div>
+      )}
+
+      <section aria-busy={loading} className="catalog-admin-table">
+        <div aria-hidden="true" className="catalog-admin-table__head">
+          <span>Банк и продукт</span>
+          <span>Статус</span>
+          <span>Версия</span>
+          <span>Обновлён</span>
+          <span />
+        </div>
+        {loading && products.length === 0 ? (
+          <div className="table-empty">Загружаем продукты…</div>
+        ) : visibleProducts.length === 0 ? (
+          <div className="table-empty">Вкладов пока нет. Добавьте первый продукт.</div>
+        ) : (
+          visibleProducts.map((product) => {
+            const offer = offers.find((item) => item.product.publicId === product.publicId);
+            const bank = banks.find((item) => item.publicId === product.bank.publicId);
+            return (
+              <article className="catalog-admin-row" key={product.publicId}>
+                <div className="catalog-admin-product" data-label="Продукт">
+                  <CatalogBankMark bank={bank} />
+                  <span>
+                    <small>{product.bank.name}</small>
+                    <strong>{product.name}</strong>
+                    <small>
+                      {product.productType === "savings_account" ? "Накопительный счёт" : "Вклад"}
+                    </small>
+                    <i>{product.summary ?? "Описание не добавлено"}</i>
+                  </span>
+                </div>
+                <div data-label="Статус">
+                  <ProductStatus
+                    status={
+                      offer?.currentPublishedVersionNumber === null || offer === undefined
+                        ? "draft"
+                        : "active"
+                    }
+                  />
+                </div>
+                <div data-label="Версия">
+                  {offer?.currentPublishedVersionNumber === null || offer === undefined
+                    ? "—"
+                    : `№ ${offer.currentPublishedVersionNumber}`}
+                </div>
+                <time data-label="Обновлён" dateTime={product.updatedAt}>
+                  {formatDate(product.updatedAt)}
+                </time>
+                <div className="catalog-admin-row__actions">
+                  <button
+                    className="secondary-button"
+                    disabled={openingId === product.publicId}
+                    onClick={() => void createFromTemplate(product.publicId)}
+                    type="button"
+                  >
+                    Взять за основу
+                  </button>
+                  <button
+                    className="secondary-button"
+                    disabled={openingId === product.publicId}
+                    onClick={() => void editProduct(product)}
+                    type="button"
+                  >
+                    {openingId === product.publicId ? "Открываем…" : "Изменить"}
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}

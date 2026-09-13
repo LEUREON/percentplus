@@ -1,0 +1,21 @@
+.bank-nav-brand > .brand-lockup,
+.site-footer__brand-link > .brand-lockup {
+  display: block;
+  width: 150px;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.site-footer__brand-link > .brand-lockup {
+  width: 170px;
+}
+
+.bank-nav-brand {
+  min-height: 44px;
+}
+
+@media (max-width: 760px) {
+  .bank-nav-brand > .brand-lockup {
+    width: 138px;
+  }
+}

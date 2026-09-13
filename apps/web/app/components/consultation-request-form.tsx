@@ -1,0 +1,366 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import type {
+  ConsultationAcceptedResponse,
+  ConsultationKind,
+  ConsultationTopic
+} from "@bank-scanner/contracts/consultations";
+
+import { PublicApiError, publicApiRequest } from "../../lib/customer-api";
+import { CheckIcon } from "./check-icon";
+import { SiteSelect } from "./site-select";
+import { SystemIcon } from "./system-icon";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+
+const contactMethodOptions = [
+  { label: "По телефону", value: "phone" },
+  { label: "По email", value: "email" }
+] as const;
+
+const desiredTermOptions = [
+  { label: "Не определён", value: "" },
+  { label: "До 3 месяцев", value: "90" },
+  { label: "До 6 месяцев", value: "180" },
+  { label: "Около года", value: "365" },
+  { label: "До 3 лет", value: "1095" },
+  { label: "Более 3 лет", value: "1825" }
+] as const;
+
+const topicOptions: Record<
+  ConsultationKind,
+  Array<{ description: string; label: string; value: ConsultationTopic }>
+> = {
+  financial: [
+    {
+      description: "Цели, доходы, расходы, резерв и последовательность финансовых решений.",
+      label: "Составить финансовый план",
+      value: "financial_plan"
+    },
+    {
+      description: "Проверить распределение активов, риски и соответствие вашим целям.",
+      label: "Разобрать текущий портфель",
+      value: "portfolio_review"
+    },
+    {
+      description: "Определить сумму, срок и понятный маршрут к финансовой цели.",
+      label: "Построить стратегию накоплений",
+      value: "savings_strategy"
+    }
+  ],
+  financial_selection: [
+    {
+      description: "Ставка, срок, пополнение и условия досрочного закрытия.",
+      label: "Подобрать вклад",
+      value: "deposit_selection"
+    },
+    {
+      description: "Инструменты с учётом цели, горизонта и отношения к риску.",
+      label: "Подобрать инвестиционные продукты",
+      value: "investment_products"
+    }
+  ],
+  legal: [
+    {
+      description: "Проверить формулировки, ограничения и существенные условия.",
+      label: "Проверить договор",
+      value: "contract_review"
+    },
+    {
+      description: "Разобраться в комиссии, удержании или спорном списании.",
+      label: "Комиссии и списания",
+      value: "fees_and_charges"
+    },
+    {
+      description: "Подготовить порядок действий и обращение в организацию.",
+      label: "Претензия или обращение",
+      value: "claim_assistance"
+    }
+  ]
+};
+
+const kindTitles: Record<ConsultationKind, string> = {
+  financial: "Финансовая консультация",
+  financial_selection: "Финансовый подбор",
+  legal: "Юридическая консультация"
+};
+
+const formTitles: Record<ConsultationKind, string> = {
+  financial: "Заявка на консультацию",
+  financial_selection: "Заявка на подбор",
+  legal: "Заявка на консультацию"
+};
+
+function optionalValue(data: FormData, key: string): string | undefined {
+  const value = data.get(key);
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function errorMessage(reason: unknown): string {
+  if (reason instanceof PublicApiError) {
+    if (reason.status === 429) return "Слишком много заявок. Попробуйте отправить позже.";
+    if (reason.status === 503) return "Приём заявок временно недоступен.";
+  }
+  return reason instanceof Error ? reason.message : "Не удалось отправить заявку.";
+}
+
+export function ConsultationRequestForm({
+  consentVersion,
+  enabled,
+  kind,
+  operatorName
+}: {
+  consentVersion: string;
+  enabled: boolean;
+  kind: ConsultationKind;
+  operatorName: string;
+}) {
+  const options = topicOptions[kind];
+  const hasFinancialParameters = kind !== "legal";
+  const requiresQuestion = kind !== "financial_selection";
+  const [topics, setTopics] = useState<ConsultationTopic[]>([options[0]!.value]);
+  const [contactMethod, setContactMethod] = useState<"email" | "phone">("phone");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState<ConsultationAcceptedResponse | null>(null);
+
+  function toggleTopic(topic: ConsultationTopic) {
+    setTopics((current) =>
+      current.includes(topic) ? current.filter((item) => item !== topic) : [...current, topic]
+    );
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!enabled || topics.length === 0) return;
+    setPending(true);
+    setError(null);
+    const data = new FormData(event.currentTarget);
+    const email = optionalValue(data, "email");
+    const comment = optionalValue(data, "comment");
+    const desiredAmount = optionalValue(data, "desiredAmount");
+    const desiredTermDays = optionalValue(data, "desiredTermDays");
+    const preferredContactTime = optionalValue(data, "preferredContactTime");
+    const search = new URLSearchParams(window.location.search);
+    const utm = {
+      campaign: search.get("utm_campaign") ?? undefined,
+      content: search.get("utm_content") ?? undefined,
+      medium: search.get("utm_medium") ?? undefined,
+      source: search.get("utm_source") ?? undefined,
+      term: search.get("utm_term") ?? undefined
+    };
+
+    try {
+      const response = await publicApiRequest<ConsultationAcceptedResponse>(
+        "/consultation-requests",
+        {
+          body: JSON.stringify({
+            ...(comment === undefined ? {} : { comment }),
+            consents: {
+              consultationContact: true,
+              documentVersion: consentVersion,
+              marketing: false,
+              personalDataProcessing: true
+            },
+            ...(hasFinancialParameters && desiredAmount !== undefined
+              ? { currencyCode: "RUB", desiredAmount }
+              : {}),
+            ...(hasFinancialParameters && desiredTermDays !== undefined
+              ? { desiredTermDays: Number(desiredTermDays) }
+              : {}),
+            ...(email === undefined ? {} : { email }),
+            kind,
+            name: String(data.get("name") ?? ""),
+            phone: String(data.get("phone") ?? ""),
+            preferredContactMethod: contactMethod,
+            ...(preferredContactTime === undefined ? {} : { preferredContactTime }),
+            topics,
+            ...(Object.values(utm).some((value) => value !== undefined) ? { utm } : {})
+          }),
+          headers: { "idempotency-key": `consultation-${crypto.randomUUID()}` },
+          method: "POST"
+        }
+      );
+      setAccepted(response);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!enabled) {
+    return (
+      <div className="consultation-form consultation-form--disabled" role="status">
+        <span className="home-eyebrow">Приём заявок</span>
+        <h2>Форма временно недоступна</h2>
+        <p>Сервис не принимает персональные данные до завершения настройки оператора.</p>
+      </div>
+    );
+  }
+
+  if (accepted !== null) {
+    return (
+      <div className="consultation-success" role="status">
+        <span aria-hidden="true">
+          <CheckIcon />
+        </span>
+        <small>Заявка принята</small>
+        <h2>Мы свяжемся с вами</h2>
+        <p>
+          Заявка передана в CRM. Номер обращения: <strong>{accepted.publicId.slice(0, 8)}</strong>
+        </p>
+        <Button onClick={() => setAccepted(null)} type="button" variant="outline">
+          Отправить ещё одну заявку
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="consultation-form" onSubmit={submit}>
+      <div className="consultation-form__heading">
+        <h2>{formTitles[kind]}</h2>
+        <p>{kindTitles[kind]} — специалист уточнит детали во время первого контакта.</p>
+      </div>
+
+      <fieldset className="consultation-topic-picker">
+        <legend>С чем помочь</legend>
+        {options.map((option) => (
+          <label key={option.value}>
+            <input
+              checked={topics.includes(option.value)}
+              onChange={() => toggleTopic(option.value)}
+              type="checkbox"
+            />
+            <span>
+              <strong>{option.label}</strong>
+              <small>{option.description}</small>
+            </span>
+          </label>
+        ))}
+        {topics.length === 0 ? <em>Выберите хотя бы одну тему.</em> : null}
+      </fieldset>
+
+      <div className="consultation-form__grid">
+        <Input label="Имя" autoComplete="name" maxLength={200} name="name" required type="text" />
+        <Input
+          label="Телефон"
+          autoComplete="tel"
+          inputMode="tel"
+          maxLength={40}
+          name="phone"
+          placeholder="+7 999 000-00-00"
+          required
+          type="tel"
+        />
+        <div className="consultation-form__field">
+          <span>Как связаться</span>
+          <SiteSelect
+            ariaLabel="Как связаться"
+            name="preferredContactMethod"
+            onValueChange={(nextValue) =>
+              setContactMethod(nextValue === "email" ? "email" : "phone")
+            }
+            options={contactMethodOptions}
+            value={contactMethod}
+          />
+        </div>
+        <Input
+          label={`Email ${contactMethod === "email" ? "" : "(необязательно)"}`}
+          autoComplete="email"
+          maxLength={320}
+          name="email"
+          required={contactMethod === "email"}
+          type="email"
+        />
+        <div className="consultation-form__wide">
+          <Input
+            label="Удобное время для связи (необязательно)"
+            maxLength={500}
+            name="preferredContactTime"
+            placeholder="Например, по будням после 18:00"
+            type="text"
+          />
+        </div>
+        {hasFinancialParameters ? (
+          <>
+            <Input
+              label="Сумма (необязательно)"
+              inputMode="decimal"
+              min="0"
+              name="desiredAmount"
+              step="1000"
+              type="number"
+            />
+            <div className="consultation-form__field">
+              <span>Горизонт (необязательно)</span>
+              <SiteSelect
+                ariaLabel="Горизонт"
+                defaultValue=""
+                name="desiredTermDays"
+                options={desiredTermOptions}
+              />
+            </div>
+          </>
+        ) : null}
+        <div className="consultation-form__wide">
+          <Textarea
+            label={
+              kind === "legal"
+                ? "Опишите ситуацию"
+                : kind === "financial"
+                  ? "Опишите финансовую задачу"
+                  : "Цель или пожелания (необязательно)"
+            }
+            maxLength={4_000}
+            minLength={requiresQuestion ? 20 : undefined}
+            name="comment"
+            placeholder={
+              kind === "legal"
+                ? "Что произошло, с какой организацией и какой результат вы хотите получить?"
+                : kind === "financial"
+                  ? "Например, хочу создать резерв, сократить лишние расходы и накопить на жильё"
+                  : "Например, сохранить резерв на год без высокого риска"
+            }
+            required={requiresQuestion}
+            rows={5}
+            autoResize={false}
+          />
+        </div>
+      </div>
+
+      <div className="consultation-consents">
+        <label>
+          <input name="requiredConsent" required type="checkbox" />
+          <span>
+            Согласен на обработку персональных данных и связь по заявке
+            {operatorName.length > 0 ? ` оператором «${operatorName}»` : ""}.
+          </span>
+        </label>
+        <p><Link href="/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</Link>. Она описывает обработку данных и не заменяет отдельное согласие.</p>
+      </div>
+
+      {error === null ? null : (
+        <div className="consultation-form__error" role="alert">
+          {error}
+        </div>
+      )}
+      <Button
+        className="w-full mt-4"
+        disabled={pending || topics.length === 0}
+        type="submit"
+        size="lg"
+      >
+        {pending ? "Отправляем…" : "Отправить заявку"}
+        {pending ? null : <SystemIcon name="chevronRight" size="sm" />}
+      </Button>
+      <small className="consultation-form__footnote">
+        Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.
+      </small>
+    </form>
+  );
+}

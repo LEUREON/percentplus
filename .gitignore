@@ -1,0 +1,44 @@
+# Local environment and secrets
+.env*
+!.env.example
+
+# Node.js
+node_modules/
+.pnpm-store/
+.turbo/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Logs and local files
+*.log
+.DS_Store
+
+# Local object storage and database dumps
+.data/
+.local/
+*.dump
+*.sql.gz
+
+# Local backups, screenshots and temporary work (never publish)
+/tmp/
+/.codex-screenshots/
+backups/
+*.tar.gz
+*.tgz
+
+# Private keys and certificates containing private keys
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# One-off local editing helpers, not application source
+/patch*.js
+/fix_*.js
+/test_favorites.js

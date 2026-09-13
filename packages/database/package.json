@@ -1,0 +1,41 @@
+{
+  "name": "@bank-scanner/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./connection": {
+      "types": "./dist/connection.d.ts",
+      "import": "./dist/connection.js"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "import": "./dist/schema/index.js"
+    },
+    "./security/password": {
+      "types": "./dist/security/password.d.ts",
+      "import": "./dist/security/password.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:migrate:check": "sh scripts/check-migrations.sh",
+    "db:seed:synthetic": "tsx src/fixtures/seed-synthetic.ts",
+    "db:seed:bankscaner-reference": "tsx src/fixtures/seed-bankscaner-reference.ts",
+    "admin:bootstrap": "tsx src/admin/bootstrap-admin.ts",
+    "lint": "eslint src drizzle.config.ts --max-warnings 0",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.2",
+    "pg": "8.22.0"
+  },
+  "devDependencies": {
+    "dotenv": "17.4.2",
+    "drizzle-kit": "0.31.10",
+    "tsx": "4.23.1"
+  }
+}
