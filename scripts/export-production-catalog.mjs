@@ -34,7 +34,7 @@ const normalize = (table, source) => {
     ('created_by','updated_by','submitted_by','reviewed_by','published_by','review_comment')
     THEN 'null'::jsonb ELSE value END) FROM jsonb_each(to_jsonb(t)))`;
   if (table === 'content.site_setting') {
-    row = `jsonb_set(${row}, '{seo,siteUrl}', '"https://percentplus.ru"'::jsonb)`;
+    row = `jsonb_set(${row}, '{seo,siteUrl}', '"https://procentplus.ru"'::jsonb)`;
   }
   return `(SELECT COALESCE(jsonb_agg(${row} ORDER BY id), '[]'::jsonb) FROM ${source} t)`;
 };
@@ -134,7 +134,7 @@ const hash = createHash('sha256').update(text).digest('hex');
 const manifest = { createdAt: new Date().toISOString(), bankSlugs,
   historicalSourceMigrationExceptions: payload.migrations.flatMap((hash, i) => hash === releaseHashes[i] ? [] : [journal.entries[i].tag]),
   counts: Object.fromEntries(tables.map(t => [t, payload.tables[t].length])),
-  transformations: ['Remove CRM actor references and internal review comments', 'seo.siteUrl=https://percentplus.ru', 'Preserve destination site_setting id/public_id'],
+  transformations: ['Remove CRM actor references and internal review comments', 'seo.siteUrl=https://procentplus.ru', 'Preserve destination site_setting id/public_id'],
   excluded: ['demo/test banks', 'identity tables', 'applications/consents/comments', 'reviews/complaints', 'audit logs', 'customer avatars'],
   sha256: hash };
 const directory = resolve(destination);

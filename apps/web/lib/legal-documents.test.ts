@@ -14,8 +14,9 @@ describe("legal documents", () => {
     );
     for (const text of [privacy, cookies]) {
       expect(text).not.toMatch(/на согласовании|до релиза|не настроен|текущем коде|до запуска|редакция для согласования/i);
-      expect(text).toContain("personal@percentplus.ru");
-      expect(text).toContain("info@percentplus.ru");
+      expect(text).toContain("personal@procentplus.ru");
+      expect(text).toContain("info@procentplus.ru");
+      expect(text).not.toContain("percentplus.ru");
     }
     expect(privacy).toContain("не разрешает передачу неопределённому кругу лиц");
     expect(privacy).toContain("отозвать согласие");

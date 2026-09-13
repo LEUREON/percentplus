@@ -29,15 +29,25 @@
 	}
 }
 
-percentplus.ru {
+procentplus.ru {
 	import application web:3000
 }
 
-www.percentplus.ru {
-	redir https://percentplus.ru{uri} permanent
+www.procentplus.ru {
+	redir https://procentplus.ru{uri} permanent
+}
+
+crm.procentplus.ru {
+	header X-Robots-Tag "noindex, nofollow"
+	import application crm:3001
+}
+
+# Old addresses remain valid for inbound links; never serve a second copy of the site.
+percentplus.ru, www.percentplus.ru {
+	redir https://procentplus.ru{uri} permanent
 }
 
 crm.percentplus.ru {
 	header X-Robots-Tag "noindex, nofollow"
-	import application crm:3001
+	redir https://crm.procentplus.ru{uri} permanent
 }

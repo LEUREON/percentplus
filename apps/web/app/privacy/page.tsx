@@ -7,7 +7,7 @@ import { SiteFooter } from "../components/site-footer";
 import { LegalDocument } from "../components/legal-document";
 
 export const metadata: Metadata = {
-  title: "Политика конфиденциальности — percentplus.ru",
+  title: "Политика конфиденциальности — procentplus.ru",
   description: "Цели обработки данных, права пользователей, порядок обращений и передачи заявок.",
   robots: { index: false, follow: false }
 };
@@ -25,7 +25,7 @@ export default async function PrivacyPage() {
           ← К вкладам
         </Link>
         <header className="legal-page__header">
-          <span>percentplus.ru · Правовая информация</span>
+          <span>procentplus.ru · Правовая информация</span>
           <h1>Политика конфиденциальности</h1>
           <p>Как обрабатываются данные пользователей сайта.</p>
         </header>

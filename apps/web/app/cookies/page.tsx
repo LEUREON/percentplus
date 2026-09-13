@@ -9,7 +9,7 @@ import { LegalDocument } from "../components/legal-document";
 import { COOKIE_POLICY_VERSION } from "../../lib/cookie-consent";
 
 export const metadata: Metadata = {
-  title: "Использование cookies — percentplus.ru",
+  title: "Использование cookies — procentplus.ru",
   description: "Необходимые технологии, аналитика Яндекса, внешняя реклама и управление выбором cookies.",
   robots: { index: false, follow: false }
 };
@@ -25,7 +25,7 @@ export default async function CookiesPage() {
       <main className="legal-page catalog-container">
         <Link className="legal-back" href="/deposits">← К вкладам</Link>
         <header className="legal-page__header">
-          <span>percentplus.ru · Версия {COOKIE_POLICY_VERSION}</span>
+          <span>procentplus.ru · Версия {COOKIE_POLICY_VERSION}</span>
           <h1>Использование cookies</h1>
           <p>Вы решаете, разрешать ли аналитику и внешнюю рекламу.</p>
         </header>

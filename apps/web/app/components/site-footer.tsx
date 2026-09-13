@@ -79,7 +79,7 @@ export function SiteFooter() {
             <Link href="/privacy">Политика конфиденциальности</Link>
             <Link href="/cookies">Использование cookies</Link>
             <CookieSettingsButton />
-            <a href="mailto:info@percentplus.ru">info@percentplus.ru</a>
+            <a href="mailto:info@procentplus.ru">info@procentplus.ru</a>
           </nav>
         </div>
       </footer>

@@ -43,11 +43,11 @@ prod exec -T api node -e '
     .then(async r=>{const d=await r.json(); if(!r.ok || !d.enabled) process.exit(1);})
     .catch(()=>process.exit(1));'
 prod up -d --no-deps --no-build --wait --wait-timeout 120 proxy
-for url in https://percentplus.ru/deposits https://percentplus.ru/privacy https://percentplus.ru/cookies https://crm.percentplus.ru/; do
+for url in https://procentplus.ru/deposits https://procentplus.ru/privacy https://procentplus.ru/cookies https://crm.procentplus.ru/; do
   curl --fail --silent --show-error --location --max-time 30 --output /dev/null "$url"
   echo "HTTPS OK: $url"
 done
-status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' https://crm.percentplus.ru/api/v1/crm/banks)
+status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' https://crm.procentplus.ru/api/v1/crm/banks)
 test "$status" = 401 || { echo "Unexpected anonymous CRM API status: $status" >&2; exit 1; }
 trap - EXIT INT TERM HUP
 echo "Site and CRM are open. Consultation intake enabled. Anonymous CRM access rejected (401)."

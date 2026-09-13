@@ -64,8 +64,8 @@ services:
       API_PORT: "4000"
       API_TRUSTED_PROXY_IPS: 172.30.50.2
       AUTH_COOKIE_SECURE: "true"
-      CRM_ORIGIN: https://crm.percentplus.ru
-      PUBLIC_SITE_ORIGIN: https://percentplus.ru
+      CRM_ORIGIN: https://crm.procentplus.ru
+      PUBLIC_SITE_ORIGIN: https://procentplus.ru
       CONSULTATION_INTAKE_ENABLED: ${CONSULTATION_INTAKE_ENABLED:-false}
       CONSULTATION_CONSENT_VERSION: percentplus-2026-09
       CONSULTATION_PHONE_HMAC_KEY: ${CONSULTATION_PHONE_HMAC_KEY:?Required}
