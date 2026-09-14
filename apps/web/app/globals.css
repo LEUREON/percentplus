@@ -5501,6 +5501,25 @@ a:focus-visible {
   font-size: 11px;
   line-height: 1.5;
 }
+.consultation-consents label a {
+  color: var(--color-action-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.consultation-consents__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 0;
+}
+.consultation-consents__warning svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
 
 .consultation-form__error {
   margin-top: 16px;

@@ -366,11 +366,13 @@ export function ConsultationRequestForm({
         <label>
           <input name="requiredConsent" required type="checkbox" />
           <span>
-            Согласен на обработку персональных данных и связь по заявке
-            {operatorName.length > 0 ? ` оператором «${operatorName}»` : ""}.
+            Я согласен на <Link href="/privacy" target="_blank" rel="noopener noreferrer">обработку персональных данных</Link> и связь по заявке.
           </span>
         </label>
-        <p><Link href="/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</Link>. Она описывает обработку данных и не заменяет отдельное согласие.</p>
+        <p className="consultation-consents__warning">
+          <SystemIcon name="warning" size="xs" />
+          <span>Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.</span>
+        </p>
       </div>
 
       {error === null ? null : (
@@ -387,9 +389,6 @@ export function ConsultationRequestForm({
         {pending ? "Отправляем…" : "Отправить заявку"}
         {pending ? null : <SystemIcon name="chevronRight" size="sm" />}
       </Button>
-      <small className="consultation-form__footnote">
-        Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.
-      </small>
     </form>
   );
 }
