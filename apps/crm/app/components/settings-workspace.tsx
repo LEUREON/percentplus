@@ -504,6 +504,36 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                   onChange={(value) => updateAi("allowOaiAdsBot", value)}
                 />
                 <Toggle
+                  checked={settings.aiAccess.allowGoogleExtended}
+                  description="Разрешить доступ для Google Gemini (Google-Extended)."
+                  label="Google-Extended"
+                  onChange={(value) => updateAi("allowGoogleExtended", value)}
+                />
+                <Toggle
+                  checked={settings.aiAccess.allowClaudeBot}
+                  description="Разрешить сбор данных для обучения Claude (ClaudeBot)."
+                  label="ClaudeBot"
+                  onChange={(value) => updateAi("allowClaudeBot", value)}
+                />
+                <Toggle
+                  checked={settings.aiAccess.allowClaudeWeb}
+                  description="Разрешить загрузку по прямому запросу пользователя в Claude."
+                  label="Claude-Web"
+                  onChange={(value) => updateAi("allowClaudeWeb", value)}
+                />
+                <Toggle
+                  checked={settings.aiAccess.allowAnthropicAi}
+                  description="Разрешить сканирование базовым агентом Anthropic."
+                  label="anthropic-ai"
+                  onChange={(value) => updateAi("allowAnthropicAi", value)}
+                />
+                <Toggle
+                  checked={settings.aiAccess.allowPerplexityBot}
+                  description="Разрешить сканирование ботом Perplexity."
+                  label="PerplexityBot"
+                  onChange={(value) => updateAi("allowPerplexityBot", value)}
+                />
+                <Toggle
                   checked={settings.aiAccess.allowOtherBots}
                   description="Оставить публичные страницы доступными другим поисковым и AI-ботам."
                   label="Другие роботы"

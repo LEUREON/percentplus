@@ -181,9 +181,14 @@ export default async function DepositPage({ params }: DepositPageProps) {
     "@context": "https://schema.org",
     "@type": "FinancialProduct",
     annualPercentageRate: Number(deposit.offer.matchedRate),
+    interestRate: Number(deposit.offer.matchedRate),
     category: productLabel,
     description: summary,
     name: deposit.product.name,
+    brand: {
+      "@type": "Brand",
+      name: deposit.bank.name
+    },
     provider: {
       "@type": "BankOrCreditUnion",
       name: deposit.bank.name,

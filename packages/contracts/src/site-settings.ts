@@ -21,11 +21,16 @@ export interface SiteSeoSettings {
 }
 
 export interface SiteAiAccessSettings {
+  allowAnthropicAi: boolean;
   allowChatGptUser: boolean;
+  allowClaudeBot: boolean;
+  allowClaudeWeb: boolean;
+  allowGoogleExtended: boolean;
   allowGptBot: boolean;
   allowOaiAdsBot: boolean;
   allowOaiSearchBot: boolean;
   allowOtherBots: boolean;
+  allowPerplexityBot: boolean;
   llmsTxtEnabled: boolean;
   publicApiEnabled: boolean;
   summary: string;

@@ -54,11 +54,16 @@ const fallbackSeo: SiteSeoSettings = {
 };
 
 const fallbackAiAccess: SiteAiAccessSettings = {
+  allowAnthropicAi: true,
   allowChatGptUser: true,
+  allowClaudeBot: true,
+  allowClaudeWeb: true,
+  allowGoogleExtended: true,
   allowGptBot: true,
   allowOaiAdsBot: true,
   allowOaiSearchBot: true,
   allowOtherBots: true,
+  allowPerplexityBot: true,
   llmsTxtEnabled: true,
   publicApiEnabled: true,
   summary:

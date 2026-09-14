@@ -147,11 +147,16 @@ function aiAccess(value: unknown): SiteAiAccessSettings {
   exactKeys(
     body,
     [
+      "allowAnthropicAi",
       "allowChatGptUser",
+      "allowClaudeBot",
+      "allowClaudeWeb",
+      "allowGoogleExtended",
       "allowGptBot",
       "allowOaiAdsBot",
       "allowOaiSearchBot",
       "allowOtherBots",
+      "allowPerplexityBot",
       "llmsTxtEnabled",
       "publicApiEnabled",
       "summary"
@@ -159,11 +164,16 @@ function aiAccess(value: unknown): SiteAiAccessSettings {
     "aiAccess"
   );
   return {
+    allowAnthropicAi: bool(body, "allowAnthropicAi"),
     allowChatGptUser: bool(body, "allowChatGptUser"),
+    allowClaudeBot: bool(body, "allowClaudeBot"),
+    allowClaudeWeb: bool(body, "allowClaudeWeb"),
+    allowGoogleExtended: bool(body, "allowGoogleExtended"),
     allowGptBot: bool(body, "allowGptBot"),
     allowOaiAdsBot: bool(body, "allowOaiAdsBot"),
     allowOaiSearchBot: bool(body, "allowOaiSearchBot"),
     allowOtherBots: bool(body, "allowOtherBots"),
+    allowPerplexityBot: bool(body, "allowPerplexityBot"),
     llmsTxtEnabled: bool(body, "llmsTxtEnabled"),
     publicApiEnabled: bool(body, "publicApiEnabled"),
     summary: text(body, "summary", 800)

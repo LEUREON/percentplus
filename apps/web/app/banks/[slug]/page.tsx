@@ -128,7 +128,16 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
     image: bank.logoUrl ?? undefined,
     name: bank.name,
     sameAs: bank.websiteUrl ?? undefined,
-    url: bankUrl
+    url: bankUrl,
+    ...(reviewData.summary.totalCount > 0 && reviewData.summary.averageRating !== null
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(reviewData.summary.averageRating).toFixed(1),
+            reviewCount: reviewData.summary.totalCount
+          }
+        }
+      : {})
   };
   const criterionAverages = reviewCriteria.map((criterion) => {
     const values = reviewData.items
