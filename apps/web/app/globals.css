@@ -5507,18 +5507,20 @@ a:focus-visible {
   text-underline-offset: 2px;
 }
 
-.consultation-consents__warning {
+.consultation-form__warning {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--color-text-tertiary);
-  font-size: 11px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  margin-top: 24px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   line-height: 1.4;
-  margin: 0;
 }
-.consultation-consents__warning svg {
+.consultation-form__warning svg {
   flex-shrink: 0;
-  margin-top: 1px;
+  color: #d97706; /* amber icon for attention */
 }
 
 .consultation-form__error {

@@ -369,10 +369,6 @@ export function ConsultationRequestForm({
             Я согласен на <Link href="/privacy" target="_blank" rel="noopener noreferrer">обработку персональных данных</Link> и связь по заявке.
           </span>
         </label>
-        <p className="consultation-consents__warning">
-          <SystemIcon name="warning" size="xs" />
-          <span>Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.</span>
-        </p>
       </div>
 
       {error === null ? null : (
@@ -380,6 +376,12 @@ export function ConsultationRequestForm({
           {error}
         </div>
       )}
+      
+      <div className="consultation-form__warning">
+        <SystemIcon name="warning" size="sm" />
+        <span>Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.</span>
+      </div>
+
       <Button
         className="w-full mt-4"
         disabled={pending || topics.length === 0}
