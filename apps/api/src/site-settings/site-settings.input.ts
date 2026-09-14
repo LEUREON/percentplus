@@ -200,7 +200,7 @@ function adPlacement(value: unknown, key: SiteAdPlacementId): SiteAdPlacement {
       text(body, "imageUrl", 2_000, { allowEmpty: true }),
       `advertising.placements.${key}.imageUrl`
     ),
-    label: text(body, "label", 40),
+    label: text(body, "label", 40, { allowEmpty: true }),
     renderMode: body.renderMode,
     targetUrl: webUrl(
       text(body, "targetUrl", 2_000, { allowEmpty: true }),
@@ -216,7 +216,7 @@ function advertising(value: unknown): SiteAdvertisingSettings {
   const placements = record(body.placements, "advertising.placements");
   exactKeys(placements, placementKeys, "advertising.placements");
   return {
-    disclosureLabel: text(body, "disclosureLabel", 40),
+    disclosureLabel: text(body, "disclosureLabel", 40, { allowEmpty: true }),
     enabled: bool(body, "enabled"),
     placements: {
       bank_profile: adPlacement(placements.bank_profile, "bank_profile"),
