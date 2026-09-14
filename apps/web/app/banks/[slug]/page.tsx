@@ -163,7 +163,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                   <div className="bank-profile-hero__title-row">
                     <h1>{bank.name}</h1>
                     {bank.rating !== null || reviewData.summary.averageRating !== null ? (
-                      <a className="deposit-bank-rating bank-profile-hero__rating" href="#reviews">
+                      <a className="bank-profile-hero__rating" href="#reviews" style={{ textDecoration: 'none' }}>
                         <BankRating rating={bank.rating ?? reviewData.summary.averageRating} />
                       </a>
                     ) : null}
