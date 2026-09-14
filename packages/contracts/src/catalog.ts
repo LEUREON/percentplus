@@ -89,6 +89,11 @@ export interface DepositCardPresentation {
 }
 
 export interface DepositOfferEditorialDetails {
+  audiences: {
+    pension: boolean;
+    premium: boolean;
+    salary: boolean;
+  };
   autoRenewalNote: string | null;
   conditions: DepositOfferCondition[];
   earlyTerminationNote: string | null;
@@ -115,6 +120,7 @@ export interface PublicDepositOfferListItem {
     slug: string;
   };
   offer: {
+    audiences: { pension: boolean; premium: boolean; salary: boolean };
     autoRenewalAvailable: boolean;
     branchMinAmount: string | null;
     capitalizationAvailable: boolean;

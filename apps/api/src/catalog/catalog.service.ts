@@ -289,8 +289,14 @@ function editorialDetails(
   const conditions = Array.isArray(source.conditions) ? source.conditions : [];
   const nuances = Array.isArray(source.nuances) ? source.nuances : [];
   const branchMinAmountValue = opening.branchMinAmount;
+  const audiences = objectValue(source.audiences);
 
   return {
+    audiences: {
+      pension: audiences.pension === true,
+      premium: audiences.premium === true,
+      salary: audiences.salary === true
+    },
     autoRenewalNote: optionalText(source.autoRenewalNote),
     conditions: conditions.slice(0, 12).flatMap((item) => {
       const condition = objectValue(item);
@@ -1140,6 +1146,7 @@ export class CatalogService {
         slug: row.bankSlug
       },
       offer: {
+        audiences: details.audiences,
         autoRenewalAvailable: row.autoRenewalAvailable,
         branchMinAmount: details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,

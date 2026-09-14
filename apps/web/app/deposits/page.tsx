@@ -429,9 +429,9 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
         .toLocaleLowerCase("ru-RU");
 
       return (
-        (!filters.premium || isPremiumDepositOffer(item)) &&
-        (!filters.salary || /зарплат/.test(segmentText)) &&
-        (!filters.pension || /пенси/.test(segmentText))
+        (!filters.premium || item.offer.audiences?.premium || isPremiumDepositOffer(item)) &&
+        (!filters.salary || item.offer.audiences?.salary || /зарплат/.test(segmentText)) &&
+        (!filters.pension || item.offer.audiences?.pension || /пенси/.test(segmentText))
       );
     });
   }

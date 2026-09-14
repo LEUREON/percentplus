@@ -58,6 +58,9 @@ interface ProductFormValues {
   externalCode: string;
   interestNote: string;
   interestPaymentFrequency: "annually" | "at_maturity" | "monthly" | "quarterly" | "upfront";
+  pensionAvailable: boolean;
+  premiumAvailable: boolean;
+  salaryAvailable: boolean;
   featurePresentation: FeaturePresentationFormValues[];
   maxAmount: string;
   maxTermDays: string;
@@ -226,8 +229,14 @@ function editorialValues(extraConditions: unknown) {
   const presentation = objectValue(details.presentation);
   const presentationFeatures = Array.isArray(presentation.features) ? presentation.features : [];
   const presentationMetrics = Array.isArray(presentation.metrics) ? presentation.metrics : [];
+  const audiences = objectValue(details.audiences);
 
   return {
+    audiences: {
+      pension: audiences.pension === true,
+      premium: audiences.premium === true,
+      salary: audiences.salary === true
+    },
     autoRenewalNote: textValue(details.autoRenewalNote),
     branchMinAmount: textValue(opening.branchMinAmount),
     categoryLabel: textValue(presentation.categoryLabel),
@@ -413,6 +422,9 @@ function initialValues(
     replenishmentAvailable: version?.replenishmentAvailable ?? false,
     replenishmentNote: details.replenishmentNote,
     residentOnly: version?.residentOnly ?? true,
+    pensionAvailable: details.audiences.pension,
+    premiumAvailable: details.audiences.premium,
+    salaryAvailable: details.audiences.salary,
     seoDescription: sourceProduct?.seoDescription ?? "",
     seoTitle: sourceProduct?.seoTitle ?? "",
     slug:
@@ -780,6 +792,11 @@ function ProductEditor({
         earlyTerminationRate,
         earlyTerminationRule: values.earlyTerminationRule,
         extraConditions: mergeEditorialDetails(context.version?.extraConditions, {
+          audiences: {
+            pension: values.pensionAvailable,
+            premium: values.premiumAvailable,
+            salary: values.salaryAvailable
+          },
           autoRenewalNote: values.autoRenewalNote.trim() || null,
           conditions: values.conditions
             .map((condition) => ({
@@ -1519,6 +1536,30 @@ function ProductEditor({
                     type="checkbox"
                   />{" "}
                   Только резиденты РФ
+                </label>
+                <label>
+                  <input
+                    checked={values.pensionAvailable}
+                    onChange={(event) => setField("pensionAvailable", event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Для пенсионеров
+                </label>
+                <label>
+                  <input
+                    checked={values.salaryAvailable}
+                    onChange={(event) => setField("salaryAvailable", event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Зарплатный
+                </label>
+                <label>
+                  <input
+                    checked={values.premiumAvailable}
+                    onChange={(event) => setField("premiumAvailable", event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Премиум
                 </label>
               </div>
             </section>
