@@ -297,6 +297,7 @@ function editorialDetails(
       premium: audiences.premium === true,
       salary: audiences.salary === true
     },
+    showEffectiveRate: source.showEffectiveRate !== false,
     autoRenewalNote: optionalText(source.autoRenewalNote),
     conditions: conditions.slice(0, 12).flatMap((item) => {
       const condition = objectValue(item);
@@ -1147,6 +1148,7 @@ export class CatalogService {
       },
       offer: {
         audiences: details.audiences,
+        showEffectiveRate: details.showEffectiveRate,
         autoRenewalAvailable: row.autoRenewalAvailable,
         branchMinAmount: details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,

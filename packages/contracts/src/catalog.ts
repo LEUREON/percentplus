@@ -94,6 +94,7 @@ export interface DepositOfferEditorialDetails {
     premium: boolean;
     salary: boolean;
   };
+  showEffectiveRate: boolean;
   autoRenewalNote: string | null;
   conditions: DepositOfferCondition[];
   earlyTerminationNote: string | null;
@@ -121,6 +122,7 @@ export interface PublicDepositOfferListItem {
   };
   offer: {
     audiences: { pension: boolean; premium: boolean; salary: boolean };
+    showEffectiveRate: boolean;
     autoRenewalAvailable: boolean;
     branchMinAmount: string | null;
     capitalizationAvailable: boolean;

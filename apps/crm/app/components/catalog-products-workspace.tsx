@@ -61,6 +61,7 @@ interface ProductFormValues {
   pensionAvailable: boolean;
   premiumAvailable: boolean;
   salaryAvailable: boolean;
+  showEffectiveRate: boolean;
   featurePresentation: FeaturePresentationFormValues[];
   maxAmount: string;
   maxTermDays: string;
@@ -237,6 +238,7 @@ function editorialValues(extraConditions: unknown) {
       premium: audiences.premium === true,
       salary: audiences.salary === true
     },
+    showEffectiveRate: details.showEffectiveRate !== false,
     autoRenewalNote: textValue(details.autoRenewalNote),
     branchMinAmount: textValue(opening.branchMinAmount),
     categoryLabel: textValue(presentation.categoryLabel),
@@ -425,6 +427,7 @@ function initialValues(
     pensionAvailable: details.audiences.pension,
     premiumAvailable: details.audiences.premium,
     salaryAvailable: details.audiences.salary,
+    showEffectiveRate: details.showEffectiveRate ?? true,
     seoDescription: sourceProduct?.seoDescription ?? "",
     seoTitle: sourceProduct?.seoTitle ?? "",
     slug:
@@ -797,6 +800,7 @@ function ProductEditor({
             premium: values.premiumAvailable,
             salary: values.salaryAvailable
           },
+          showEffectiveRate: values.showEffectiveRate,
           autoRenewalNote: values.autoRenewalNote.trim() || null,
           conditions: values.conditions
             .map((condition) => ({
@@ -1565,6 +1569,14 @@ function ProductEditor({
                     type="checkbox"
                   />{" "}
                   Премиум
+                </label>
+                <label>
+                  <input
+                    checked={values.showEffectiveRate}
+                    onChange={(event) => setField("showEffectiveRate", event.target.checked)}
+                    type="checkbox"
+                  />{" "}
+                  Показывать эфф. ставку на сайте
                 </label>
               </div>
             </section>
