@@ -63,6 +63,9 @@ describe("CRM catalog input", () => {
   });
 
   it("accepts uploaded bank logo URLs when creating and updating a bank", () => {
+    expect(parseBankPatch({ logoUrl: "/sber-logo.svg", revision: "2" })).toMatchObject({
+      logoUrl: "/sber-logo.svg"
+    });
     const logoUrl = "/media/bank-logos/018f4f72-3d9b-7d1a-8d11-87cb21f58f02";
     expect(parseBankCreate({ logoUrl, name: "Банк", slug: "bank" })).toMatchObject({ logoUrl });
     expect(parseBankPatch({ logoUrl: ` ${logoUrl} `, revision: "2" })).toEqual({

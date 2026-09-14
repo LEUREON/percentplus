@@ -10,6 +10,7 @@ import type {
 } from "@bank-scanner/contracts/crm-catalog";
 
 import { apiRequest } from "../lib/api";
+import { revealInvalidField } from "../lib/catalog-editor";
 
 interface BankFormValues {
   bic: string;
@@ -107,7 +108,7 @@ function initialValues(bank: CrmBank | null): BankFormValues {
     rating: bank?.rating ?? "",
     shortName: bank?.shortName ?? "",
     slug: bank?.slug ?? "",
-    status: bank?.status === "draft" ? "draft" : "active",
+    status: bank === null || bank.status === "draft" ? "draft" : "active",
     websiteUrl: bank?.websiteUrl ?? ""
   };
 }
@@ -227,6 +228,7 @@ function BankEditor({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || uploadingLogo) return;
     setPending(true);
     setError(null);
 
@@ -245,7 +247,6 @@ function BankEditor({
       licenseNumber: optional(values.licenseNumber),
       logoUrl: optional(values.logoUrl),
       name: values.name.trim(),
-      rating: values.rating.trim().length === 0 ? null : values.rating.replace(",", "."),
       shortName: optional(values.shortName),
       slug: values.slug,
       status: values.status,
@@ -259,7 +260,11 @@ function BankEditor({
           { body: JSON.stringify(payload), method: "POST" },
           csrfToken
         );
-        await onSaved("Банк создан и доступен для новых продуктов.");
+        await onSaved(
+          values.status === "draft"
+            ? "Черновик банка сохранён. Включите статус «Активен», когда карточка будет готова."
+            : "Банк создан и доступен для новых продуктов."
+        );
       } else {
         await apiRequest<CrmBank>(
           `/crm/banks/${bank.publicId}`,
@@ -279,7 +284,11 @@ function BankEditor({
   }
 
   return (
-    <form className="catalog-editor bank-editor" onSubmit={save}>
+    <form
+      className="catalog-editor bank-editor"
+      onInvalidCapture={revealInvalidField}
+      onSubmit={save}
+    >
       <header className="catalog-editor__header">
         <div>
           <button className="catalog-editor__back" onClick={onCancel} type="button">
@@ -289,264 +298,258 @@ function BankEditor({
             <h2>{bank === null ? "Новый банк" : values.name}</h2>
             <span>{values.status === "active" ? "Активен" : "Черновик"}</span>
           </div>
-          <p>Карточка банка и реквизиты для каталога продуктов.</p>
+          <p>Сначала заполните название и логотип. Остальные данные можно добавить позже.</p>
         </div>
         <div className="catalog-editor__actions">
           <button className="secondary-button" disabled={pending} onClick={onCancel} type="button">
             Отмена
           </button>
-          <button className="primary-button" disabled={pending} type="submit">
-            {pending ? "Сохраняем…" : "Сохранить банк"}
+          <button className="primary-button" disabled={pending || uploadingLogo} type="submit">
+            {uploadingLogo ? "Загружаем логотип…" : pending ? "Сохраняем…" : "Сохранить банк"}
           </button>
         </div>
       </header>
 
-      <div className="catalog-editor__grid">
-        <div className="catalog-editor__main">
-          <section className="catalog-form-section">
-            <div className="catalog-form-section__heading">
-              <span>01</span>
-              <div>
-                <h3>Основные данные</h3>
-                <p>Название, адрес страницы и описание банка.</p>
+      {error === null ? null : (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      <fieldset className="catalog-editor-fields" disabled={pending}>
+        <div className="catalog-editor__grid">
+          <div className="catalog-editor__main">
+            <section className="catalog-form-section">
+              <div className="catalog-form-section__heading">
+                <span>01</span>
+                <div>
+                  <h3>Банк на сайте</h3>
+                  <p>Название и логотип видны в списке банков, фильтрах и карточках вкладов.</p>
+                </div>
               </div>
-            </div>
-            <div className="catalog-form-fields">
-              <label>
-                Название банка
-                <input
-                  maxLength={500}
-                  onChange={(event) => changeName(event.target.value)}
-                  required
-                  value={values.name}
-                />
-              </label>
-              <label>
-                Короткое название
-                <input
-                  maxLength={250}
-                  onChange={(event) => setField("shortName", event.target.value)}
-                  placeholder="Для компактных карточек"
-                  value={values.shortName}
-                />
-              </label>
-              <label className="catalog-form-field--wide">
-                Юридическое наименование
-                <input
-                  maxLength={500}
-                  onChange={(event) => setField("legalName", event.target.value)}
-                  value={values.legalName}
-                />
-              </label>
-              <label className="catalog-form-field--wide">
-                Краткое описание
-                <textarea
-                  maxLength={10000}
-                  onChange={(event) => setField("description", event.target.value)}
-                  rows={4}
-                  value={values.description}
-                />
-              </label>
-              <label className="catalog-form-field--technical">
-                Адрес в каталоге
-                <input
-                  onChange={(event) => {
-                    setSlugTouched(true);
-                    setField("slug", event.target.value.toLowerCase());
-                  }}
-                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                  required
-                  value={values.slug}
-                />
-              </label>
-            </div>
-          </section>
+              <div className="catalog-form-fields">
+                <label>
+                  Название банка *
+                  <input
+                    maxLength={500}
+                    onChange={(event) => changeName(event.target.value)}
+                    required
+                    value={values.name}
+                  />
+                </label>
+                <label>
+                  Короткое название
+                  <input
+                    maxLength={250}
+                    onChange={(event) => setField("shortName", event.target.value)}
+                    placeholder="Для компактных карточек"
+                    value={values.shortName}
+                  />
+                </label>
+              </div>
+              <div className="catalog-form-fields">
+                <label className="catalog-form-field--wide">
+                  Официальный сайт
+                  <input
+                    onChange={(event) => setField("websiteUrl", event.target.value)}
+                    placeholder="https://bank.example"
+                    type="url"
+                    value={values.websiteUrl}
+                  />
+                </label>
 
-          <section className="catalog-form-section">
-            <div className="catalog-form-section__heading">
-              <span>02</span>
-              <div>
-                <h3>Реквизиты и надёжность</h3>
-                <p>Данные для идентификации банка и клиентской карточки.</p>
+                <label className="bank-logo-upload catalog-form-field--wide">
+                  Загрузить файл
+                  <input
+                    accept="image/png,image/webp"
+                    disabled={uploadingLogo || pending}
+                    onChange={(event) => {
+                      void uploadLogo(event.target.files?.[0]);
+                      event.currentTarget.value = "";
+                    }}
+                    type="file"
+                  />
+                  <span>{uploadingLogo ? "Загружаем…" : "Выбрать PNG или WebP"}</span>
+                  <small>
+                    PNG или WebP, до 512 КБ, от 128×128 до 2048×2048 px. Рекомендуем 512×512 px.
+                  </small>
+                </label>
+                <details className="catalog-editor-details catalog-form-field--wide">
+                  <summary>Или указать ссылку на логотип</summary>
+                  <label className="catalog-form-field--wide">
+                    Ссылка или путь к логотипу
+                    <input
+                      onChange={(event) => setField("logoUrl", event.target.value)}
+                      placeholder="/banks/logo.svg или https://bank.ru/logo.svg"
+                      type="text"
+                      value={values.logoUrl}
+                    />
+                    <small>
+                      Рекомендуемый размер: 512×512 px. Допустимо 128–2048 px, PNG или WebP, до 512
+                      КБ.
+                    </small>
+                  </label>
+                </details>
               </div>
-            </div>
-            <div className="catalog-form-fields catalog-form-fields--four">
+            </section>
+
+            <details className="catalog-form-section catalog-editor-details">
+              <summary>Реквизиты, страхование и служебные поля — необязательно</summary>
+              <div className="catalog-form-section__heading">
+                <span>02</span>
+                <div>
+                  <h3>Реквизиты и надёжность</h3>
+                  <p>
+                    Необязательные реквизиты. БИК и ИНН нужны для внутреннего учёта, а не для
+                    заполнения карточки вклада.
+                  </p>
+                </div>
+              </div>
+              <div className="catalog-form-fields catalog-form-fields--four">
+                <label className="catalog-form-field--technical">
+                  Адрес в каталоге
+                  <input
+                    onChange={(event) => {
+                      setSlugTouched(true);
+                      setField("slug", event.target.value.toLowerCase());
+                    }}
+                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                    required
+                    value={values.slug}
+                  />
+                </label>
+                <label className="catalog-form-field--wide">
+                  Описание для поисковых систем
+                  <textarea
+                    maxLength={10000}
+                    onChange={(event) => setField("description", event.target.value)}
+                    rows={4}
+                    value={values.description}
+                  />
+                </label>
+                <label className="catalog-form-field--wide">
+                  Юридическое наименование
+                  <input
+                    maxLength={500}
+                    onChange={(event) => setField("legalName", event.target.value)}
+                    value={values.legalName}
+                  />
+                </label>
+                <label>
+                  Лицензия ЦБ
+                  <input
+                    maxLength={100}
+                    onChange={(event) => setField("licenseNumber", event.target.value)}
+                    value={values.licenseNumber}
+                  />
+                </label>
+                <label>
+                  БИК
+                  <input
+                    inputMode="numeric"
+                    maxLength={9}
+                    onChange={(event) => setField("bic", event.target.value.replace(/\D/g, ""))}
+                    pattern="[0-9]{9}"
+                    value={values.bic}
+                  />
+                </label>
+                <label>
+                  ИНН
+                  <input
+                    inputMode="numeric"
+                    maxLength={12}
+                    onChange={(event) => setField("inn", event.target.value.replace(/\D/g, ""))}
+                    pattern="(?:[0-9]{10}|[0-9]{12})"
+                    value={values.inn}
+                  />
+                </label>
+                <label>
+                  Участник страхования вкладов
+                  <select
+                    onChange={(event) =>
+                      setField(
+                        "insuranceMembership",
+                        event.target.value as BankFormValues["insuranceMembership"]
+                      )
+                    }
+                    value={values.insuranceMembership}
+                  >
+                    <option value="yes">Да</option>
+                    <option value="no">Нет</option>
+                    <option value="unknown">Не проверено</option>
+                  </select>
+                </label>
+              </div>
+            </details>
+          </div>
+
+          <aside className="catalog-editor__aside">
+            <section>
+              <h3>Публикация</h3>
               <label>
-                Лицензия ЦБ
-                <input
-                  maxLength={100}
-                  onChange={(event) => setField("licenseNumber", event.target.value)}
-                  value={values.licenseNumber}
-                />
-              </label>
-              <label>
-                БИК
-                <input
-                  inputMode="numeric"
-                  maxLength={9}
-                  onChange={(event) => setField("bic", event.target.value.replace(/\D/g, ""))}
-                  pattern="[0-9]{9}"
-                  value={values.bic}
-                />
-              </label>
-              <label>
-                ИНН
-                <input
-                  inputMode="numeric"
-                  maxLength={12}
-                  onChange={(event) => setField("inn", event.target.value.replace(/\D/g, ""))}
-                  pattern="(?:[0-9]{10}|[0-9]{12})"
-                  value={values.inn}
-                />
-              </label>
-              <label>
-                Рейтинг, 0–5
-                <input
-                  inputMode="decimal"
-                  max="5"
-                  min="0"
-                  onChange={(event) => setField("rating", event.target.value)}
-                  placeholder="4,8"
-                  step="0.1"
-                  type="number"
-                  value={values.rating}
-                />
-              </label>
-              <label>
-                Участник страхования вкладов
+                Статус банка
                 <select
                   onChange={(event) =>
-                    setField(
-                      "insuranceMembership",
-                      event.target.value as BankFormValues["insuranceMembership"]
-                    )
+                    setField("status", event.target.value as BankFormValues["status"])
                   }
-                  value={values.insuranceMembership}
+                  value={values.status}
                 >
-                  <option value="yes">Да</option>
-                  <option value="no">Нет</option>
-                  <option value="unknown">Не проверено</option>
+                  <option value="active">Активен</option>
+                  <option value="draft">Черновик</option>
                 </select>
-              </label>
-            </div>
-          </section>
-
-          <section className="catalog-form-section">
-            <div className="catalog-form-section__heading">
-              <span>03</span>
-              <div>
-                <h3>Сайт и оформление</h3>
-                <p>Официальная ссылка и логотип для клиентского каталога.</p>
-              </div>
-            </div>
-            <div className="catalog-form-fields">
-              <label className="catalog-form-field--wide">
-                Официальный сайт
-                <input
-                  onChange={(event) => setField("websiteUrl", event.target.value)}
-                  placeholder="https://bank.example"
-                  type="url"
-                  value={values.websiteUrl}
-                />
-              </label>
-              <label className="catalog-form-field--wide">
-                Ссылка или путь к логотипу
-                <input
-                  onChange={(event) => setField("logoUrl", event.target.value)}
-                  placeholder="/banks/logo.svg или https://bank.ru/logo.svg"
-                  type="text"
-                  value={values.logoUrl}
-                />
                 <small>
-                  Рекомендуемый размер: 512×512 px. Допустимо 128–2048 px, PNG или WebP, до 512 КБ.
+                  Черновик скрыт с сайта. Активный банк доступен для публикации вкладов.
                 </small>
               </label>
-              <label className="bank-logo-upload catalog-form-field--wide">
-                Загрузить файл
+              <label>
+                Дата проверки данных
                 <input
-                  accept="image/png,image/webp"
-                  disabled={uploadingLogo}
-                  onChange={(event) => {
-                    void uploadLogo(event.target.files?.[0]);
-                    event.currentTarget.value = "";
-                  }}
-                  type="file"
+                  onChange={(event) => setField("checkedAt", event.target.value)}
+                  type="date"
+                  value={values.checkedAt}
                 />
-                <span>{uploadingLogo ? "Загружаем…" : "Выбрать PNG или WebP"}</span>
-                <small>Файл проверяется по типу, размеру и реальным размерам изображения.</small>
+                <small>Меняйте дату только после сверки с официальными источниками.</small>
               </label>
-            </div>
-          </section>
-        </div>
+            </section>
 
-        <aside className="catalog-editor__aside">
-          <section>
-            <h3>Публикация</h3>
-            <label>
-              Статус банка
-              <select
-                onChange={(event) =>
-                  setField("status", event.target.value as BankFormValues["status"])
-                }
-                value={values.status}
-              >
-                <option value="active">Активен</option>
-                <option value="draft">Черновик</option>
-              </select>
-            </label>
-            <label>
-              Дата проверки данных
-              <input
-                onChange={(event) => setField("checkedAt", event.target.value)}
-                type="date"
-                value={values.checkedAt}
-              />
-              <small>Меняйте дату только после сверки с официальными источниками.</small>
-            </label>
-          </section>
-
-          <section className="bank-logo-preview">
-            <h3>Карточка банка</h3>
-            <div>
-              <BankMark bank={{ name: values.name || "Банк" }} logoUrl={values.logoUrl || null} />
-              <span>
-                <strong>{values.shortName || values.name || "Название банка"}</strong>
-                <small>{values.rating ? `★ ${values.rating}` : "Рейтинг не указан"}</small>
-              </span>
-            </div>
-          </section>
-
-          {bank === null ? null : (
-            <section>
-              <h3>Связанные продукты</h3>
-              <div className="bank-product-counts">
+            <section className="bank-logo-preview">
+              <h3>Карточка банка</h3>
+              <div>
+                <BankMark bank={{ name: values.name || "Банк" }} logoUrl={values.logoUrl || null} />
                 <span>
-                  <strong>{bank.depositProductCount}</strong>
+                  <strong>{values.shortName || values.name || "Название банка"}</strong>
                   <small>
-                    {pluralForm(bank.depositProductCount, ["вклад", "вклада", "вкладов"])}
-                  </small>
-                </span>
-                <span>
-                  <strong>{bank.investmentProductCount}</strong>
-                  <small>
-                    {pluralForm(bank.investmentProductCount, [
-                      "инвестпродукт",
-                      "инвестпродукта",
-                      "инвестпродуктов"
-                    ])}
+                    Рейтинг на сайте рассчитывается из опубликованных отзывов, вручную не задаётся.
                   </small>
                 </span>
               </div>
             </section>
-          )}
 
-          {error === null ? null : (
-            <div className="form-error" role="alert">
-              {error}
-            </div>
-          )}
-        </aside>
-      </div>
+            {bank === null ? null : (
+              <section>
+                <h3>Связанные продукты</h3>
+                <div className="bank-product-counts">
+                  <span>
+                    <strong>{bank.depositProductCount}</strong>
+                    <small>
+                      {pluralForm(bank.depositProductCount, ["вклад", "вклада", "вкладов"])}
+                    </small>
+                  </span>
+                  <span>
+                    <strong>{bank.investmentProductCount}</strong>
+                    <small>
+                      {pluralForm(bank.investmentProductCount, [
+                        "инвестпродукт",
+                        "инвестпродукта",
+                        "инвестпродуктов"
+                      ])}
+                    </small>
+                  </span>
+                </div>
+              </section>
+            )}
+          </aside>
+        </div>
+      </fieldset>
     </form>
   );
 }

@@ -3466,6 +3466,104 @@ textarea:focus-visible {
   }
 }
 
+/* Progressive disclosure for bank and deposit editors. */
+.catalog-editor-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.catalog-editor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.catalog-editor-nav a {
+  padding: 9px 12px;
+  border: 1px solid #d2e3d7;
+  border-radius: 8px;
+  background: #f4faf6;
+  color: #176b2c;
+  font-size: 13px;
+  text-decoration: none;
+}
+.catalog-editor-details {
+  margin: 12px 0;
+  min-width: 0;
+}
+.catalog-editor-details > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #176b2c;
+  font-size: 13px;
+  font-weight: 650;
+}
+.catalog-editor-details > summary:focus-visible,
+.catalog-editor-nav a:focus-visible {
+  outline: 2px solid #176b2c;
+  outline-offset: 3px;
+}
+.catalog-editor-details[open] > summary {
+  margin-bottom: 12px;
+  border-bottom: 1px solid #e2e9e4;
+}
+.catalog-editor section[id] {
+  scroll-margin-top: 100px;
+}
+.catalog-editor-help,
+.catalog-form-fields small {
+  color: #59685e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.bank-editor .catalog-form-fields + .catalog-form-fields {
+  margin-top: 18px;
+}
+.catalog-editor input[readonly] {
+  background: #f4f6f4;
+  color: #59685e;
+}
+.catalog-editor > .form-error {
+  margin-bottom: 16px;
+}
+.catalog-editor-fields:disabled {
+  opacity: 0.75;
+}
+@media (max-width: 700px) {
+  .catalog-workspace .catalog-editor__aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-editor .catalog-form-fields,
+  .catalog-editor .catalog-rate-band__fields,
+  .catalog-editor .catalog-editorial-grid,
+  .catalog-editor .catalog-editorial-condition {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-editor .catalog-rate-band__condition {
+    grid-column: auto;
+  }
+  .catalog-editor__actions {
+    width: 100%;
+  }
+  .catalog-editor__actions button {
+    flex: 1 1 145px;
+  }
+  .catalog-editor input,
+  .catalog-editor select,
+  .catalog-editor textarea {
+    font-size: 16px;
+  }
+  .catalog-template-select {
+    width: 100%;
+  }
+  .catalog-template-select select {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
 /* Site settings */
 .settings-workspace {
   max-width: 1540px;

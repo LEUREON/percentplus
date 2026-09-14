@@ -150,6 +150,7 @@ function optionalLogoUrl(body: Record<string, unknown>): string | null | undefin
 
   if (value === undefined || value === null) return value;
   const uploadPrefix = "/media/bank-logos/";
+  if (value === "/sber-logo.svg") return value;
   if (value.startsWith(uploadPrefix) && publicIdPattern.test(value.slice(uploadPrefix.length))) {
     return value;
   }
