@@ -731,7 +731,7 @@ function DepositDetailsDialog({
               <SummaryItem accent icon="spark" label="Ставка">
                 {RATE_FORMATTER.format(rate)}% <small>годовых</small>
               </SummaryItem>
-              {effectiveRate !== null && effectiveRate !== rate && (
+              {effectiveRate !== null && (
                 <SummaryItem
                   icon="spark"
                   label={
