@@ -253,7 +253,7 @@ function SummaryItem({
   accent?: boolean;
   children: ReactNode;
   icon: SystemIconName;
-  label: string;
+  label: ReactNode;
 }) {
   return (
     <div className={`deposit-details-summary-item${accent ? " is-accent" : ""}`}>
@@ -512,6 +512,8 @@ function DepositDetailsDialog({
       )
     : item.offer.matchedTermDays;
   const rate = Number(selectedRateBand?.nominalRate ?? item.offer.matchedRate);
+  const effectiveRateRaw = selectedRateBand?.effectiveRate ?? item.offer.effectiveRate;
+  const effectiveRate = effectiveRateRaw ? Number(effectiveRateRaw) : null;
   const selectedRateAvailable =
     selectedRateBand === null || amountFitsRateBand(amount, selectedRateBand);
   const rateRowsByTerm = new Map<string, RateTermRow>();
@@ -729,6 +731,22 @@ function DepositDetailsDialog({
               <SummaryItem accent icon="spark" label="Ставка">
                 {RATE_FORMATTER.format(rate)}% <small>годовых</small>
               </SummaryItem>
+              {effectiveRate !== null && effectiveRate !== rate && (
+                <SummaryItem
+                  icon="spark"
+                  label={
+                    <span
+                      title="Рассчитана с учётом капитализации процентов. Отражает реальный доход по вкладу."
+                      className="deposit-effective-rate-label"
+                      style={{ display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "underline", textDecorationStyle: "dashed", textUnderlineOffset: "3px", cursor: "help" }}
+                    >
+                      Эффективная ставка <SystemIcon name="info" size="xs" />
+                    </span>
+                  }
+                >
+                  {RATE_FORMATTER.format(effectiveRate)}% <small>годовых</small>
+                </SummaryItem>
+              )}
               <SummaryItem icon="calendar" label="Срок">
                 {formatDays(calculationTermDays)}
               </SummaryItem>
