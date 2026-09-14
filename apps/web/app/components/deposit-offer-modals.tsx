@@ -736,12 +736,11 @@ function DepositDetailsDialog({
               {effectiveRate !== null && (
                 <SummaryItem
                   icon="spark"
-                  small
                   label={
                     <span className="deposit-effective-rate-tooltip-wrap">
                       Эффективная ставка <SystemIcon name="info" size="xs" />
                       <div className="deposit-effective-rate-tooltip" role="tooltip">
-                        Рассчитана с учётом капитализации процентов. Отражает реальный доход по вкладу.
+                        Рассчитана {item.offer.capitalizationAvailable ? "с учётом" : "без учёта"} капитализации процентов. Отражает реальный доход по вкладу.
                       </div>
                     </span>
                   }

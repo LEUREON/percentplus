@@ -967,7 +967,9 @@ function ProductEditor({
           amountTo: bandValue.amountTo.trim().length === 0 ? null : decimal(bandValue.amountTo),
           conditionGroup: bandValue.conditionGroup.trim() || null,
           displayPriority: (index + 1) * 10,
-          effectiveRate: null,
+          effectiveRate: bandValue.effectiveRate.trim().length === 0
+            ? decimal(automaticEffectiveRate(bandValue, values)) || null
+            : decimal(bandValue.effectiveRate),
           nominalRate: decimal(bandValue.nominalRate),
           rateKind: bandValue.rateKind,
           termFromDays: Number(bandValue.termFromDays),
@@ -1364,11 +1366,14 @@ function ProductEditor({
                         Эффективная ставка, %
                         <input
                           inputMode="decimal"
-                          readOnly
-                          title="Рассчитывается автоматически по номинальной ставке, капитализации и периодичности выплат"
-                          value={automaticEffectiveRate(band, values)}
+                          onChange={(event) =>
+                            setRateBand(index, "effectiveRate", event.target.value.replace(/[^0-9.,]/g, ""))
+                          }
+                          placeholder={automaticEffectiveRate(band, values)}
+                          title="Оставьте пустым для автоматического расчета"
+                          value={band.effectiveRate}
                         />
-                        <small>Рассчитывается автоматически</small>
+                        <small>Оставьте пустым для авторасчёта</small>
                       </label>
                       <label>
                         Тип ставки

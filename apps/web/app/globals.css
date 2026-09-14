@@ -15000,9 +15000,6 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  text-decoration: underline;
-  text-decoration-style: dashed;
-  text-underline-offset: 3px;
   cursor: help;
 }
 
