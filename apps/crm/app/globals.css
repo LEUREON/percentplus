@@ -4311,3 +4311,198 @@ textarea:focus-visible {
     grid-column: auto;
   }
 }
+
+/* ====== NEW CATALOG FILTERS & CARDS ====== */
+
+.catalog-admin-toolbar--filters {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+}
+.catalog-admin-toolbar__left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex-grow: 1;
+}
+
+.catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.catalog-filter-select {
+  position: relative;
+  display: inline-block;
+}
+.catalog-filter-select select {
+  appearance: none;
+  background: #f8fafc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 30px 6px 12px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  outline: none;
+  min-width: 130px;
+}
+.catalog-filter-select select:hover {
+  border-color: #cbd5e1;
+}
+.catalog-filter-select select:focus {
+  border-color: #8bb3ff;
+  box-shadow: 0 0 0 2px #eaf1ff;
+}
+
+.catalog-filter-reset {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.catalog-filter-reset:hover {
+  color: #0f172a;
+  text-decoration: underline;
+}
+
+.catalog-admin-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748b;
+}
+.catalog-summary-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.catalog-summary-dot--active {
+  background-color: #28a44c;
+}
+.catalog-summary-dot--draft {
+  background-color: #d08b20;
+}
+
+/* Cards Grid */
+.catalog-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.catalog-cards-empty {
+  grid-column: 1 / -1;
+  padding: 40px;
+  text-align: center;
+  color: #64748b;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+}
+
+.deposit-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.deposit-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.deposit-card--opening {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.deposit-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.deposit-card__identity {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.deposit-card__bank {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deposit-card__name {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.deposit-card__type {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.deposit-card__summary {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.4;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.deposit-card__meta {
+  display: flex;
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 10px;
+  gap: 16px;
+  margin-top: auto;
+}
+.deposit-card__meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.deposit-card__meta-label {
+  font-size: 10px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.deposit-card__meta-item strong {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.deposit-card__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.deposit-card__actions button {
+  flex: 1;
+  justify-content: center;
+  padding: 8px 12px;
+}
+

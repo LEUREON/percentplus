@@ -1972,6 +1972,9 @@ export function CatalogProductsWorkspace({
   const [products, setProducts] = useState<CrmDepositProduct[]>([]);
   const [offers, setOffers] = useState<CrmDepositOffer[]>([]);
   const [query, setQuery] = useState("");
+  const [bankFilter, setBankFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "draft">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "deposit" | "savings_account">("all");
   const [editor, setEditor] = useState<EditorContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -2123,25 +2126,54 @@ export function CatalogProductsWorkspace({
     }
   }
 
+  // ── Derived state ──────────────────────────────────────────────────────────
+
+  const productStatus = (product: CrmDepositProduct): "active" | "draft" => {
+    const offer = offers.find((item) => item.product.publicId === product.publicId);
+    return offer?.currentPublishedVersionNumber !== null && offer !== undefined ? "active" : "draft";
+  };
+
   const summary = useMemo(
     () => ({
-      drafts: products.filter((product) => {
-        const offer = offers.find((item) => item.product.publicId === product.publicId);
-        return offer?.currentPublishedVersionNumber === null || offer === undefined;
-      }).length,
-      published: offers.filter((offer) => offer.currentPublishedVersionNumber !== null).length
+      drafts: products.filter((p) => productStatus(p) === "draft").length,
+      published: products.filter((p) => productStatus(p) === "active").length
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [offers, products]
   );
+
   const visibleProducts = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("ru-RU");
-    if (normalized.length === 0) return products;
+    return products.filter((product) => {
+      // text search
+      if (
+        normalized.length > 0 &&
+        ![product.name, product.bank.name]
+          .join(" ")
+          .toLocaleLowerCase("ru-RU")
+          .includes(normalized)
+      )
+        return false;
+      // bank filter
+      if (bankFilter !== "all" && product.bank.publicId !== bankFilter) return false;
+      // status filter
+      if (statusFilter !== "all" && productStatus(product) !== statusFilter) return false;
+      // type filter
+      if (typeFilter !== "all" && product.productType !== typeFilter) return false;
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, offers, query, bankFilter, statusFilter, typeFilter]);
 
-    return products.filter((product) =>
-      [product.name, product.bank.name].join(" ").toLocaleLowerCase("ru-RU").includes(normalized)
-    );
-  }, [products, query]);
   const canWrite = currentUser.permissions.includes("catalog.product.write");
+  const activeFilters = [
+    bankFilter !== "all",
+    statusFilter !== "all",
+    typeFilter !== "all",
+    query.trim().length > 0
+  ].filter(Boolean).length;
+
+  // ── Editor split-view ──────────────────────────────────────────────────────
 
   if (editor !== null) {
     return (
@@ -2181,7 +2213,6 @@ export function CatalogProductsWorkspace({
           <div className="catalog-editor-rail__list">
             {visibleProducts.map((product) => {
               const bank = banks.find((item) => item.publicId === product.bank.publicId);
-              const offer = offers.find((item) => item.product.publicId === product.publicId);
               const active = editor.product?.publicId === product.publicId;
 
               return (
@@ -2198,13 +2229,7 @@ export function CatalogProductsWorkspace({
                     <small>{product.bank.name}</small>
                     <strong>{product.name}</strong>
                   </span>
-                  <ProductStatus
-                    status={
-                      offer?.currentPublishedVersionNumber === null || offer === undefined
-                        ? "draft"
-                        : "active"
-                    }
-                  />
+                  <ProductStatus status={productStatus(product)} />
                 </button>
               );
             })}
@@ -2232,25 +2257,95 @@ export function CatalogProductsWorkspace({
     );
   }
 
+  // ── Main list view ─────────────────────────────────────────────────────────
+
   return (
     <div className="crm-content catalog-admin-content">
-      <div className="catalog-admin-toolbar">
-        <div>
+      {/* Toolbar */}
+      <div className="catalog-admin-toolbar catalog-admin-toolbar--filters">
+        <div className="catalog-admin-toolbar__left">
           <label className="catalog-admin-search">
             <span aria-hidden="true">⌕</span>
             <input
               aria-label="Поиск вкладов"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Поиск по названию или банку"
+              placeholder="Название или банк"
               type="search"
               value={query}
             />
           </label>
-          <p>
-            Найдено: {visibleProducts.length} <span>•</span> Опубликовано: {summary.published}{" "}
-            <span>•</span> Черновиков: {summary.drafts}
+
+          <div className="catalog-filters">
+            {/* Bank filter */}
+            <label className="catalog-filter-select">
+              <span className="sr-only">Банк</span>
+              <select onChange={(e) => setBankFilter(e.target.value)} value={bankFilter}>
+                <option value="all">Все банки</option>
+                {banks.map((bank) => (
+                  <option key={bank.publicId} value={bank.publicId}>
+                    {bank.shortName ?? bank.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Status filter */}
+            <label className="catalog-filter-select">
+              <span className="sr-only">Статус</span>
+              <select
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as typeof statusFilter)
+                }
+                value={statusFilter}
+              >
+                <option value="all">Все статусы</option>
+                <option value="active">Опубликован</option>
+                <option value="draft">Черновик</option>
+              </select>
+            </label>
+
+            {/* Type filter */}
+            <label className="catalog-filter-select">
+              <span className="sr-only">Тип</span>
+              <select
+                onChange={(e) =>
+                  setTypeFilter(e.target.value as typeof typeFilter)
+                }
+                value={typeFilter}
+              >
+                <option value="all">Все типы</option>
+                <option value="deposit">Вклад</option>
+                <option value="savings_account">Накопительный счёт</option>
+              </select>
+            </label>
+
+            {activeFilters > 0 ? (
+              <button
+                className="catalog-filter-reset"
+                onClick={() => {
+                  setQuery("");
+                  setBankFilter("all");
+                  setStatusFilter("all");
+                  setTypeFilter("all");
+                }}
+                type="button"
+              >
+                Сбросить {activeFilters > 1 ? `(${activeFilters})` : ""}
+              </button>
+            ) : null}
+          </div>
+
+          <p className="catalog-admin-summary">
+            Показано: <strong>{visibleProducts.length}</strong>
+            <span>·</span>
+            <span className="catalog-summary-dot catalog-summary-dot--active" />
+            {summary.published} опубл.
+            <span>·</span>
+            <span className="catalog-summary-dot catalog-summary-dot--draft" />
+            {summary.drafts} черн.
           </p>
         </div>
+
         {canWrite ? (
           <button
             className="primary-button"
@@ -2270,6 +2365,7 @@ export function CatalogProductsWorkspace({
         ) : null}
       </div>
 
+      {/* Notices */}
       {notice === null ? null : (
         <div className="page-message" role="status">
           {notice}
@@ -2287,68 +2383,76 @@ export function CatalogProductsWorkspace({
         </div>
       )}
 
-      <section aria-busy={loading} className="catalog-admin-table">
-        <div aria-hidden="true" className="catalog-admin-table__head">
-          <span>Банк и продукт</span>
-          <span>Статус</span>
-          <span>Версия</span>
-          <span>Обновлён</span>
-          <span />
-        </div>
+      {/* Cards grid */}
+      <section aria-busy={loading} className="catalog-cards-grid">
         {loading && products.length === 0 ? (
-          <div className="table-empty">Загружаем продукты…</div>
+          <div className="catalog-cards-empty">Загружаем продукты…</div>
         ) : visibleProducts.length === 0 ? (
-          <div className="table-empty">Вкладов пока нет. Добавьте первый продукт.</div>
+          <div className="catalog-cards-empty">
+            {activeFilters > 0
+              ? "Ничего не найдено. Попробуйте изменить фильтры."
+              : "Вкладов пока нет. Добавьте первый продукт."}
+          </div>
         ) : (
           visibleProducts.map((product) => {
             const offer = offers.find((item) => item.product.publicId === product.publicId);
             const bank = banks.find((item) => item.publicId === product.bank.publicId);
+            const status = productStatus(product);
+            const isOpening = openingId === product.publicId;
+
             return (
-              <article className="catalog-admin-row" key={product.publicId}>
-                <div className="catalog-admin-product" data-label="Продукт">
+              <article className={`deposit-card${isOpening ? " deposit-card--opening" : ""}`} key={product.publicId}>
+                {/* Card header */}
+                <div className="deposit-card__header">
                   <CatalogBankMark bank={bank} />
-                  <span>
-                    <small>{product.bank.name}</small>
-                    <strong>{product.name}</strong>
-                    <small>
+                  <div className="deposit-card__identity">
+                    <small className="deposit-card__bank">{product.bank.name}</small>
+                    <strong className="deposit-card__name">{product.name}</strong>
+                    <span className="deposit-card__type">
                       {product.productType === "savings_account" ? "Накопительный счёт" : "Вклад"}
-                    </small>
-                    <i>{product.summary ?? "Описание не добавлено"}</i>
+                    </span>
+                  </div>
+                  <ProductStatus status={status} />
+                </div>
+
+                {/* Description */}
+                {product.summary ? (
+                  <p className="deposit-card__summary">{product.summary}</p>
+                ) : null}
+
+                {/* Meta */}
+                <div className="deposit-card__meta">
+                  <span className="deposit-card__meta-item">
+                    <span className="deposit-card__meta-label">Версия</span>
+                    <strong>
+                      {offer?.currentPublishedVersionNumber !== null && offer !== undefined
+                        ? `№ ${offer.currentPublishedVersionNumber}`
+                        : "—"}
+                    </strong>
+                  </span>
+                  <span className="deposit-card__meta-item">
+                    <span className="deposit-card__meta-label">Обновлён</span>
+                    <strong>{formatDate(product.updatedAt)}</strong>
                   </span>
                 </div>
-                <div data-label="Статус">
-                  <ProductStatus
-                    status={
-                      offer?.currentPublishedVersionNumber === null || offer === undefined
-                        ? "draft"
-                        : "active"
-                    }
-                  />
-                </div>
-                <div data-label="Версия">
-                  {offer?.currentPublishedVersionNumber === null || offer === undefined
-                    ? "—"
-                    : `№ ${offer.currentPublishedVersionNumber}`}
-                </div>
-                <time data-label="Обновлён" dateTime={product.updatedAt}>
-                  {formatDate(product.updatedAt)}
-                </time>
-                <div className="catalog-admin-row__actions">
+
+                {/* Actions */}
+                <div className="deposit-card__actions">
                   <button
                     className="secondary-button"
-                    disabled={openingId === product.publicId}
+                    disabled={isOpening}
                     onClick={() => void createFromTemplate(product.publicId)}
                     type="button"
                   >
                     Взять за основу
                   </button>
                   <button
-                    className="secondary-button"
-                    disabled={openingId === product.publicId}
+                    className="primary-button"
+                    disabled={isOpening}
                     onClick={() => void editProduct(product)}
                     type="button"
                   >
-                    {openingId === product.publicId ? "Открываем…" : "Изменить"}
+                    {isOpening ? "Открываем…" : "Изменить"}
                   </button>
                 </div>
               </article>
@@ -2359,3 +2463,4 @@ export function CatalogProductsWorkspace({
     </div>
   );
 }
+
