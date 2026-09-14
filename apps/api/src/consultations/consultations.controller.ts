@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -196,6 +197,23 @@ export class CrmConsultationsController {
     @Req() request: CrmAuthenticatedRequest
   ): Promise<CrmConsultationDetail> {
     return this.service.anonymize(
+      parsePublicId(publicId),
+      parseRevision(body),
+      request.crmAuth!,
+      metadata(request)
+    );
+  }
+
+  @Delete(":publicId")
+  @HttpCode(204)
+  @RequirePermissions("consultations.manage")
+  @UseGuards(CsrfGuard)
+  async delete(
+    @Param("publicId") publicId: string,
+    @Body() body: unknown,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<void> {
+    await this.service.delete(
       parsePublicId(publicId),
       parseRevision(body),
       request.crmAuth!,

@@ -478,6 +478,49 @@ export class CrmConsultationsService {
     return this.detailView(updated);
   }
 
+  async delete(
+    publicId: string,
+    input: RevisionInput,
+    auth: CrmAuthContext,
+    metadata: PublicRequestMetadata
+  ): Promise<void> {
+    if (!auth.roles.includes("administrator")) {
+      throw new ForbiddenException("Only an administrator can delete consultation requests.");
+    }
+    const row = await this.requireRequest(publicId);
+    await this.connection.database.transaction(async (transaction) => {
+      await transaction.insert(auditLogs).values({
+        action: "consultation.request.deleted",
+        actorUserId: auth.user.id,
+        afterState: { deleted: true },
+        beforeState: { status: row.status },
+        entityId: row.id,
+        entityPublicId: row.publicId,
+        entityType: "consultation.request",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+      await transaction
+        .delete(consultationComments)
+        .where(eq(consultationComments.consultationRequestId, row.id));
+      const deleted = await transaction
+        .delete(consultationRequests)
+        .where(
+          and(
+            eq(consultationRequests.publicId, publicId),
+            eq(consultationRequests.revision, input.revision)
+          )
+        )
+        .returning({ id: consultationRequests.id });
+      if (deleted.length === 0) {
+        throw new ConflictException(
+          "The request was changed by another user. Reload and try again."
+        );
+      }
+    });
+  }
+
   private async requireRequest(publicId: string): Promise<RequestRow> {
     const rows = await this.connection.database
       .select()

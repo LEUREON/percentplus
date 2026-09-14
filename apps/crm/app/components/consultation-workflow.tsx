@@ -11,19 +11,28 @@ import type {
 
 import { apiRequest } from "../lib/api";
 
-export type SimpleConsultationStatus = "declined" | "in_progress" | "new";
+export type SimpleConsultationStatus =
+  | "completed"
+  | "declined"
+  | "in_progress"
+  | "in_revision"
+  | "new";
 
 export const simpleStatusLabels: Record<SimpleConsultationStatus, string> = {
-  new: "Новый",
+  completed: "Выполнен",
+  declined: "Отказ",
   in_progress: "В работе",
-  declined: "Отказ"
+  in_revision: "На доработке",
+  new: "Новый"
 };
 
 const closedStatuses = new Set<ConsultationStatus>(["completed", "declined", "spam"]);
 
 export function simpleConsultationStatus(status: ConsultationStatus): SimpleConsultationStatus {
   if (status === "new") return "new";
+  if (status === "completed") return "completed";
   if (status === "declined" || status === "spam") return "declined";
+  if (status === "contacted") return "in_revision";
   return "in_progress";
 }
 
@@ -42,12 +51,14 @@ export function ConsultationWorkflow({
   csrfToken,
   currentUser,
   detail,
+  onDeleted,
   onUpdated
 }: {
   assignees: ConsultationAssigneeOption[];
   csrfToken: string;
   currentUser: CrmAuthenticatedUser;
   detail: CrmConsultationDetail;
+  onDeleted: () => void;
   onUpdated: (detail: CrmConsultationDetail) => void;
 }) {
   const [assigneePublicId, setAssigneePublicId] = useState(detail.assignedTo?.publicId ?? "");
@@ -71,15 +82,34 @@ export function ConsultationWorkflow({
     selectedStatus !== simpleConsultationStatus(detail.status) ||
     assigneePublicId !== (detail.assignedTo?.publicId ?? "");
 
+  // Map our simple UI status to the API status values
+  function apiStatusFor(
+    simple: SimpleConsultationStatus
+  ): "assigned" | "completed" | "contacted" | "declined" | "new" {
+    switch (simple) {
+      case "completed":
+        return "completed";
+      case "declined":
+        return "declined";
+      case "in_revision":
+        return "contacted";
+      case "in_progress":
+        return "assigned";
+      default:
+        return "new";
+    }
+  }
+
   async function updateStatus(
     request: CrmConsultationDetail,
-    status: "assigned" | "declined" | "new"
+    status: "assigned" | "completed" | "contacted" | "declined" | "new"
   ): Promise<CrmConsultationDetail> {
+    const terminal = status === "completed" || status === "declined";
     return apiRequest<CrmConsultationDetail>(
-      `/crm/consultation-requests/${request.publicId}/${status === "declined" ? "close" : "status"}`,
+      `/crm/consultation-requests/${request.publicId}/${terminal ? "close" : "status"}`,
       {
         body: JSON.stringify({ revision: request.revision, status }),
-        method: status === "declined" ? "POST" : "PATCH"
+        method: terminal ? "POST" : "PATCH"
       },
       csrfToken
     );
@@ -118,9 +148,13 @@ export function ConsultationWorkflow({
         );
       }
 
-      const targetStatus = selectedStatus === "in_progress" ? "assigned" : selectedStatus;
-      if (simpleConsultationStatus(updated.status) !== selectedStatus) {
-        updated = await updateStatus(updated, targetStatus);
+      const targetApiStatus = apiStatusFor(selectedStatus);
+      const currentSimple = simpleConsultationStatus(updated.status);
+      if (currentSimple !== selectedStatus) {
+        if (targetApiStatus === "assigned" && updated.assignedTo === null) {
+          throw new Error("Для статуса «В работе» выберите консультанта.");
+        }
+        updated = await updateStatus(updated, targetApiStatus);
       } else if (selectedStatus === "new" && updated.status !== "new") {
         updated = await updateStatus(updated, "new");
       } else if (selectedStatus === "in_progress" && updated.status === "new") {
@@ -162,6 +196,30 @@ export function ConsultationWorkflow({
     }
   }
 
+  async function deleteRequest() {
+    if (!isAdministrator) return;
+    if (
+      !window.confirm(
+        "Удалить заявку безвозвратно? Это действие нельзя отменить."
+      )
+    )
+      return;
+    setPending(true);
+    setError(null);
+    try {
+      await apiRequest(
+        `/crm/consultation-requests/${detail.publicId}`,
+        { body: JSON.stringify({ revision: detail.revision }), method: "DELETE" },
+        csrfToken
+      );
+      onDeleted();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось удалить заявку.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <>
       <section className="workflow-section workflow-section--simple">
@@ -178,6 +236,8 @@ export function ConsultationWorkflow({
             >
               <option value="new">Новый</option>
               <option value="in_progress">В работе</option>
+              <option value="in_revision">На доработке</option>
+              <option value="completed">Выполнен</option>
               <option value="declined">Отказ</option>
             </select>
           </label>
@@ -206,6 +266,16 @@ export function ConsultationWorkflow({
         </form>
         {!canAssign && detail.assignedTo !== null ? (
           <small className="processing-note">Консультирует: {detail.assignedTo.displayName}</small>
+        ) : null}
+        {isAdministrator ? (
+          <button
+            className="danger-button"
+            disabled={pending}
+            onClick={() => void deleteRequest()}
+            type="button"
+          >
+            Удалить заявку
+          </button>
         ) : null}
       </section>
 
@@ -263,3 +333,4 @@ export function ConsultationWorkflow({
     </>
   );
 }
+

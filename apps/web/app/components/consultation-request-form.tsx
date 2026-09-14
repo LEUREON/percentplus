@@ -107,6 +107,22 @@ function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : "Не удалось отправить заявку.";
 }
 
+function formatPhoneInput(raw: string): string {
+  // Strip everything except digits and leading +
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 0) return "";
+  // Normalise: leading 8 → 7, strip leading 7 if present
+  const core =
+    digits.startsWith("8") || digits.startsWith("7") ? digits.slice(1) : digits;
+  const d = core.slice(0, 10);
+  let result = "+7";
+  if (d.length > 0) result += ` (${d.slice(0, 3)}`;
+  if (d.length > 3) result += `) ${d.slice(3, 6)}`;
+  if (d.length > 6) result += `-${d.slice(6, 8)}`;
+  if (d.length > 8) result += `-${d.slice(8, 10)}`;
+  return result;
+}
+
 export function ConsultationRequestForm({
   consentVersion,
   enabled,
@@ -123,6 +139,7 @@ export function ConsultationRequestForm({
   const requiresQuestion = kind !== "financial_selection";
   const [topics, setTopics] = useState<ConsultationTopic[]>([options[0]!.value]);
   const [contactMethod, setContactMethod] = useState<"email" | "phone">("phone");
+  const [phone, setPhone] = useState("+7");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<ConsultationAcceptedResponse | null>(null);
@@ -174,7 +191,7 @@ export function ConsultationRequestForm({
             ...(email === undefined ? {} : { email }),
             kind,
             name: String(data.get("name") ?? ""),
-            phone: String(data.get("phone") ?? ""),
+            phone,
             preferredContactMethod: contactMethod,
             ...(preferredContactTime === undefined ? {} : { preferredContactTime }),
             topics,
@@ -251,11 +268,23 @@ export function ConsultationRequestForm({
           label="Телефон"
           autoComplete="tel"
           inputMode="tel"
-          maxLength={40}
+          maxLength={18}
           name="phone"
-          placeholder="+7 999 000-00-00"
+          onChange={(event) => {
+            const raw = event.target.value;
+            // Allow user to fully clear the field
+            setPhone(raw.replace(/\D/g, "").length === 0 ? "" : formatPhoneInput(raw));
+          }}
+          onFocus={() => {
+            if (phone === "" || phone === "+7") setPhone("+7 (");
+          }}
+          onBlur={() => {
+            if (phone === "+7 (" || phone === "+7") setPhone("+7");
+          }}
+          placeholder="+7 (999) 000-00-00"
           required
           type="tel"
+          value={phone}
         />
         <div className="consultation-form__field">
           <span>Как связаться</span>

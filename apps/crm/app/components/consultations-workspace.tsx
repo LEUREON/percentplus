@@ -135,6 +135,7 @@ function RequestDrawer({
   currentUser,
   detail,
   onClose,
+  onDeleted,
   onUpdated
 }: {
   assignees: ConsultationAssigneeOption[];
@@ -142,6 +143,7 @@ function RequestDrawer({
   currentUser: CrmAuthenticatedUser;
   detail: CrmConsultationDetail;
   onClose: () => void;
+  onDeleted: () => void;
   onUpdated: (detail: CrmConsultationDetail) => void;
 }) {
   const [revealedContact, setRevealedContact] = useState<RevealedConsultationContact | null>(null);
@@ -261,6 +263,7 @@ function RequestDrawer({
             csrfToken={csrfToken}
             currentUser={currentUser}
             detail={detail}
+            onDeleted={onDeleted}
             onUpdated={onUpdated}
           />
 
@@ -374,6 +377,11 @@ export function ConsultationsWorkspace({
     }
   }
 
+  function handleDeleted(publicId: string) {
+    setItems((current) => current.filter((item) => item.publicId !== publicId));
+    setDetail(null);
+  }
+
   const visibleItems = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("ru-RU");
     return items.filter((item) => {
@@ -440,11 +448,11 @@ export function ConsultationsWorkspace({
               value={status}
             >
               <option value="all">Все заявки</option>
-              {Object.entries(simpleStatusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              <option value="new">Новый</option>
+              <option value="in_progress">В работе</option>
+              <option value="in_revision">На доработке</option>
+              <option value="completed">Выполнен</option>
+              <option value="declined">Отказ</option>
             </select>
           </label>
           <p>
@@ -508,6 +516,7 @@ export function ConsultationsWorkspace({
             detail={detail}
             key={`${detail.publicId}:${detail.revision}`}
             onClose={() => setDetail(null)}
+            onDeleted={() => handleDeleted(detail.publicId)}
             onUpdated={(updated) => {
               setDetail(updated);
               setItems((current) => updateListItem(current, updated));
