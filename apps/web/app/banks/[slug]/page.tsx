@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { BankRating } from "../../components/bank-mark";
+import { BankMark, BankRating } from "../../components/bank-mark";
 import { BankReviewPanel } from "../../components/bank-review-panel";
 import { ConfiguredAdSlot } from "../../components/configured-ad-slot";
 import { DepositOfferCard } from "../../components/deposit-offer-card";
@@ -158,31 +158,34 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                 Все банки
               </Link>
               <div className="bank-profile-hero__identity">
-                <div className="bank-profile-hero__logo">
-                  {bank.logoUrl ? (
-                    // Bank logos can come from administrator-managed remote sources.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img alt={bank.name} src={bank.logoUrl} />
-                  ) : (
-                    <span>{bank.name.slice(0, 2).toUpperCase()}</span>
-                  )}
-                </div>
+                <BankMark className="bank-profile-hero__logo" logoUrl={bank.logoUrl} name={bank.name} />
                 <div className="bank-profile-hero__content">
                   <div className="bank-profile-hero__title-row">
                     <h1>{bank.name}</h1>
-                    <BankRating rating={reviewData.summary.averageRating} />
+                    {bank.rating !== null || reviewData.summary.averageRating !== null ? (
+                      <a className="deposit-bank-rating bank-profile-hero__rating" href="#reviews">
+                        <BankRating rating={bank.rating ?? reviewData.summary.averageRating} />
+                      </a>
+                    ) : null}
                   </div>
-                  {bank.websiteUrl ? (
-                    <a
-                      className="bank-profile-hero__website"
-                      href={bank.websiteUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      {websiteLabel(bank.websiteUrl)}
-                      <SystemIcon name="externalLink" size="xs" />
-                    </a>
-                  ) : null}
+                  <div className="bank-profile-hero__meta">
+                    {bank.licenseNumber ? (
+                      <span className="bank-profile-hero__license">
+                        Лицензия ЦБ РФ № {bank.licenseNumber}
+                      </span>
+                    ) : null}
+                    {bank.websiteUrl ? (
+                      <a
+                        className="bank-profile-hero__website"
+                        href={bank.websiteUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        {websiteLabel(bank.websiteUrl)}
+                        <SystemIcon name="externalLink" size="xs" />
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>

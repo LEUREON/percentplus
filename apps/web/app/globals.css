@@ -14924,6 +14924,19 @@ a:focus-visible {
   letter-spacing: -0.03em;
 }
 
+.bank-profile-hero__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.bank-profile-hero__license {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 18px;
+}
+
 .bank-profile-hero__website {
   width: fit-content;
   color: var(--color-action-primary);
