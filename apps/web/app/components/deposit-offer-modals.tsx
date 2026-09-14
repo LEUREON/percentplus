@@ -246,17 +246,19 @@ function earlyTermination(value: string): string {
 
 function SummaryItem({
   accent = false,
+  small = false,
   children,
   icon,
   label
 }: {
   accent?: boolean;
+  small?: boolean;
   children: ReactNode;
   icon: SystemIconName;
   label: ReactNode;
 }) {
   return (
-    <div className={`deposit-details-summary-item${accent ? " is-accent" : ""}`}>
+    <div className={`deposit-details-summary-item${accent ? " is-accent" : ""}${small ? " is-small" : ""}`}>
       <span aria-hidden="true" className="deposit-details-summary-icon">
         <SystemIcon name={icon} size="sm" />
       </span>
@@ -734,13 +736,13 @@ function DepositDetailsDialog({
               {effectiveRate !== null && (
                 <SummaryItem
                   icon="spark"
+                  small
                   label={
-                    <span
-                      title="Рассчитана с учётом капитализации процентов. Отражает реальный доход по вкладу."
-                      className="deposit-effective-rate-label"
-                      style={{ display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "underline", textDecorationStyle: "dashed", textUnderlineOffset: "3px", cursor: "help" }}
-                    >
+                    <span className="deposit-effective-rate-tooltip-wrap">
                       Эффективная ставка <SystemIcon name="info" size="xs" />
+                      <div className="deposit-effective-rate-tooltip" role="tooltip">
+                        Рассчитана с учётом капитализации процентов. Отражает реальный доход по вкладу.
+                      </div>
                     </span>
                   }
                 >

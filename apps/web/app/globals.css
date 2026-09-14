@@ -14977,6 +14977,62 @@ a:focus-visible {
   padding: 0 0 88px;
 }
 
+.deposit-details-summary-item.is-small {
+  margin-top: -16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgb(38 38 38 / 10%);
+}
+.deposit-details-summary-item:has(+ .deposit-details-summary-item.is-small) {
+  border-bottom: none;
+  padding-bottom: 12px;
+  margin-bottom: 0;
+}
+.deposit-details-summary-item.is-small .deposit-details-summary-copy > span {
+  font-size: 11px;
+}
+.deposit-details-summary-item.is-small .deposit-details-summary-copy > strong {
+  font-size: 16px;
+  margin-top: 4px;
+}
+
+.deposit-effective-rate-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.deposit-effective-rate-tooltip {
+  visibility: hidden;
+  opacity: 0;
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 8px;
+  width: max-content;
+  max-width: 200px;
+  background: var(--color-background-elevated, #fff);
+  color: var(--color-text-primary, #000);
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  z-index: 100;
+  transition: opacity 0.2s, visibility 0.2s;
+  pointer-events: none;
+}
+
+.deposit-effective-rate-tooltip-wrap:hover .deposit-effective-rate-tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
 .bank-profile-section {
   margin: 0;
   padding: 48px 0 0;
