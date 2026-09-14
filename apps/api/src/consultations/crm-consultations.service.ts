@@ -25,6 +25,7 @@ import type {
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   auditLogs,
+  consentRecords,
   consultationComments,
   consultationRequests,
   consultationRequestTopics,
@@ -501,6 +502,9 @@ export class CrmConsultationsService {
         requestId: metadata.requestId,
         userAgent: metadata.userAgent
       });
+      await transaction
+        .delete(consentRecords)
+        .where(eq(consentRecords.consultationRequestId, row.id));
       await transaction
         .delete(consultationComments)
         .where(eq(consultationComments.consultationRequestId, row.id));
