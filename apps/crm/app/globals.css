@@ -2213,12 +2213,12 @@ button.current-user:hover {
   line-height: 1.5;
 }
 
-/* Hamburger hidden on desktop */
+/* Hamburger — hidden on desktop/tablet, shown on mobile via media query below */
 .sidebar-toggle {
   display: none;
 }
 
-/* Overlay hidden on desktop */
+/* Overlay — always rendered by React when open, display:block controlled via media query */
 .sidebar-overlay {
   display: none;
 }
@@ -2322,15 +2322,17 @@ button.current-user:hover {
 
 @media (max-width: 760px) {
   .crm-shell {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
   }
 
-  /* Sidebar becomes fixed slide-in drawer */
+  /* Sidebar: fixed off-screen, slides in */
   .sidebar {
-    position: fixed;
+    position: fixed !important;
     top: 0;
     left: 0;
-    height: 100vh;
+    height: 100vh !important;
     width: 260px;
     transform: translateX(-100%);
     transition: transform 0.25s ease;
@@ -2339,11 +2341,19 @@ button.current-user:hover {
   }
 
   .sidebar--open {
-    transform: translateX(0);
+    transform: translateX(0) !important;
   }
 
-  /* Semi-transparent overlay behind the sidebar */
+  /* crm-main fills full screen */
+  .crm-main {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* Overlay: display:block overrides global display:none */
   .sidebar-overlay {
+    display: block !important;
     position: fixed;
     inset: 0;
     background: rgba(0,0,0,0.5);
@@ -2351,30 +2361,33 @@ button.current-user:hover {
     backdrop-filter: blur(2px);
   }
 
-  /* Hamburger button — visible only on mobile */
+  /* Hamburger button */
   .sidebar-toggle {
-    display: flex;
+    display: flex !important;
     align-items: center;
     justify-content: center;
     width: 38px;
     height: 38px;
+    flex-shrink: 0;
     border: none;
     border-radius: 8px;
-    background: rgba(255,255,255,0.06);
+    background: #f1f5f1;
     color: var(--text);
     cursor: pointer;
-    flex-shrink: 0;
   }
 
   .crm-topbar {
     height: 60px;
     padding: 0 16px;
+    display: flex;
+    align-items: center;
     gap: 12px;
   }
 
   .crm-topbar h1 {
     font-size: 19px;
     flex: 1;
+    margin: 0;
   }
 
   .crm-content {
