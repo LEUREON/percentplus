@@ -673,6 +673,7 @@ export function CrmApplication() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [newConsultationsCount, setNewConsultationsCount] = useState<number>(0);
 
   useEffect(() => {
@@ -889,7 +890,12 @@ export function CrmApplication() {
 
   return (
     <div className="crm-shell">
-      <aside className="sidebar">
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      <aside className={`sidebar${sidebarOpen ? " sidebar--open" : ""}`}>
 
         {/* Brand */}
         <div className="sidebar__brand">
@@ -907,7 +913,7 @@ export function CrmApplication() {
           <button
             aria-current={activeSection === "products" ? "page" : undefined}
             className={`sidebar__item${activeSection === "products" ? " sidebar__item--active" : ""}`}
-            onClick={() => { setDrawer(null); setActiveSection("products"); }}
+            onClick={() => { setDrawer(null); setActiveSection("products"); setSidebarOpen(false); }}
             type="button"
           >
             <NavIcon name="briefcase" />
@@ -917,7 +923,7 @@ export function CrmApplication() {
           <button
             aria-current={activeSection === "banks" ? "page" : undefined}
             className={`sidebar__item${activeSection === "banks" ? " sidebar__item--active" : ""}`}
-            onClick={() => { setDrawer(null); setActiveSection("banks"); }}
+            onClick={() => { setDrawer(null); setActiveSection("banks"); setSidebarOpen(false); }}
             type="button"
           >
             <NavIcon name="bank" />
@@ -928,7 +934,7 @@ export function CrmApplication() {
             <button
               aria-current={activeSection === "consultations" ? "page" : undefined}
               className={`sidebar__item${activeSection === "consultations" ? " sidebar__item--active" : ""}`}
-              onClick={() => { setDrawer(null); setActiveSection("consultations"); }}
+              onClick={() => { setDrawer(null); setActiveSection("consultations"); setSidebarOpen(false); }}
               type="button"
             >
               <NavIcon name="requests" />
@@ -949,7 +955,7 @@ export function CrmApplication() {
             <button
               aria-current={activeSection === "users" ? "page" : undefined}
               className={`sidebar__item${activeSection === "users" ? " sidebar__item--active" : ""}`}
-              onClick={() => { setActiveSection("users"); void loadEmployees(); }}
+              onClick={() => { setActiveSection("users"); void loadEmployees(); setSidebarOpen(false); }}
               type="button"
             >
               <NavIcon name="users" />
@@ -961,7 +967,7 @@ export function CrmApplication() {
             <button
               aria-current={activeSection === "settings" ? "page" : undefined}
               className={`sidebar__item${activeSection === "settings" ? " sidebar__item--active" : ""}`}
-              onClick={() => { setDrawer(null); setActiveSection("settings"); }}
+              onClick={() => { setDrawer(null); setActiveSection("settings"); setSidebarOpen(false); }}
               type="button"
             >
               <NavIcon name="settings" />
@@ -973,7 +979,7 @@ export function CrmApplication() {
             <button
               aria-current={activeSection === "audit" ? "page" : undefined}
               className={`sidebar__item${activeSection === "audit" ? " sidebar__item--active" : ""}`}
-              onClick={() => { setDrawer(null); setActiveSection("audit"); }}
+              onClick={() => { setDrawer(null); setActiveSection("audit"); setSidebarOpen(false); }}
               type="button"
             >
               <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
@@ -989,7 +995,7 @@ export function CrmApplication() {
 
         {/* User block at bottom */}
         <div className="sidebar__footer">
-          <button className="sidebar__user" onClick={() => setProfileOpen(true)} type="button">
+          <button className="sidebar__user" onClick={() => { setProfileOpen(true); setSidebarOpen(false); }} type="button">
             <span className="avatar avatar--small">{initials(currentUser.displayName)}</span>
             <div className="sidebar__user-info">
               <strong>{currentUser.displayName}</strong>
@@ -1011,6 +1017,21 @@ export function CrmApplication() {
 
       <main className="crm-main">
         <header className="crm-topbar">
+          {/* Mobile hamburger */}
+          <button
+            className="sidebar-toggle"
+            onClick={() => setSidebarOpen((v) => !v)}
+            type="button"
+            aria-label="Открыть меню"
+          >
+            <svg fill="none" height="20" viewBox="0 0 24 24" width="20">
+              <g stroke="currentColor" strokeLinecap="round" strokeWidth="2">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </g>
+            </svg>
+          </button>
           <h1>
             {activeSection === "banks"
               ? "Банки"
