@@ -2448,21 +2448,39 @@ export function CatalogProductsWorkspace({
         </div>
 
         {canWrite ? (
-          <button
-            className="primary-button"
-            onClick={() =>
-              showEditor({
-                offer: null,
-                product: null,
-                publishedVersion: null,
-                templateProduct: null,
-                version: null
-              })
-            }
-            type="button"
-          >
-            ＋ Добавить вклад
-          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              className="secondary-button"
+              onClick={handleExportRates}
+              type="button"
+              title="Скачать JSON со ставками"
+            >
+              ⬇️ Экспорт JSON
+            </button>
+            <button
+              className="secondary-button"
+              onClick={handleImportRates}
+              type="button"
+              title="Загрузить обновленный JSON"
+            >
+              ⬆️ Импорт JSON
+            </button>
+            <button
+              className="primary-button"
+              onClick={() =>
+                showEditor({
+                  offer: null,
+                  product: null,
+                  publishedVersion: null,
+                  templateProduct: null,
+                  version: null
+                })
+              }
+              type="button"
+            >
+              ＋ Добавить вклад
+            </button>
+          </div>
         ) : null}
       </div>
 
