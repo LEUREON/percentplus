@@ -890,45 +890,45 @@ export function CrmApplication() {
   return (
     <div className="crm-shell">
       <aside className="sidebar">
+
+        {/* Brand */}
         <div className="sidebar__brand">
-          <span><BrandIcon /></span>
-          <strong>
-            Процент Плюс<small>CRM</small>
-          </strong>
+          <span className="sidebar__brand-icon"><BrandIcon /></span>
+          <div className="sidebar__brand-text">
+            <strong>Процент Плюс</strong>
+            <span>CRM</span>
+          </div>
         </div>
-        <nav aria-label="Разделы CRM">
+
+        {/* Navigation */}
+        <nav aria-label="Разделы CRM" className="sidebar__nav">
+          <p className="sidebar__section-label">Контент</p>
+
           <button
             aria-current={activeSection === "products" ? "page" : undefined}
-            className={activeSection === "products" ? "sidebar__active" : undefined}
-            onClick={() => {
-              setDrawer(null);
-              setActiveSection("products");
-            }}
+            className={`sidebar__item${activeSection === "products" ? " sidebar__item--active" : ""}`}
+            onClick={() => { setDrawer(null); setActiveSection("products"); }}
             type="button"
           >
             <NavIcon name="briefcase" />
-            Вклады
+            <span>Вклады</span>
           </button>
+
           <button
             aria-current={activeSection === "banks" ? "page" : undefined}
-            className={activeSection === "banks" ? "sidebar__active" : undefined}
-            onClick={() => {
-              setDrawer(null);
-              setActiveSection("banks");
-            }}
+            className={`sidebar__item${activeSection === "banks" ? " sidebar__item--active" : ""}`}
+            onClick={() => { setDrawer(null); setActiveSection("banks"); }}
             type="button"
           >
             <NavIcon name="bank" />
-            Банки
+            <span>Банки</span>
           </button>
+
           {canReadConsultations ? (
             <button
               aria-current={activeSection === "consultations" ? "page" : undefined}
-              className={activeSection === "consultations" ? "sidebar__active" : undefined}
-              onClick={() => {
-                setDrawer(null);
-                setActiveSection("consultations");
-              }}
+              className={`sidebar__item${activeSection === "consultations" ? " sidebar__item--active" : ""}`}
+              onClick={() => { setDrawer(null); setActiveSection("consultations"); }}
               type="button"
             >
               <NavIcon name="requests" />
@@ -940,52 +940,73 @@ export function CrmApplication() {
               ) : null}
             </button>
           ) : null}
+
+          {canManageUsers || canManageSettings ? (
+            <p className="sidebar__section-label">Управление</p>
+          ) : null}
+
           {canManageUsers ? (
             <button
               aria-current={activeSection === "users" ? "page" : undefined}
-              className={activeSection === "users" ? "sidebar__active" : undefined}
-              onClick={() => {
-                setActiveSection("users");
-                void loadEmployees();
-              }}
+              className={`sidebar__item${activeSection === "users" ? " sidebar__item--active" : ""}`}
+              onClick={() => { setActiveSection("users"); void loadEmployees(); }}
               type="button"
             >
               <NavIcon name="users" />
-              Редакторы
+              <span>Редакторы</span>
             </button>
           ) : null}
+
           {canManageSettings ? (
             <button
               aria-current={activeSection === "settings" ? "page" : undefined}
-              className={activeSection === "settings" ? "sidebar__active" : undefined}
-              onClick={() => {
-                setDrawer(null);
-                setActiveSection("settings");
-              }}
+              className={`sidebar__item${activeSection === "settings" ? " sidebar__item--active" : ""}`}
+              onClick={() => { setDrawer(null); setActiveSection("settings"); }}
               type="button"
             >
               <NavIcon name="settings" />
-              Настройки
+              <span>Настройки</span>
             </button>
           ) : null}
+
           {canManageUsers ? (
             <button
               aria-current={activeSection === "audit" ? "page" : undefined}
-              className={activeSection === "audit" ? "sidebar__active" : undefined}
-              onClick={() => {
-                setDrawer(null);
-                setActiveSection("audit");
-              }}
+              className={`sidebar__item${activeSection === "audit" ? " sidebar__item--active" : ""}`}
+              onClick={() => { setDrawer(null); setActiveSection("audit"); }}
               type="button"
             >
-              <span className="icon-button" style={{ display: "inline-flex", width: 24, height: 24, fontSize: 18, color: "inherit", alignItems: "center", justifyContent: "center" }}>⏱️</span>
-              Логи
+              <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
+                <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7">
+                  <circle cx="12" cy="12" r="9" />
+                  <polyline points="12 7 12 12 15 15" />
+                </g>
+              </svg>
+              <span>Журнал</span>
             </button>
           ) : null}
         </nav>
-        <button className="sidebar__logout" onClick={() => void logout()} type="button">
-          Выйти
-        </button>
+
+        {/* User block at bottom */}
+        <div className="sidebar__footer">
+          <button className="sidebar__user" onClick={() => setProfileOpen(true)} type="button">
+            <span className="avatar avatar--small">{initials(currentUser.displayName)}</span>
+            <div className="sidebar__user-info">
+              <strong>{currentUser.displayName}</strong>
+              <small>{currentUser.roles.includes("administrator") ? "Администратор" : "Сотрудник"}</small>
+            </div>
+          </button>
+          <button className="sidebar__logout-icon" onClick={() => void logout()} type="button" title="Выйти">
+            <svg fill="none" height="18" viewBox="0 0 24 24" width="18">
+              <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </g>
+            </svg>
+          </button>
+        </div>
+
       </aside>
 
       <main className="crm-main">
@@ -1003,15 +1024,6 @@ export function CrmApplication() {
                       ? "Журнал действий"
                       : "Редакторы"}
           </h1>
-          <button className="current-user" onClick={() => setProfileOpen(true)} type="button">
-            <span className="avatar avatar--small">{initials(currentUser.displayName)}</span>
-            <span>
-              <strong>{currentUser.displayName}</strong>
-              <small>
-                {currentUser.roles.includes("administrator") ? "Администратор" : "Сотрудник"}
-              </small>
-            </span>
-          </button>
         </header>
 
         {activeSection === "banks" ? (
