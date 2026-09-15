@@ -87,17 +87,16 @@ export class CrmOffersSyncService {
           .from(depositOffers)
           .where(eq(depositOffers.publicId, item.offerId))
           .limit(1);
-        if (offerRows.length === 0) continue;
         const offer = offerRows[0];
-        if (!offer.currentPublishedVersionId) continue;
+        if (!offer || !offer.currentPublishedVersionId) continue;
 
         const currentVersionRows = await tx
           .select()
           .from(depositOfferVersions)
           .where(eq(depositOfferVersions.id, offer.currentPublishedVersionId))
           .limit(1);
-        if (currentVersionRows.length === 0) continue;
         const currentVersion = currentVersionRows[0];
+        if (!currentVersion) continue;
 
         const draftRows = await tx
           .select()
@@ -110,12 +109,12 @@ export class CrmOffersSyncService {
           )
           .limit(1);
 
-        let targetVersion = draftRows.length > 0 ? draftRows[0] : null;
+        let targetVersion = draftRows[0];
 
         if (!targetVersion) {
           const nextVersionNumber = currentVersion.versionNumber + 1;
           const { id, createdAt, updatedAt, checkedAt, publishedAt, publishedBy, submittedAt, submittedBy, reviewedAt, reviewedBy, reviewComment, ...rest } = currentVersion as any;
-          const [newVersion] = await tx
+          const inserted = await tx
             .insert(depositOfferVersions)
             .values({
               ...rest,
@@ -126,8 +125,10 @@ export class CrmOffersSyncService {
               updatedBy: auth.user.id
             })
             .returning();
-          targetVersion = newVersion;
+          targetVersion = inserted[0];
         }
+
+        if (!targetVersion) continue;
 
         // Always replace rate bands for this draft with the imported ones
         await tx.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, targetVersion.id));
@@ -174,7 +175,7 @@ export class CrmOffersSyncService {
         }
 
         // Publish the draft
-        const [updatedVersion] = await tx
+        const updatedRows = await tx
           .update(depositOfferVersions)
           .set({ 
              publicationStatus: "published", 
@@ -187,6 +188,9 @@ export class CrmOffersSyncService {
           })
           .where(eq(depositOfferVersions.id, targetVersion.id))
           .returning();
+          
+        const updatedVersion = updatedRows[0];
+        if (!updatedVersion) continue;
 
         // Make it active on the offer
         await tx
