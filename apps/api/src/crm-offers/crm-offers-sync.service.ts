@@ -27,9 +27,9 @@ export class CrmOffersSyncService {
         offerId: depositOffers.publicId,
         bankName: banks.name,
         productName: depositProducts.name,
-        currency: depositOffers.currencyCode,
-        minAmount: depositOffers.minAmount,
-        minTermDays: depositOffers.minTermDays,
+        currency: depositOfferVersions.currencyCode,
+        minAmount: depositOfferVersions.minAmount,
+        minTermDays: depositOfferVersions.minTermDays,
         versionId: depositOfferVersions.id,
       })
       .from(depositOffers)
