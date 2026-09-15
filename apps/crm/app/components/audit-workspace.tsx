@@ -1,64 +1,117 @@
-import type { AuditLogPage, AuditLogSummary } from "@bank-scanner/contracts";
-import { useEffect, useState } from "react";
+import type { AuditLogPage, AuditLogSummary } from "@bank-scanner/contracts/audit";
+import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "../lib/api";
 
 export function AuditWorkspace({ csrfToken }: { csrfToken: string }) {
   const [logs, setLogs] = useState<AuditLogSummary[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiRequest("/crm/audit-logs", { method: "GET" }, csrfToken)
-      .then((res: AuditLogPage) => {
+  const fetchLogs = useCallback(async (cursor?: string) => {
+    try {
+      const qs = cursor ? `?cursor=${cursor}` : "";
+      const res: AuditLogPage = await apiRequest(`/crm/audit-logs${qs}`, { method: "GET" }, csrfToken);
+      if (cursor) {
+        setLogs(prev => [...prev, ...res.items]);
+      } else {
         setLogs(res.items);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message);
-        setLoading(false);
-      });
+      }
+      setNextCursor(res.nextCursor);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
   }, [csrfToken]);
+
+  useEffect(() => {
+    void fetchLogs();
+  }, [fetchLogs]);
 
   if (loading) return <div className="p-4">Загрузка...</div>;
   if (error) return <div className="p-4 text-red-500">Ошибка: {error}</div>;
 
+  // Group logs by date
+  const groupedLogs: Record<string, AuditLogSummary[]> = {};
+  for (const log of logs) {
+    const d = new Date(log.createdAt);
+    const dateStr = d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+    if (!groupedLogs[dateStr]) groupedLogs[dateStr] = [];
+    groupedLogs[dateStr].push(log);
+  }
+
   return (
-    <div className="catalog-workspace">
-      <div style={{ padding: 20 }}>
-        <div className="employee-table">
-          <div className="employee-table__head" style={{ gridTemplateColumns: '150px 200px 150px 150px minmax(200px, 1fr)' }}>
-            <div className="employee-cell">Время</div>
-            <div className="employee-cell">Сотрудник</div>
-            <div className="employee-cell">Действие</div>
-            <div className="employee-cell">Объект</div>
-            <div className="employee-cell">IP-адрес</div>
-          </div>
-          <div>
-            {logs.map((log) => (
-              <div key={log.id} className="employee-row" style={{ gridTemplateColumns: '150px 200px 150px 150px minmax(200px, 1fr)' }}>
-                <div className="employee-cell">
-                  {new Date(log.createdAt).toLocaleString("ru-RU", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit"
-                  })}
-                </div>
-                <div className="employee-cell">
-                  <strong>{log.actorName}</strong>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>{log.actorEmail}</div>
-                </div>
-                <div className="employee-cell">{log.action}</div>
-                <div className="employee-cell">
-                  {log.entityType} {log.entityId && `#${log.entityId}`}
-                </div>
-                <div className="employee-cell" style={{ color: '#64748b' }}>{log.ipAddress}</div>
+    <div className="catalog-workspace" style={{ overflowY: 'auto' }}>
+      <div style={{ padding: 20, paddingBottom: 60 }}>
+        {Object.entries(groupedLogs).map(([dateStr, dayLogs]) => (
+          <div key={dateStr} style={{ marginBottom: 30 }}>
+            <h3 style={{ marginBottom: 15, paddingBottom: 5, borderBottom: '2px solid #e2e8f0', color: '#334155', fontWeight: 600, fontSize: 16 }}>
+              {dateStr}
+            </h3>
+            <div className="employee-table">
+              <div className="employee-table__head" style={{ gridTemplateColumns: '100px 200px 180px 150px minmax(200px, 1fr)' }}>
+                <div className="employee-cell">Время</div>
+                <div className="employee-cell">Сотрудник</div>
+                <div className="employee-cell">Действие</div>
+                <div className="employee-cell">Объект</div>
+                <div className="employee-cell">IP-адрес</div>
               </div>
-            ))}
-            {logs.length === 0 && <div className="p-4">Нет записей.</div>}
+              <div>
+                {dayLogs.map((log) => (
+                  <div key={log.id} className="employee-row" style={{ gridTemplateColumns: '100px 200px 180px 150px minmax(200px, 1fr)' }}>
+                    <div className="employee-cell">
+                      {new Date(log.createdAt).toLocaleString("ru-RU", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit"
+                      })}
+                    </div>
+                    <div className="employee-cell">
+                      <strong>{log.actorName}</strong>
+                      <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{log.actorEmail}</div>
+                    </div>
+                    <div className="employee-cell">
+                       <span style={{ 
+                         background: '#f1f5f9', 
+                         padding: '2px 6px', 
+                         borderRadius: 4, 
+                         fontSize: 12,
+                         fontFamily: 'monospace'
+                       }}>
+                         {log.action}
+                       </span>
+                    </div>
+                    <div className="employee-cell">
+                      <strong style={{ fontSize: 13 }}>{log.entityType}</strong>
+                      {log.entityId && <span style={{ color: '#64748b', fontSize: 12, marginLeft: 4 }}>#{log.entityId}</span>}
+                    </div>
+                    <div className="employee-cell" style={{ color: '#64748b', fontSize: 12 }}>{log.ipAddress}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        ))}
+        {logs.length === 0 && <div className="p-4">Нет записей.</div>}
+        
+        {nextCursor && (
+          <div style={{ textAlign: 'center', marginTop: 20 }}>
+            <button 
+              className="button button--primary" 
+              onClick={() => {
+                setLoadingMore(true);
+                void fetchLogs(nextCursor);
+              }}
+              disabled={loadingMore}
+            >
+              {loadingMore ? "Загрузка..." : "Загрузить еще"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
