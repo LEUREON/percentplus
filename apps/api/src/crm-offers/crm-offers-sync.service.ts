@@ -122,8 +122,8 @@ export class CrmOffersSyncService {
               versionNumber: nextVersionNumber,
               publicationStatus: "draft",
               revision: 1n,
-              createdBy: auth.userId,
-              updatedBy: auth.userId
+              createdBy: auth.user.id,
+              updatedBy: auth.user.id
             })
             .returning();
           targetVersion = newVersion;
@@ -166,9 +166,9 @@ export class CrmOffersSyncService {
           .set({ 
              publicationStatus: "published", 
              publishedAt: new Date(),
-             publishedBy: auth.userId,
+             publishedBy: auth.user.id,
              updatedAt: new Date(), 
-             updatedBy: auth.userId 
+             updatedBy: auth.user.id 
           })
           .where(eq(depositOfferVersions.id, targetVersion.id))
           .returning();
@@ -176,7 +176,7 @@ export class CrmOffersSyncService {
         // Make it active on the offer
         await tx
           .update(depositOffers)
-          .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: new Date(), updatedBy: auth.userId })
+          .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: new Date(), updatedBy: auth.user.id })
           .where(eq(depositOffers.id, currentVersion.depositOfferId));
         updatedCount++;
       }

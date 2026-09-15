@@ -204,6 +204,20 @@
       "when": 1789466078368,
       "tag": "0028_allow_consent_record_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1789470776910,
+      "tag": "0029_fix_deposit_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1789471054581,
+      "tag": "0029_fix_deposit_triggers",
+      "breakpoints": true
     }
   ]
 }
