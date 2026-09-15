@@ -2364,124 +2364,131 @@ export function CatalogProductsWorkspace({
     <div className="crm-content catalog-admin-content">
       {/* Toolbar */}
       <div className="catalog-admin-toolbar catalog-admin-toolbar--filters">
-        <div className="catalog-admin-toolbar__left">
-          <label className="catalog-admin-search">
-            <span aria-hidden="true">⌕</span>
-            <input
-              aria-label="Поиск вкладов"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Название или банк"
-              type="search"
-              value={query}
-            />
-          </label>
-
-          <div className="catalog-filters">
-            {/* Bank filter */}
-            <label className="catalog-filter-select">
-              <span className="sr-only">Банк</span>
-              <select onChange={(e) => setBankFilter(e.target.value)} value={bankFilter}>
-                <option value="all">Все банки</option>
-                {banks.map((bank) => (
-                  <option key={bank.publicId} value={bank.publicId}>
-                    {bank.shortName ?? bank.name}
-                  </option>
-                ))}
-              </select>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%' }}>
+          
+          {/* Top Row: Search and Action Buttons */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <label className="catalog-admin-search" style={{ margin: 0, flex: '1 1 300px' }}>
+              <span aria-hidden="true">⌕</span>
+              <input
+                aria-label="Поиск вкладов"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Название или банк"
+                type="search"
+                value={query}
+              />
             </label>
 
-            {/* Status filter */}
-            <label className="catalog-filter-select">
-              <span className="sr-only">Статус</span>
-              <select
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as typeof statusFilter)
-                }
-                value={statusFilter}
-              >
-                <option value="all">Все статусы</option>
-                <option value="active">Опубликован</option>
-                <option value="draft">Черновик</option>
-              </select>
-            </label>
-
-            {/* Type filter */}
-            <label className="catalog-filter-select">
-              <span className="sr-only">Тип</span>
-              <select
-                onChange={(e) =>
-                  setTypeFilter(e.target.value as typeof typeFilter)
-                }
-                value={typeFilter}
-              >
-                <option value="all">Все типы</option>
-                <option value="deposit">Вклад</option>
-                <option value="savings_account">Накопительный счёт</option>
-              </select>
-            </label>
-
-            {activeFilters > 0 ? (
-              <button
-                className="catalog-filter-reset"
-                onClick={() => {
-                  setQuery("");
-                  setBankFilter("all");
-                  setStatusFilter("all");
-                  setTypeFilter("all");
-                }}
-                type="button"
-              >
-                Сбросить {activeFilters > 1 ? `(${activeFilters})` : ""}
-              </button>
+            {canWrite ? (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  className="secondary-button"
+                  onClick={handleExportRates}
+                  type="button"
+                  title="Скачать JSON со ставками"
+                >
+                  Экспорт JSON
+                </button>
+                <button
+                  className="secondary-button"
+                  onClick={handleImportRates}
+                  type="button"
+                  title="Загрузить обновленный JSON"
+                >
+                  Импорт JSON
+                </button>
+                <button
+                  className="primary-button"
+                  onClick={() =>
+                    showEditor({
+                      offer: null,
+                      product: null,
+                      publishedVersion: null,
+                      templateProduct: null,
+                      version: null
+                    })
+                  }
+                  type="button"
+                >
+                  ＋ Добавить вклад
+                </button>
+              </div>
             ) : null}
           </div>
 
-          <p className="catalog-admin-summary">
-            Показано: <strong>{visibleProducts.length}</strong>
-            <span>·</span>
-            <span className="catalog-summary-dot catalog-summary-dot--active" />
-            {summary.published} опубл.
-            <span>·</span>
-            <span className="catalog-summary-dot catalog-summary-dot--draft" />
-            {summary.drafts} черн.
-          </p>
-        </div>
+          {/* Bottom Row: Filters and Summary */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <div className="catalog-filters">
+              {/* Bank filter */}
+              <label className="catalog-filter-select">
+                <span className="sr-only">Банк</span>
+                <select onChange={(e) => setBankFilter(e.target.value)} value={bankFilter}>
+                  <option value="all">Все банки</option>
+                  {banks.map((bank) => (
+                    <option key={bank.publicId} value={bank.publicId}>
+                      {bank.shortName ?? bank.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-        {canWrite ? (
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              className="secondary-button"
-              onClick={handleExportRates}
-              type="button"
-              title="Скачать JSON со ставками"
-            >
-              ⬇️ Экспорт JSON
-            </button>
-            <button
-              className="secondary-button"
-              onClick={handleImportRates}
-              type="button"
-              title="Загрузить обновленный JSON"
-            >
-              ⬆️ Импорт JSON
-            </button>
-            <button
-              className="primary-button"
-              onClick={() =>
-                showEditor({
-                  offer: null,
-                  product: null,
-                  publishedVersion: null,
-                  templateProduct: null,
-                  version: null
-                })
-              }
-              type="button"
-            >
-              ＋ Добавить вклад
-            </button>
+              {/* Status filter */}
+              <label className="catalog-filter-select">
+                <span className="sr-only">Статус</span>
+                <select
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as typeof statusFilter)
+                  }
+                  value={statusFilter}
+                >
+                  <option value="all">Все статусы</option>
+                  <option value="active">Опубликован</option>
+                  <option value="draft">Черновик</option>
+                </select>
+              </label>
+
+              {/* Type filter */}
+              <label className="catalog-filter-select">
+                <span className="sr-only">Тип</span>
+                <select
+                  onChange={(e) =>
+                    setTypeFilter(e.target.value as typeof typeFilter)
+                  }
+                  value={typeFilter}
+                >
+                  <option value="all">Все типы</option>
+                  <option value="deposit">Вклад</option>
+                  <option value="savings_account">Накопительный счёт</option>
+                </select>
+              </label>
+
+              {activeFilters > 0 ? (
+                <button
+                  className="catalog-filter-reset"
+                  onClick={() => {
+                    setQuery("");
+                    setBankFilter("all");
+                    setStatusFilter("all");
+                    setTypeFilter("all");
+                  }}
+                  type="button"
+                >
+                  Сбросить {activeFilters > 1 ? `(${activeFilters})` : ""}
+                </button>
+              ) : null}
+            </div>
+
+            <p className="catalog-admin-summary" style={{ margin: 0 }}>
+              Показано: <strong>{visibleProducts.length}</strong>
+              <span>·</span>
+              <span className="catalog-summary-dot catalog-summary-dot--active" />
+              {summary.published} опубл.
+              <span>·</span>
+              <span className="catalog-summary-dot catalog-summary-dot--draft" />
+              {summary.drafts} черн.
+            </p>
           </div>
-        ) : null}
+        </div>
       </div>
 
       {/* Notices */}
