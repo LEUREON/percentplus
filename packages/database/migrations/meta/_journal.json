@@ -183,6 +183,20 @@
       "when": 1789464339984,
       "tag": "0025_allow_consultation_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1789465771489,
+      "tag": "0026_allow_deletions",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1789465857981,
+      "tag": "0027_allow_deposit_deletions",
+      "breakpoints": true
     }
   ]
 }
