@@ -160,11 +160,26 @@ export class CrmOffersSyncService {
           );
         }
 
+        // Archive the old version
+        if (currentVersion.id !== targetVersion.id) {
+          await tx
+            .update(depositOfferVersions)
+            .set({
+              publicationStatus: "archived",
+              validTo: new Date(),
+              updatedAt: new Date(),
+              updatedBy: auth.user.id
+            })
+            .where(eq(depositOfferVersions.id, currentVersion.id));
+        }
+
         // Publish the draft
         const [updatedVersion] = await tx
           .update(depositOfferVersions)
           .set({ 
              publicationStatus: "published", 
+             validFrom: new Date(),
+             validTo: null,
              publishedAt: new Date(),
              publishedBy: auth.user.id,
              updatedAt: new Date(), 
