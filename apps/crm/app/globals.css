@@ -2804,7 +2804,7 @@ textarea:focus-visible {
   box-shadow: none;
 }
 
-.sidebar__badge {
+.sidebar nav .sidebar__badge {
   margin-left: auto;
   background: #f73131;
   color: #fff;
@@ -4575,3 +4575,21 @@ textarea:focus-visible {
   padding: 8px 12px;
 }
 
+
+@media (max-width: 1050px) {
+  .sidebar nav button {
+    position: relative;
+  }
+  .sidebar nav .sidebar__badge {
+    position: absolute !important;
+    top: 6px !important;
+    right: 6px !important;
+    width: 8px !important;
+    height: 8px !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    color: transparent !important;
+    border: none !important;
+    min-width: 0 !important;
+  }
+}
