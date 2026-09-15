@@ -176,6 +176,13 @@
       "when": 1789153200000,
       "tag": "0024_employee-deletion-history",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1789464339984,
+      "tag": "0025_allow_consultation_deletion",
+      "breakpoints": true
     }
   ]
 }
