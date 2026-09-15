@@ -2227,6 +2227,45 @@ export function CatalogProductsWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, offers, query, bankFilter, statusFilter, typeFilter]);
 
+  
+  const handleExportRates = async () => {
+    try {
+      const res = await apiRequest("/crm/offers-sync/export", { method: "GET" }, csrfToken);
+      const blob = new Blob([JSON.stringify(res, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "deposit-rates.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError("Ошибка экспорта: " + err.message);
+    }
+  };
+
+  const handleImportRates = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/json";
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const res = await apiRequest("/crm/offers-sync/import", {
+          method: "POST",
+          body: data
+        }, csrfToken);
+        setNotice(`Импорт завершен! Создано черновиков: ${res.updatedCount}`);
+        await load(); // refresh list
+      } catch (err: any) {
+        setError("Ошибка импорта: " + err.message);
+      }
+    };
+    input.click();
+  };
+
   const canWrite = currentUser.permissions.includes("catalog.product.write");
   const activeFilters = [
     bankFilter !== "all",
