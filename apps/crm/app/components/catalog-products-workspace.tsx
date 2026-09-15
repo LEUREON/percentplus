@@ -2257,8 +2257,8 @@ export function CatalogProductsWorkspace({
           method: "POST",
           body: JSON.stringify(data)
         }, csrfToken);
-        setNotice(`Импорт завершен! Создано черновиков: ${res.updatedCount}`);
-        await load(); // refresh list
+        setNotice(`Импорт завершен! Обновлено и опубликовано вкладов: ${res.updatedCount}`);
+        await loadCatalog(); // refresh list
       } catch (err: any) {
         setError("Ошибка импорта: " + err.message);
       }
