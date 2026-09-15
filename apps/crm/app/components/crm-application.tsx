@@ -679,7 +679,7 @@ export function CrmApplication() {
     if (!currentUser?.permissions.includes("consultations.read")) return;
     let mounted = true;
     const checkNew = () => {
-      apiRequest("/crm/consultation-requests?status=new&limit=100", { method: "GET" }, csrfToken)
+      apiRequest("/crm/consultation-requests?status=new&limit=100", { method: "GET" }, csrfToken ?? undefined)
         .then((res: any) => {
           if (mounted && res && res.items) {
             setNewConsultationsCount(res.items.length + (res.nextCursor ? 1 : 0));
