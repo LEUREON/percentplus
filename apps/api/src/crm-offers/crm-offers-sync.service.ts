@@ -120,7 +120,9 @@ export class CrmOffersSyncService {
             .values({
               ...rest,
               versionNumber: nextVersionNumber,
-              publicationStatus: "active",
+              publicationStatus: "published",
+              publishedAt: new Date(),
+              publishedBy: auth.userId,
               revision: 1n,
               createdBy: auth.userId,
               updatedBy: auth.userId
@@ -128,10 +130,16 @@ export class CrmOffersSyncService {
             .returning();
           targetVersion = newVersion;
         } else {
-          // If it was an existing draft, update it to active
+          // If it was an existing draft, update it to published
           const [updatedVersion] = await tx
             .update(depositOfferVersions)
-            .set({ publicationStatus: "active", updatedAt: new Date(), updatedBy: auth.userId })
+            .set({ 
+               publicationStatus: "published", 
+               publishedAt: new Date(),
+               publishedBy: auth.userId,
+               updatedAt: new Date(), 
+               updatedBy: auth.userId 
+            })
             .where(eq(depositOfferVersions.id, targetVersion.id))
             .returning();
           targetVersion = updatedVersion;
