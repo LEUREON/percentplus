@@ -1,4 +1,4 @@
-import { AuditLogPage } from "@bank-scanner/contracts";
+import type { AuditLogPage } from "@bank-scanner/contracts/audit";
 import { Inject, Injectable } from "@nestjs/common";
 import { desc, lt } from "drizzle-orm";
 import { eq } from "drizzle-orm";

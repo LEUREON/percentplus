@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type {
   CrmBank,
   CrmBankLogoUpload,
@@ -427,7 +427,7 @@ export class CrmCatalogService {
       .from(depositProducts)
       .innerJoin(banks, eq(banks.id, depositProducts.bankId))
       .where(isNull(depositProducts.archivedAt))
-      .orderBy(desc(depositProducts.updatedAt))
+      .orderBy(asc(banks.name), asc(depositProducts.name))
       .limit(100);
 
     return {

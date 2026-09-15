@@ -33,6 +33,7 @@ import { SiteSettingsModule } from "./site-settings/site-settings.module.js";
     BankReviewsModule,
     AuthModule,
     CatalogModule,
+    CrmAuditModule,
     CrmCatalogModule,
     CrmOffersModule,
     CrmUsersModule,

@@ -84,7 +84,7 @@ export class CrmInvestmentProductsService {
         eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
       )
       .where(isNull(investmentProducts.archivedAt))
-      .orderBy(desc(investmentProducts.updatedAt))
+      .orderBy(asc(banks.name), asc(investmentProducts.slug))
       .limit(100);
     const productIds = productRows.map(({ product }) => product.id);
     const versions =

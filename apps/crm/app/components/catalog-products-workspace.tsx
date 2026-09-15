@@ -2219,6 +2219,10 @@ export function CatalogProductsWorkspace({
       // type filter
       if (typeFilter !== "all" && product.productType !== typeFilter) return false;
       return true;
+    }).sort((a, b) => {
+      const bankCompare = a.bank.name.localeCompare(b.bank.name, "ru-RU");
+      if (bankCompare !== 0) return bankCompare;
+      return a.name.localeCompare(b.name, "ru-RU");
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, offers, query, bankFilter, statusFilter, typeFilter]);
