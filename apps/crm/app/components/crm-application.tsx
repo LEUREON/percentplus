@@ -671,6 +671,27 @@ export function CrmApplication() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [newConsultationsCount, setNewConsultationsCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!currentUser?.permissions.includes("consultations.read")) return;
+    let mounted = true;
+    const checkNew = () => {
+      apiRequest("/crm/consultation-requests?status=new&limit=100", { method: "GET" }, csrfToken)
+        .then((res: any) => {
+          if (mounted && res && res.items) {
+            setNewConsultationsCount(res.items.length + (res.nextCursor ? 1 : 0));
+          }
+        })
+        .catch(() => {});
+    };
+    checkNew();
+    const timer = setInterval(checkNew, 30000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [currentUser, csrfToken]);
 
   const loadEmployees = useCallback(async () => {
     setLoading(true);
@@ -909,7 +930,12 @@ export function CrmApplication() {
               type="button"
             >
               <NavIcon name="requests" />
-              Заявки
+              <span>Заявки</span>
+              {newConsultationsCount > 0 ? (
+                <span className="sidebar__badge">
+                  {newConsultationsCount >= 100 ? "99+" : newConsultationsCount}
+                </span>
+              ) : null}
             </button>
           ) : null}
           {canManageUsers ? (

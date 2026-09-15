@@ -2075,6 +2075,17 @@ button.current-user:hover {
   .sidebar nav button {
     justify-content: center;
     font-size: 0;
+    position: relative;
+  }
+  .sidebar nav .sidebar__badge {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
+    color: transparent;
   }
   .sidebar__logout {
     text-align: center;
@@ -2137,6 +2148,19 @@ button.current-user:hover {
   .sidebar nav .sidebar__active {
     min-width: auto;
     font-size: 12px;
+  }
+  .sidebar nav .sidebar__badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    font-size: 0;
+    color: transparent;
+  }
+  .sidebar nav button {
+    position: relative;
   }
   .sidebar__logout {
     position: absolute;
@@ -2716,20 +2740,23 @@ textarea:focus-visible {
 .sidebar__brand {
   height: 70px;
   padding: 0 10px;
-  gap: 10px;
+  gap: 12px;
   color: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 16px;
 }
 
 .sidebar__brand > span {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: #16a43b;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #16a43b, #0d7528);
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 850;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.2);
 }
 
 .sidebar__brand > strong {
@@ -2746,15 +2773,23 @@ textarea:focus-visible {
 }
 
 .sidebar nav {
-  gap: 6px;
+  gap: 8px;
 }
 
 .sidebar nav span,
 .sidebar nav button {
-  min-height: 43px;
-  border-radius: 7px;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 13px;
+  min-height: 44px;
+  border-radius: 9px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.sidebar nav button:hover:not(.sidebar__active) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  opacity: 1;
 }
 
 .sidebar nav span:not(.sidebar__active),
@@ -2763,14 +2798,34 @@ textarea:focus-visible {
 }
 
 .sidebar nav .sidebar__active {
-  background: #118334;
+  background: rgba(255, 255, 255, 0.15);
   color: #fff;
-  box-shadow: inset 3px 0 #41d166;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.sidebar__badge {
+  margin-left: auto;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 12px;
+  line-height: 1.2;
+  box-shadow: 0 2px 4px rgba(255, 77, 79, 0.3);
 }
 
 .sidebar__logout {
-  border-color: rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.78);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.6);
+  transition: color 0.2s;
+  padding-top: 16px;
+  margin-top: auto;
+}
+
+.sidebar__logout:hover {
+  color: #fff;
 }
 
 .crm-main {
