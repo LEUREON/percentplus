@@ -120,36 +120,14 @@ export class CrmOffersSyncService {
             .values({
               ...rest,
               versionNumber: nextVersionNumber,
-              publicationStatus: "published",
-              publishedAt: new Date(),
-              publishedBy: auth.userId,
+              publicationStatus: "draft",
               revision: 1n,
               createdBy: auth.userId,
               updatedBy: auth.userId
             })
             .returning();
           targetVersion = newVersion;
-        } else {
-          // If it was an existing draft, update it to published
-          const [updatedVersion] = await tx
-            .update(depositOfferVersions)
-            .set({ 
-               publicationStatus: "published", 
-               publishedAt: new Date(),
-               publishedBy: auth.userId,
-               updatedAt: new Date(), 
-               updatedBy: auth.userId 
-            })
-            .where(eq(depositOfferVersions.id, targetVersion.id))
-            .returning();
-          targetVersion = updatedVersion;
         }
-
-        // Make it active on the offer
-        await tx
-          .update(depositOffers)
-          .set({ currentPublishedVersionId: targetVersion.id, updatedAt: new Date(), updatedBy: auth.userId })
-          .where(eq(depositOffers.id, currentVersion.depositOfferId));
 
         // Always replace rate bands for this draft with the imported ones
         await tx.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, targetVersion.id));
@@ -181,6 +159,25 @@ export class CrmOffersSyncService {
             }))
           );
         }
+
+        // Publish the draft
+        const [updatedVersion] = await tx
+          .update(depositOfferVersions)
+          .set({ 
+             publicationStatus: "published", 
+             publishedAt: new Date(),
+             publishedBy: auth.userId,
+             updatedAt: new Date(), 
+             updatedBy: auth.userId 
+          })
+          .where(eq(depositOfferVersions.id, targetVersion.id))
+          .returning();
+
+        // Make it active on the offer
+        await tx
+          .update(depositOffers)
+          .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: new Date(), updatedBy: auth.userId })
+          .where(eq(depositOffers.id, currentVersion.depositOfferId));
         updatedCount++;
       }
       return { success: true, updatedCount };
