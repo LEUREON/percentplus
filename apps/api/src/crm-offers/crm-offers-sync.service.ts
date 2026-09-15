@@ -58,7 +58,9 @@ export class CrmOffersSyncService {
         amountTo: b.amountTo,
         termFromDays: b.termFromDays,
         termToDays: b.termToDays,
-        rate: b.nominalRate
+        rate: b.nominalRate,
+        rateKind: b.rateKind,
+        conditionGroup: b.conditionGroup
       });
       bandsByVersion.set(b.offerVersionId, list);
     }
@@ -131,8 +133,19 @@ export class CrmOffersSyncService {
         await tx.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, targetVersion.id));
 
         if (item.rateBands.length > 0) {
+          // Filter out identical ranges in case user provides duplicates
+          const seen = new Set<string>();
+          const uniqueBands = item.rateBands.filter((band: any) => {
+            const kind = band.rateKind ?? "base";
+            const cond = band.conditionGroup ?? null;
+            const key = `${band.amountFrom}-${band.amountTo}-${band.termFromDays}-${band.termToDays}-${kind}-${cond}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+
           await tx.insert(interestRateBands).values(
-            item.rateBands.map((band: any) => ({
+            uniqueBands.map((band: any) => ({
               offerVersionId: targetVersion!.id,
               currencyCode: currentVersion.currencyCode,
               amountFrom: band.amountFrom,
@@ -140,7 +153,8 @@ export class CrmOffersSyncService {
               termFromDays: band.termFromDays,
               termToDays: band.termToDays ?? null,
               nominalRate: band.rate,
-              rateKind: "base",
+              rateKind: band.rateKind ?? "base",
+              conditionGroup: band.conditionGroup ?? null,
               displayPriority: 0
             }))
           );
