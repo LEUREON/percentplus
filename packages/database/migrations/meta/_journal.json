@@ -218,6 +218,20 @@
       "when": 1789471054581,
       "tag": "0029_fix_deposit_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1789500775108,
+      "tag": "0030_fine_fenris",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1789502951880,
+      "tag": "0031_fixed_payback",
+      "breakpoints": true
     }
   ]
 }

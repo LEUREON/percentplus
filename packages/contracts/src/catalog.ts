@@ -148,6 +148,22 @@ export interface PublicDepositOfferListItem {
     sourceNeedsReview: boolean;
     sourceUrl: string;
     specialConditions: string | null;
+    premium: boolean;
+    premiumOnly: boolean;
+    minAmountOffline: string | null;
+    earlyTerminationText: string | null;
+    replenishmentConditionText: string | null;
+    partialWithdrawalConditionText: string | null;
+    capitalizationConditionText: string | null;
+    autoRenewalConditionText: string | null;
+    replenishmentHasAddl: boolean;
+    partialWithdrawalHasAddl: boolean;
+    capitalizationHasAddl: boolean;
+    autoRenewalHasAddl: boolean;
+    capitalizationInterval: number | null;
+    includeCapitalizationInRate: boolean;
+    salaryClientsAllowed: boolean;
+    pensionersAllowed: boolean;
   };
   product: {
     name: string;

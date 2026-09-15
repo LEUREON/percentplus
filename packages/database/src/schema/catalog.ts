@@ -228,6 +228,23 @@ export const depositOfferVersions = catalogSchema.table(
       precision: 7,
       scale: 4
     }),
+    earlyTerminationText: text("early_termination_text"),
+    minAmountOffline: numeric("min_amount_offline", { precision: 18, scale: 2 }),
+    premium: boolean("premium").default(false).notNull(),
+    premiumOnly: boolean("premium_only").default(false).notNull(),
+    showEffectiveRate: boolean("show_effective_rate").default(false).notNull(),
+    replenishmentConditionText: text("replenishment_condition_text"),
+    partialWithdrawalConditionText: text("partial_withdrawal_condition_text"),
+    capitalizationConditionText: text("capitalization_condition_text"),
+    autoRenewalConditionText: text("auto_renewal_condition_text"),
+    replenishmentHasAddl: boolean("replenishment_has_addl").default(false).notNull(),
+    partialWithdrawalHasAddl: boolean("partial_withdrawal_has_addl").default(false).notNull(),
+    capitalizationHasAddl: boolean("capitalization_has_addl").default(false).notNull(),
+    autoRenewalHasAddl: boolean("auto_renewal_has_addl").default(false).notNull(),
+    capitalizationInterval: integer("capitalization_interval").default(1),
+    includeCapitalizationInRate: boolean("include_capitalization_in_rate").default(false).notNull(),
+    salaryClientsAllowed: boolean("salary_clients_allowed").default(false).notNull(),
+    pensionersAllowed: boolean("pensioners_allowed").default(false).notNull(),
     specialConditions: text("special_conditions"),
     extraConditions: jsonb("extra_conditions")
       .default(sql`'{}'::jsonb`)
@@ -314,7 +331,7 @@ export const depositOfferVersions = catalogSchema.table(
     ),
     check(
       "deposit_offer_version_early_termination_rule_chk",
-      sql`${table.earlyTerminationRule} in ('demand_rate', 'preferential', 'custom')`
+      sql`${table.earlyTerminationRule} in ('demand_rate', 'preferential', 'custom', 'special_conditions', 'not_allowed')`
     ),
     check(
       "deposit_offer_version_early_termination_rate_chk",
@@ -345,6 +362,7 @@ export const interestRateBands = catalogSchema.table(
     effectiveRate: numeric("effective_rate", { precision: 7, scale: 4 }),
     rateKind: text("rate_kind").default("base").notNull(),
     conditionGroup: text("condition_group"),
+    pensionAllClients: boolean("pension_all_clients").default(true).notNull(),
     displayPriority: integer("display_priority").default(0).notNull(),
     revision: bigint("revision", { mode: "bigint" })
       .default(sql`1`)
@@ -405,7 +423,7 @@ export const interestRateBands = catalogSchema.table(
     ),
     check(
       "interest_rate_band_rate_kind_chk",
-      sql`${table.rateKind} in ('base', 'conditional', 'promotional')`
+      sql`${table.rateKind} in ('base', 'conditional', 'promotional', 'salary', 'pensioner')`
     ),
     check(
       "interest_rate_band_display_priority_nonnegative_chk",
@@ -597,5 +615,29 @@ export const investmentProductVersions = catalogSchema.table(
       sql`${table.validTo} is null or (${table.validFrom} is not null and ${table.validTo} > ${table.validFrom})`
     ),
     check("investment_product_version_revision_positive_chk", sql`${table.revision} > 0`)
+  ]
+);
+
+export const depositOfferConditions = catalogSchema.table(
+  "deposit_offer_condition",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    publicId: uuid("public_id").defaultRandom().notNull(),
+    offerVersionId: bigint("offer_version_id", { mode: "bigint" })
+      .notNull()
+      .references(() => depositOfferVersions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    displayPriority: integer("display_priority").default(0).notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex("deposit_offer_condition_public_id_uidx").on(table.publicId),
+    index("deposit_offer_condition_offer_version_id_idx").on(table.offerVersionId),
+    check(
+      "deposit_offer_condition_display_priority_nonnegative_chk",
+      sql`${table.displayPriority} >= 0`
+    )
   ]
 );

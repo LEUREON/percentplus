@@ -10,7 +10,8 @@ import {
   auditLogs,
   depositOffers,
   depositOfferVersions,
-  interestRateBands
+  interestRateBands,
+  depositOfferConditions
 } from "@bank-scanner/database/schema";
 
 import type { CrmAuthContext } from "../auth/auth.types.js";
@@ -28,6 +29,7 @@ interface VersionRecord {
   offer: typeof depositOffers.$inferSelect;
   rateBands: CrmInterestRateBand[];
   version: typeof depositOfferVersions.$inferSelect;
+  conditions?: (typeof depositOfferConditions.$inferSelect)[];
 }
 
 const editableStatuses = ["draft", "rejected"];
@@ -112,13 +114,15 @@ export class CrmOfferVersionsService {
       .orderBy(desc(depositOfferVersions.versionNumber))
       .limit(100);
     const rateMap = await this.loadRateBands(versions.map(({ id }) => id));
+    const condMap = await this.loadConditions(versions.map(({ id }) => id));
 
     return {
       items: versions.map((version) =>
         versionView(
           version,
           { publicId: offer.publicId, slug: offer.slug },
-          rateMap.get(version.id.toString()) ?? []
+          rateMap.get(version.id.toString()) ?? [],
+          condMap.get(version.id.toString()) ?? []
         )
       )
     };
@@ -162,10 +166,11 @@ export class CrmOfferVersionsService {
         .from(depositOfferVersions)
         .where(eq(depositOfferVersions.depositOfferId, offer.id));
       const versionNumber = numberRows[0]?.next ?? 1;
+      const { conditions, ...versionData } = input;
       const inserted = await transaction
         .insert(depositOfferVersions)
         .values({
-          ...input,
+          ...versionData,
           createdBy: auth.user.id,
           depositOfferId: offer.id,
           publicationStatus: "draft",
@@ -179,7 +184,23 @@ export class CrmOfferVersionsService {
         throw new Error("Deposit offer version insert did not return a record.");
       }
 
-      const view = versionView(version, { publicId: offer.publicId, slug: offer.slug }, []);
+      if (conditions && conditions.length > 0) {
+        await transaction.insert(depositOfferConditions).values(
+          conditions.map((c, idx) => ({
+            offerVersionId: version.id,
+            title: c.title,
+            description: c.description,
+            displayPriority: c.displayPriority ?? idx
+          }))
+        );
+      }
+
+      const view = versionView(
+        version,
+        { publicId: offer.publicId, slug: offer.slug },
+        [],
+        conditions?.map((c, idx) => ({ ...c, displayPriority: c.displayPriority ?? idx })) ?? []
+      );
       await transaction.insert(auditLogs).values({
         action: "catalog.version.created",
         actorUserId: auth.user.id,
@@ -217,7 +238,7 @@ export class CrmOfferVersionsService {
       throw new ConflictException("Delete rate bands before changing the version currency.");
     }
 
-    const { revision, ...changes } = input;
+    const { revision, conditions, ...changes } = input;
     const updated = await this.connection.database.transaction(async (transaction) => {
       const rows = await transaction
         .update(depositOfferVersions)
@@ -247,10 +268,28 @@ export class CrmOfferVersionsService {
         return undefined;
       }
 
+      if (conditions !== undefined) {
+        await transaction
+          .delete(depositOfferConditions)
+          .where(eq(depositOfferConditions.offerVersionId, version.id));
+
+        if (conditions.length > 0) {
+          await transaction.insert(depositOfferConditions).values(
+            conditions.map((c, idx) => ({
+              offerVersionId: version.id,
+              title: c.title,
+              description: c.description,
+              displayPriority: c.displayPriority ?? idx
+            }))
+          );
+        }
+      }
+
       const view = versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands
+        before.rateBands,
+        conditions?.map((c, idx) => ({ ...c, displayPriority: c.displayPriority ?? idx })) ?? before.conditions ?? []
       );
       await transaction.insert(auditLogs).values({
         action: "catalog.version.updated",
@@ -338,7 +377,8 @@ export class CrmOfferVersionsService {
         const view = versionView(
           version,
           { publicId: before.offer.publicId, slug: before.offer.slug },
-          bands
+          bands,
+          before.conditions ?? []
         );
         await transaction.insert(auditLogs).values({
           action: "catalog.rate_band.created",
@@ -453,7 +493,8 @@ export class CrmOfferVersionsService {
         const view = versionView(
           version,
           { publicId: before.offer.publicId, slug: before.offer.slug },
-          bands
+          bands,
+          before.conditions ?? []
         );
         await transaction.insert(auditLogs).values({
           action: "catalog.rate_band.updated",
@@ -557,7 +598,8 @@ export class CrmOfferVersionsService {
       return versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands.filter(({ publicId }) => publicId !== bandPublicId)
+        before.rateBands.filter(({ publicId }) => publicId !== bandPublicId),
+        before.conditions ?? []
       );
     });
   }
@@ -786,7 +828,8 @@ export class CrmOfferVersionsService {
       const view = versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands
+        before.rateBands,
+        before.conditions ?? []
       );
       await transaction.insert(auditLogs).values({
         action: "catalog.version.published",
@@ -879,7 +922,8 @@ export class CrmOfferVersionsService {
       const view = versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands
+        before.rateBands,
+        before.conditions ?? []
       );
       await transaction.insert(auditLogs).values({
         action: "catalog.version.archived",
@@ -935,7 +979,8 @@ export class CrmOfferVersionsService {
       const view = versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands
+        before.rateBands,
+        before.conditions ?? []
       );
       await transaction.insert(auditLogs).values({
         action,
@@ -1011,10 +1056,12 @@ export class CrmOfferVersionsService {
     }
 
     const rateMap = await this.loadRateBands([row.version.id]);
+    const condMap = await this.loadConditions([row.version.id]);
 
     return {
       offer: row.offer,
       rateBands: rateMap.get(row.version.id.toString()) ?? [],
+      conditions: condMap.get(row.version.id.toString()) ?? [],
       version: row.version
     };
   }
@@ -1045,11 +1092,39 @@ export class CrmOfferVersionsService {
     return result;
   }
 
+  private async loadConditions(
+    versionIds: bigint[]
+  ): Promise<Map<string, (typeof depositOfferConditions.$inferSelect)[]>> {
+    if (versionIds.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.connection.database
+      .select()
+      .from(depositOfferConditions)
+      .where(inArray(depositOfferConditions.offerVersionId, versionIds))
+      .orderBy(
+        asc(depositOfferConditions.displayPriority),
+        asc(depositOfferConditions.createdAt)
+      );
+    const result = new Map<string, (typeof depositOfferConditions.$inferSelect)[]>();
+
+    for (const row of rows) {
+      const key = row.offerVersionId.toString();
+      const current = result.get(key) ?? [];
+      current.push(row);
+      result.set(key, current);
+    }
+
+    return result;
+  }
+
   private toView(record: VersionRecord): CrmDepositOfferVersion {
     return versionView(
       record.version,
       { publicId: record.offer.publicId, slug: record.offer.slug },
-      record.rateBands
+      record.rateBands,
+      record.conditions ?? []
     );
   }
 }

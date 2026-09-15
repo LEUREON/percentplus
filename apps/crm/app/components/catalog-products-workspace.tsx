@@ -43,7 +43,7 @@ interface ProductFormValues {
   allRegions: boolean;
   autoRenewalAvailable: boolean;
   bankPublicId: string;
-  branchMinAmount: string;
+  minAmountOffline: string;
   capitalizationAvailable: boolean;
   categoryLabel: string;
   conditionBorderColor: string;
@@ -51,33 +51,33 @@ interface ProductFormValues {
   conditionLabel: string;
   conditions: ConditionFormValues[];
   description: string;
-  earlyTerminationNote: string;
+  earlyTerminationText: string;
   earlyTerminationRate: string;
-  earlyTerminationRule: "custom" | "demand_rate" | "preferential";
+  earlyTerminationRule: "custom" | "demand_rate" | "not_allowed" | "preferential" | "special_conditions";
   eligibilityNote: string;
   externalCode: string;
   interestNote: string;
   interestPaymentFrequency: "annually" | "at_maturity" | "monthly" | "quarterly" | "upfront";
-  pensionAvailable: boolean;
-  premiumAvailable: boolean;
-  salaryAvailable: boolean;
+  pensionersAllowed: boolean;
+  premium: boolean;
+  salaryClientsAllowed: boolean;
   showEffectiveRate: boolean;
   featurePresentation: FeaturePresentationFormValues[];
   maxAmount: string;
   maxTermDays: string;
   minAmount: string;
   minTermDays: string;
-  name: string;
   metricPresentation: DepositCardPresentation["metrics"];
+  name: string;
   nuances: string;
   openingChannel: "any" | "branch" | "mobile" | "online";
   openingNote: string;
   partialWithdrawalAvailable: boolean;
-  partialWithdrawalNote: string;
+  partialWithdrawalConditionText: string;
   productType: "deposit" | "savings_account";
   rateBands: RateBandFormValues[];
   replenishmentAvailable: boolean;
-  replenishmentNote: string;
+  replenishmentConditionText: string;
   residentOnly: boolean;
   seoDescription: string;
   seoTitle: string;
@@ -86,7 +86,15 @@ interface ProductFormValues {
   sourceUrl: string;
   specialConditions: string;
   summary: string;
-  autoRenewalNote: string;
+  autoRenewalConditionText: string;
+  premiumOnly: boolean;
+  capitalizationConditionText: string;
+  capitalizationInterval: string;
+  includeCapitalizationInRate: boolean;
+  replenishmentHasAddl: boolean;
+  partialWithdrawalHasAddl: boolean;
+  capitalizationHasAddl: boolean;
+  autoRenewalHasAddl: boolean;
 }
 
 interface FeaturePresentationFormValues {
@@ -98,11 +106,10 @@ interface FeaturePresentationFormValues {
 }
 
 interface ConditionFormValues {
-  affectsRate: boolean;
   description: string;
   key: string;
-  required: boolean;
   title: string;
+  displayPriority: number;
 }
 
 interface RateBandFormValues {
@@ -113,9 +120,10 @@ interface RateBandFormValues {
   key: string;
   nominalRate: string;
   publicId: string | null;
-  rateKind: "base" | "conditional" | "promotional";
+  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner";
   termFromDays: string;
   termToDays: string;
+  pensionAllClients: boolean;
 }
 
 const publicationLabels: Record<string, string> = {
@@ -239,8 +247,8 @@ function editorialValues(extraConditions: unknown) {
       salary: audiences.salary === true
     },
     showEffectiveRate: details.showEffectiveRate !== false,
-    autoRenewalNote: textValue(details.autoRenewalNote),
-    branchMinAmount: textValue(opening.branchMinAmount),
+    autoRenewalConditionText: textValue(details.autoRenewalConditionText),
+    minAmountOffline: textValue(opening.minAmountOffline),
     categoryLabel: textValue(presentation.categoryLabel),
     conditionBorderColor: textValue(presentation.conditionBorderColor) || "#f1dfbd",
     conditionIcon: (iconOptions.some(({ value }) => value === presentation.conditionIcon)
@@ -256,15 +264,14 @@ function editorialValues(extraConditions: unknown) {
         ? []
         : [
             {
-              affectsRate: condition.affectsRate !== false,
               description,
               key: `condition-${index}`,
-              required: condition.required !== false,
-              title
+              title,
+              displayPriority: index
             }
           ];
     }),
-    earlyTerminationNote: textValue(details.earlyTerminationNote),
+    earlyTerminationText: textValue(details.earlyTerminationText),
     eligibilityNote: textValue(details.eligibilityNote),
     interestNote: textValue(details.interestNote),
     featurePresentation: featureDefaults.map((fallback) => {
@@ -300,8 +307,8 @@ function editorialValues(extraConditions: unknown) {
       ? details.nuances.filter((item): item is string => typeof item === "string").join("\n")
       : "",
     openingNote: textValue(opening.note),
-    partialWithdrawalNote: textValue(details.partialWithdrawalNote),
-    replenishmentNote: textValue(details.replenishmentNote)
+    partialWithdrawalConditionText: textValue(details.partialWithdrawalConditionText),
+    replenishmentConditionText: textValue(details.replenishmentConditionText)
   };
 }
 
@@ -328,7 +335,8 @@ function rateBandValues(
     publicId: band?.publicId ?? null,
     rateKind: (band?.rateKind as RateBandFormValues["rateKind"] | undefined) ?? "base",
     termFromDays: String(band?.termFromDays ?? fallback.termFromDays),
-    termToDays: String(band?.termToDays ?? fallback.termToDays)
+    termToDays: String(band?.termToDays ?? fallback.termToDays),
+    pensionAllClients: (band as any)?.pensionAllClients ?? true
   };
 }
 
@@ -380,9 +388,9 @@ function initialValues(
     currencyCode: version?.currencyCode ?? "RUB",
     allRegions: version?.allRegions ?? true,
     autoRenewalAvailable: version?.autoRenewalAvailable ?? false,
-    autoRenewalNote: details.autoRenewalNote,
+    autoRenewalConditionText: details.autoRenewalConditionText,
     bankPublicId: sourceProduct?.bank.publicId ?? "",
-    branchMinAmount: details.branchMinAmount,
+    minAmountOffline: details.minAmountOffline,
     capitalizationAvailable: version?.capitalizationAvailable ?? false,
     categoryLabel:
       details.categoryLabel ||
@@ -390,9 +398,9 @@ function initialValues(
     conditionBorderColor: details.conditionBorderColor,
     conditionIcon: details.conditionIcon,
     conditionLabel: details.conditionLabel,
-    conditions: details.conditions,
+    conditions: version?.conditions?.length ? version.conditions.map((c, i) => ({ ...c, key: String(i) })) : details.conditions,
     description: sourceProduct?.description ?? "",
-    earlyTerminationNote: details.earlyTerminationNote,
+    earlyTerminationText: details.earlyTerminationText,
     earlyTerminationRate: version?.earlyTerminationRate ?? "",
     earlyTerminationRule:
       (version?.earlyTerminationRule as ProductFormValues["earlyTerminationRule"] | undefined) ??
@@ -415,19 +423,19 @@ function initialValues(
       (version?.openingChannel as ProductFormValues["openingChannel"] | undefined) ?? "online",
     openingNote: details.openingNote,
     partialWithdrawalAvailable: version?.partialWithdrawalAvailable ?? false,
-    partialWithdrawalNote: details.partialWithdrawalNote,
+    partialWithdrawalConditionText: details.partialWithdrawalConditionText,
     productType: sourceProduct?.productType ?? "deposit",
     rateBands:
       version !== null && version.rateBands.length > 0
         ? version.rateBands.map((item, index) => rateBandValues(item, fallback, index))
         : [rateBandValues(undefined, fallback, 0)],
     replenishmentAvailable: version?.replenishmentAvailable ?? false,
-    replenishmentNote: details.replenishmentNote,
+    replenishmentConditionText: details.replenishmentConditionText,
     residentOnly: version?.residentOnly ?? true,
-    pensionAvailable: details.audiences.pension,
-    premiumAvailable: details.audiences.premium,
-    salaryAvailable: details.audiences.salary,
-    showEffectiveRate: details.showEffectiveRate ?? true,
+    pensionersAllowed: details.audiences.pension,
+    premium: details.audiences.premium,
+    salaryClientsAllowed: details.audiences.salary,
+    showEffectiveRate: version?.showEffectiveRate ?? details.showEffectiveRate ?? true,
     seoDescription: sourceProduct?.seoDescription ?? "",
     seoTitle: sourceProduct?.seoTitle ?? "",
     slug:
@@ -437,7 +445,15 @@ function initialValues(
     sourceCheckedAt: version?.sourceCheckedAt ? dateInputValue(version.sourceCheckedAt) : "",
     sourceUrl: version?.sourceUrl ?? "",
     specialConditions: version?.specialConditions ?? "",
-    summary: sourceProduct?.summary ?? ""
+    summary: sourceProduct?.summary ?? "",
+    premiumOnly: version?.premiumOnly ?? false,
+    capitalizationConditionText: version?.capitalizationConditionText ?? "",
+    capitalizationInterval: version?.capitalizationInterval ? String(version.capitalizationInterval) : "",
+    includeCapitalizationInRate: version?.includeCapitalizationInRate ?? false,
+    replenishmentHasAddl: version?.replenishmentHasAddl ?? false,
+    partialWithdrawalHasAddl: version?.partialWithdrawalHasAddl ?? false,
+    capitalizationHasAddl: version?.capitalizationHasAddl ?? false,
+    autoRenewalHasAddl: version?.autoRenewalHasAddl ?? false
   };
 }
 
@@ -457,6 +473,7 @@ function CatalogBankMark({ bank }: { bank: CrmBank | undefined }) {
   );
 }
 
+
 function ProductPreview({
   bank,
   values
@@ -464,51 +481,178 @@ function ProductPreview({
   bank: CrmBank | undefined;
   values: ProductFormValues;
 }) {
-  const previewBand = values.rateBands.reduce<RateBandFormValues | undefined>((best, band) => {
+  const [modalOpen, setModalOpen] = useState(false);
+  const bestBand = values.rateBands.reduce<RateBandFormValues | undefined>((best, band) => {
     if (best === undefined) return band;
     return Number(decimal(band.nominalRate)) > Number(decimal(best.nominalRate)) ? band : best;
   }, undefined);
+  const isPremium = values.premium;
+
+  const featureItems = [
+    {
+      key: 'replenishment',
+      label: 'Пополнение',
+      available: values.replenishmentAvailable,
+      text: values.replenishmentConditionText || 'Доступно',
+      hasAddl: values.replenishmentHasAddl
+    },
+    {
+      key: 'partial_withdrawal',
+      label: 'Частичное снятие',
+      available: values.partialWithdrawalAvailable,
+      text: values.partialWithdrawalConditionText || 'Доступно',
+      hasAddl: values.partialWithdrawalHasAddl
+    },
+    {
+      key: 'capitalization',
+      label: 'Капитализация',
+      available: values.capitalizationAvailable,
+      text: values.capitalizationConditionText || 'Каждый месяц',
+      hasAddl: values.capitalizationHasAddl
+    },
+    {
+      key: 'auto_renewal',
+      label: 'Автопродление',
+      available: values.autoRenewalAvailable,
+      text: values.autoRenewalConditionText || 'Доступно',
+      hasAddl: values.autoRenewalHasAddl
+    }
+  ];
 
   return (
-    <section className="catalog-preview catalog-preview--wide">
-      <div className="catalog-preview__heading">
-        <h3>Краткий предпросмотр</h3>
-        <span>Максимальная ставка; на сайте результат зависит от суммы и срока</span>
-      </div>
-      <div className="catalog-preview-card">
-        <div className="catalog-preview-card__identity">
-          <CatalogBankMark bank={bank} />
-          <span>
-            <small>{bank?.shortName ?? bank?.name ?? "Банк"}</small>
-            <strong>{values.name || "Название вклада"}</strong>
-          </span>
+    <>
+      <section className={`catalog-preview-card-wrap${isPremium ? ' is-premium' : ''}`}>
+        <div className="catalog-preview__heading">
+          <h3>Предпросмотр карточки</h3>
+          <button type="button" className="secondary-button" onClick={() => setModalOpen(true)}>
+            Посмотреть как модальное окно
+          </button>
         </div>
-        <div className="catalog-preview-card__terms">
-          <span>
-            <strong>
-              {previewBand?.nominalRate ? `${formatRate(previewBand.nominalRate)}%` : "—"}
-            </strong>
-            <small>годовых</small>
-          </span>
-          <span>
-            <strong>{previewBand?.termToDays || "—"} дн.</strong>
-            <small>срок</small>
-          </span>
+        <div className={`catalog-preview-card deposit-offer-card${isPremium ? ' deposit-card--premium' : ''}`}>
+          <div className="catalog-preview-card__identity">
+            <CatalogBankMark bank={bank} />
+            <span>
+              <small>{bank?.shortName ?? bank?.name ?? 'Банк не выбран'}</small>
+              <strong>{values.name || 'Название вклада'}</strong>
+            </span>
+            {isPremium && <span className="deposit-premium-badge">Премиум</span>}
+          </div>
+          <div className="catalog-preview-card__terms">
+            <span>
+              <strong>{bestBand?.nominalRate ? `${formatRate(bestBand.nominalRate)}%` : '—'}</strong>
+              <small>годовых</small>
+            </span>
+            <span>
+              <strong>{bestBand?.termToDays || '—'} дн.</strong>
+              <small>срок</small>
+            </span>
+          </div>
+          <div className="catalog-preview-card__condition">
+            {values.specialConditions ||
+              values.conditions.map(c => c.title).filter(Boolean).join('; ') ||
+              values.rateBands.find(b => b.rateKind !== 'base')?.conditionGroup ||
+              'Дополнительные условия не требуются'}
+          </div>
+          <div className="catalog-preview-features">
+            {featureItems.map(f => (
+              <div
+                key={f.key}
+                className={`catalog-preview-feature${
+                  !f.available ? ' is-unavailable' : f.hasAddl ? ' is-warning' : ''
+                }`}
+              >
+                <span>{!f.available ? '✕' : f.hasAddl ? '⚠' : '✓'}</span>
+                <div>
+                  <small>{f.label}</small>
+                  <strong>{f.available ? f.text : 'Недоступно'}</strong>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="catalog-preview-card__condition">
-          {values.specialConditions ||
-            values.conditions
-              .map((condition) => condition.title)
-              .filter(Boolean)
-              .join("; ") ||
-            values.rateBands.find((band) => band.rateKind !== "base")?.conditionGroup ||
-            values.conditionLabel ||
-            "Дополнительные условия не требуются"}
+      </section>
+
+      {modalOpen && (
+        <div
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            style={{
+              backgroundColor: isPremium ? '#3b0a0a' : '#fff',
+              color: isPremium ? '#fff' : '#111',
+              borderRadius: '16px', padding: '28px',
+              maxWidth: '560px', width: '100%', maxHeight: '90vh', overflowY: 'auto'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <CatalogBankMark bank={bank} />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '18px' }}>{values.name || 'Название вклада'}</div>
+                  <div style={{ opacity: 0.7, fontSize: '13px' }}>{bank?.name}</div>
+                  {isPremium && <div style={{ color: '#f59e0b', fontSize: '12px', fontWeight: 600 }}>ПРЕМИУМ</div>}
+                </div>
+              </div>
+              <button onClick={() => setModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: 'inherit' }}>×</button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '20px', padding: '16px 0', borderTop: '1px solid rgba(128,128,128,0.3)', borderBottom: '1px solid rgba(128,128,128,0.3)', marginBottom: '20px' }}>
+              <div>
+                <div style={{ fontSize: '12px', opacity: 0.7 }}>Ставка до</div>
+                <div style={{ fontSize: '26px', fontWeight: 700, color: isPremium ? '#f59e0b' : '#16a34a' }}>
+                  {bestBand?.nominalRate ? `${formatRate(bestBand.nominalRate)}%` : '—'}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '12px', opacity: 0.7 }}>Срок</div>
+                <div style={{ fontSize: '26px', fontWeight: 700 }}>{bestBand?.termToDays || '—'} дн.</div>
+              </div>
+              {values.showEffectiveRate && bestBand && (
+                <div>
+                  <div style={{ fontSize: '12px', opacity: 0.7 }}>Эфф. ставка</div>
+                  <div style={{ fontSize: '26px', fontWeight: 700 }}>{bestBand.effectiveRate || automaticEffectiveRate(bestBand, values)}%</div>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
+              {featureItems.map(f => (
+                <div key={f.key} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                  <div style={{ fontSize: '18px', color: !f.available ? '#9ca3af' : f.hasAddl ? '#f59e0b' : '#16a34a', flexShrink: 0, width: '20px', textAlign: 'center' }}>
+                    {!f.available ? '✕' : f.hasAddl ? '⚠' : '✓'}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{f.label}</div>
+                    <div style={{ fontSize: '13px', opacity: 0.7 }}>{f.available ? f.text : 'Недоступно'}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {values.conditions.length > 0 && (
+              <div style={{ borderTop: '1px solid rgba(128,128,128,0.3)', paddingTop: '16px' }}>
+                <div style={{ fontWeight: 700, marginBottom: '10px' }}>Дополнительные условия</div>
+                {values.conditions.map((c, i) => (
+                  <div key={i} style={{ marginBottom: '10px' }}>
+                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{c.title}</div>
+                    <div style={{ fontSize: '13px', opacity: 0.7 }}>{c.description}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-    </section>
+      )}
+    </>
   );
 }
+
 
 function ProductStatus({ status }: { status: string }) {
   return (
@@ -614,7 +758,8 @@ function ProductEditor({
             publicId: null,
             rateKind: "base",
             termFromDays: nextTerm,
-            termToDays: nextTerm
+            termToDays: nextTerm,
+            pensionAllClients: true
           }
         ]
       };
@@ -635,11 +780,10 @@ function ProductEditor({
       conditions: [
         ...current.conditions,
         {
-          affectsRate: true,
           description: "",
           key: `new-condition-${Date.now()}-${current.conditions.length}`,
-          required: true,
-          title: ""
+          title: "",
+          displayPriority: current.conditions.length
         }
       ]
     }));
@@ -666,26 +810,6 @@ function ProductEditor({
     }));
   }
 
-  function setFeaturePresentation(index: number, changes: Partial<FeaturePresentationFormValues>) {
-    setValues((current) => ({
-      ...current,
-      featurePresentation: current.featurePresentation.map((feature, featureIndex) =>
-        featureIndex === index ? { ...feature, ...changes } : feature
-      )
-    }));
-  }
-
-  function setMetricPresentation(
-    index: number,
-    changes: Partial<DepositCardPresentation["metrics"][number]>
-  ) {
-    setValues((current) => ({
-      ...current,
-      metricPresentation: current.metricPresentation.map((metric, metricIndex) =>
-        metricIndex === index ? { ...metric, ...changes } : metric
-      )
-    }));
-  }
 
   function changeName(name: string) {
     setValues((current) => ({
@@ -749,7 +873,7 @@ function ProductEditor({
       )
         ? "Заполните название и объяснение каждого условия или удалите пустое условие."
         : null) ??
-      (values.branchMinAmount.trim() && !validAmount(values.branchMinAmount)
+      (values.minAmountOffline.trim() && !validAmount(values.minAmountOffline)
         ? "Проверьте минимальную сумму в офисе."
         : null) ??
       (values.earlyTerminationRate.trim() && !validRate(values.earlyTerminationRate)
@@ -794,38 +918,34 @@ function ProductEditor({
         currencyCode: values.currencyCode,
         earlyTerminationRate,
         earlyTerminationRule: values.earlyTerminationRule,
+        
+        // NEW FIELDS
+        minAmountOffline: values.minAmountOffline.trim().length === 0 ? null : decimal(values.minAmountOffline),
+        premium: values.premium,
+        premiumOnly: values.premiumOnly,
+        showEffectiveRate: values.showEffectiveRate,
+        earlyTerminationText: values.earlyTerminationText.trim() || null,
+        replenishmentConditionText: values.replenishmentConditionText.trim() || null,
+        partialWithdrawalConditionText: values.partialWithdrawalConditionText.trim() || null,
+        capitalizationConditionText: values.capitalizationConditionText.trim() || null,
+        autoRenewalConditionText: values.autoRenewalConditionText.trim() || null,
+        replenishmentHasAddl: values.replenishmentHasAddl,
+        partialWithdrawalHasAddl: values.partialWithdrawalHasAddl,
+        capitalizationHasAddl: values.capitalizationHasAddl,
+        autoRenewalHasAddl: values.autoRenewalHasAddl,
+        capitalizationInterval: values.capitalizationInterval.trim().length === 0 ? null : Number(values.capitalizationInterval),
+        includeCapitalizationInRate: values.includeCapitalizationInRate,
+        salaryClientsAllowed: values.salaryClientsAllowed,
+        pensionersAllowed: values.pensionersAllowed,
+        conditions: values.conditions
+          .map((condition, idx) => ({
+            title: condition.title.trim(),
+            description: condition.description.trim(),
+            displayPriority: condition.displayPriority ?? idx
+          }))
+          .filter((condition) => condition.title.length > 0 && condition.description.length > 0),
+
         extraConditions: mergeEditorialDetails(context.version?.extraConditions, {
-          audiences: {
-            pension: values.pensionAvailable,
-            premium: values.premiumAvailable,
-            salary: values.salaryAvailable
-          },
-          showEffectiveRate: values.showEffectiveRate,
-          autoRenewalNote: values.autoRenewalNote.trim() || null,
-          conditions: values.conditions
-            .map((condition) => ({
-              affectsRate: condition.affectsRate,
-              description: condition.description.trim(),
-              required: condition.required,
-              title: condition.title.trim()
-            }))
-            .filter((condition) => condition.title.length > 0 && condition.description.length > 0),
-          earlyTerminationNote: values.earlyTerminationNote.trim() || null,
-          eligibilityNote: values.eligibilityNote.trim() || null,
-          interestNote: values.interestNote.trim() || null,
-          nuances: values.nuances
-            .split("\n")
-            .map((item) => item.trim())
-            .filter(Boolean),
-          opening: {
-            branchMinAmount:
-              values.branchMinAmount.trim().length === 0 ? null : decimal(values.branchMinAmount),
-            ...(values.openingChannel !== context.version?.openingChannel
-              ? { channels: [values.openingChannel] }
-              : {}),
-            note: values.openingNote.trim() || null
-          },
-          partialWithdrawalNote: values.partialWithdrawalNote.trim() || null,
           presentation: {
             categoryLabel: values.categoryLabel.trim() || "Вклад",
             conditionBorderColor: values.conditionBorderColor,
@@ -836,7 +956,18 @@ function ProductEditor({
               .map(({ borderColor, icon, key, label }) => ({ borderColor, icon, key, label })),
             metrics: values.metricPresentation
           },
-          replenishmentNote: values.replenishmentNote.trim() || null,
+          nuances: values.nuances
+            .split("\n")
+            .map((item) => item.trim())
+            .filter(Boolean),
+          opening: {
+            ...(values.openingChannel !== context.version?.openingChannel
+              ? { channels: [values.openingChannel] }
+              : {}),
+            note: values.openingNote.trim() || null
+          },
+          eligibilityNote: values.eligibilityNote.trim() || null,
+          interestNote: values.interestNote.trim() || null,
           schemaVersion: 2
         }),
         interestPaymentFrequency: values.interestPaymentFrequency,
@@ -977,7 +1108,8 @@ function ProductEditor({
           nominalRate: decimal(bandValue.nominalRate),
           rateKind: bandValue.rateKind,
           termFromDays: Number(bandValue.termFromDays),
-          termToDays: Number(bandValue.termToDays)
+          termToDays: Number(bandValue.termToDays),
+          pensionAllClients: bandValue.pensionAllClients
         };
         const currentBand =
           bandValue.publicId === null
@@ -1132,7 +1264,8 @@ function ProductEditor({
               </select>
             </label>
           ) : null}
-          {canUnpublish ? (
+          {context.publishedVersion !== null &&
+            currentUser.permissions.includes("catalog.version.archive") ? (
             <button
               className="secondary-button danger-button"
               disabled={pending}
@@ -1180,30 +1313,37 @@ function ProductEditor({
           {error}
         </div>
       )}
-      <nav className="catalog-editor-nav" aria-label="Разделы формы вклада">
-        <a href="#deposit-basics">1. Карточка</a>
-        <a href="#deposit-rates">2. Ставки</a>
-        <a href="#deposit-operations">3. Операции</a>
-        <a href="#deposit-conditions">4. Условия</a>
-        <a href="#deposit-source">5. Проверка</a>
+
+      <nav className="catalog-editor-nav" aria-label="Разделы формы">
+        <a href="#dep-basics">1. Основные</a>
+        <a href="#dep-rates">2. Ставки</a>
+        <a href="#dep-ops">3. Операции</a>
+        <a href="#dep-checks">4. Условия</a>
+        <a href="#dep-conditions">5. Дополнительно</a>
+        <a href="#dep-source">6. Проверка</a>
       </nav>
-      <details className="catalog-editor-details">
-        <summary>Посмотреть краткий предпросмотр</summary>
-        <ProductPreview bank={selectedBank} values={values} />
-      </details>
+
+      {/* PREVIEW */}
+      <ProductPreview bank={selectedBank} values={values} />
 
       <fieldset className="catalog-editor-fields" disabled={pending || publicationPending}>
         <div className="catalog-editor__grid">
           <div className="catalog-editor__main">
-            <section className="catalog-form-section" id="deposit-basics">
+
+            {/* ─────────────────────────────────────
+                РАЗДЕЛ 1: ОСНОВНЫЕ ПАРАМЕТРЫ
+            ───────────────────────────────────── */}
+            <section className="catalog-form-section" id="dep-basics">
               <div className="catalog-form-section__heading">
                 <span>01</span>
                 <div>
-                  <h3>Основные данные</h3>
-                  <p>Название и описание, которые увидит клиент.</p>
+                  <h3>Основные параметры</h3>
+                  <p>Банк, название и тип продукта.</p>
                 </div>
               </div>
+
               <div className="catalog-form-fields">
+                {/* Банк */}
                 <label>
                   Банк
                   <select
@@ -1224,27 +1364,34 @@ function ProductEditor({
                       ))}
                   </select>
                 </label>
-                <div className="catalog-bank-logo-control">
-                  <span>Логотип банка</span>
-                  <div>
-                    <CatalogBankMark bank={selectedBank} />
-                    <span>
-                      <strong>
-                        {selectedBank?.shortName ?? selectedBank?.name ?? "Банк не выбран"}
-                      </strong>
-                      <small>Меняется в разделе «Банки»</small>
-                    </span>
+
+                {/* Лого банка */}
+                {selectedBank && (
+                  <div className="catalog-bank-logo-control">
+                    <span>Выбранный банк</span>
+                    <div>
+                      <CatalogBankMark bank={selectedBank} />
+                      <span>
+                        <strong>{selectedBank.shortName ?? selectedBank.name}</strong>
+                        <small>Логотип меняется в разделе «Банки»</small>
+                      </span>
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {/* Название */}
                 <label>
                   Название продукта
                   <input
                     maxLength={500}
                     onChange={(event) => changeName(event.target.value)}
                     required
+                    placeholder="Например, Вклад Надёжный"
                     value={values.name}
                   />
                 </label>
+
+                {/* Тип */}
                 <label>
                   Тип продукта
                   <select
@@ -1253,9 +1400,7 @@ function ProductEditor({
                         ...current,
                         productType: event.target.value as ProductFormValues["productType"],
                         categoryLabel: ["Вклад", "Счёт"].includes(current.categoryLabel)
-                          ? event.target.value === "savings_account"
-                            ? "Счёт"
-                            : "Вклад"
+                          ? event.target.value === "savings_account" ? "Счёт" : "Вклад"
                           : current.categoryLabel
                       }))
                     }
@@ -1265,18 +1410,21 @@ function ProductEditor({
                     <option value="savings_account">Накопительный счёт</option>
                   </select>
                 </label>
+
+                {/* Валюта */}
                 <label>
-                  Валюта предложения
+                  Валюта
                   <input readOnly value={values.currencyCode} />
-                  <small>
-                    Валюта существующей версии сохраняется. Новые предложения создаются в рублях.
-                  </small>
+                  <small>Валюта фиксируется при создании. Для другой валюты — новое предложение.</small>
                 </label>
+
+                {/* Краткое описание */}
                 <label className="catalog-form-field--wide">
-                  Краткое описание
+                  Краткое описание (видно на сайте)
                   <textarea
                     maxLength={1000}
                     onChange={(event) => setField("summary", event.target.value)}
+                    placeholder="Краткое описание для клиента"
                     rows={2}
                     value={values.summary}
                   />
@@ -1284,29 +1432,26 @@ function ProductEditor({
               </div>
             </section>
 
-            <section className="catalog-form-section" id="deposit-rates">
+            {/* ─────────────────────────────────────
+                РАЗДЕЛ 2: ТАБЛИЦА СТАВОК И СРОКОВ
+            ───────────────────────────────────── */}
+            <section className="catalog-form-section" id="dep-rates">
               <div className="catalog-form-section__heading">
                 <span>02</span>
                 <div>
-                  <h3>Суммы, сроки и ставки</h3>
-                  <p>
-                    Для фиксированного срока заполните «от» — «до» подставится автоматически. Для
-                    диапазона измените «до». Общие границы вклада рассчитываются из строк ставок.
-                  </p>
+                  <h3>Ставки и сроки</h3>
+                  <p>Каждая строка — отдельный диапазон суммы, срока и ставки.</p>
                 </div>
               </div>
-              <p className="catalog-editor-help">
-                Валюта: {values.currencyCode}. Суммы и сроки вводятся ниже в строках ставок. Пустая
-                верхняя граница суммы означает «без ограничения».
-              </p>
+
               <div className="catalog-rate-bands">
                 {values.rateBands.map((band, index) => (
                   <div className="catalog-rate-band" key={band.key}>
                     <div className="catalog-rate-band__heading">
-                      <strong>Ставка {index + 1}</strong>
+                      <strong>Диапазон {index + 1}</strong>
                       {values.rateBands.length > 1 ? (
                         <button
-                          aria-label={`Удалить тарифный диапазон ${index + 1}`}
+                          aria-label={`Удалить диапазон ${index + 1}`}
                           onClick={() => removeRateBand(index)}
                           type="button"
                         >
@@ -1319,9 +1464,7 @@ function ProductEditor({
                         Срок от, дней
                         <input
                           min={1}
-                          onChange={(event) =>
-                            setRateBand(index, "termFromDays", event.target.value)
-                          }
+                          onChange={(event) => setRateBand(index, "termFromDays", event.target.value)}
                           required
                           type="number"
                           value={band.termFromDays}
@@ -1359,25 +1502,27 @@ function ProductEditor({
                         Ставка, %
                         <input
                           inputMode="decimal"
-                          onChange={(event) =>
-                            setRateBand(index, "nominalRate", event.target.value)
-                          }
+                          onChange={(event) => {
+                            const v = event.target.value.replace(",", ".");
+                            setRateBand(index, "nominalRate", v);
+                          }}
                           required
-                          value={band.nominalRate}
+                          placeholder="0,00"
+                          value={band.nominalRate.replace(".", ",")}
                         />
                       </label>
                       <label>
-                        Эффективная ставка, %
+                        Эфф. ставка, %
                         <input
                           inputMode="decimal"
                           onChange={(event) =>
                             setRateBand(index, "effectiveRate", event.target.value.replace(/[^0-9.,]/g, ""))
                           }
-                          placeholder={automaticEffectiveRate(band, values)}
-                          title="Оставьте пустым для автоматического расчета"
+                          placeholder={automaticEffectiveRate(band, values) || "Авторасчёт"}
+                          title="Оставьте пустым для автоматического расчёта"
                           value={band.effectiveRate}
                         />
-                        <small>Оставьте пустым для авторасчёта</small>
+                        <small>Авторасчёт если пусто</small>
                       </label>
                       <label>
                         Тип ставки
@@ -1393,20 +1538,64 @@ function ProductEditor({
                         >
                           <option value="base">Базовая</option>
                           <option value="conditional">При выполнении условий</option>
+                          <option value="salary">Для зарплатных клиентов</option>
+                          <option value="pensioner">Для пенсионеров</option>
                           <option value="promotional">Промо</option>
                         </select>
                       </label>
-                      <label className="catalog-rate-band__condition">
-                        Для кого действует ставка
-                        <input
-                          maxLength={200}
-                          onChange={(event) =>
-                            setRateBand(index, "conditionGroup", event.target.value)
-                          }
-                          placeholder="Например, новый клиент"
-                          value={band.conditionGroup}
-                        />
-                      </label>
+
+                      {/* Для зарплатных — подпись галочки */}
+                      {band.rateKind === "salary" && (
+                        <label className="catalog-rate-band__condition">
+                          Подпись галочки на сайте
+                          <input
+                            maxLength={200}
+                            onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                            placeholder={`Я зарплатный клиент в ${selectedBank?.name ?? "банке"}`}
+                            value={band.conditionGroup}
+                          />
+                          <small>Показывается как чек-бокс перед таблицей ставок на странице вклада</small>
+                        </label>
+                      )}
+
+                      {/* Для пенсионеров — вид пенсионеров */}
+                      {band.rateKind === "pensioner" && (
+                        <>
+                          <label className="catalog-rate-band__condition">
+                            Подпись галочки на сайте
+                            <input
+                              maxLength={200}
+                              onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                              placeholder={`Я получаю пенсию в ${selectedBank?.name ?? "банке"}`}
+                              value={band.conditionGroup}
+                            />
+                            <small>Текст чек-бокса перед таблицей ставок</small>
+                          </label>
+                          <label className="catalog-checkbox-main">
+                            <input
+                              checked={band.pensionAllClients}
+                              onChange={(event) =>
+                                setRateBand(index, "pensionAllClients", event.target.checked)
+                              }
+                              type="checkbox"
+                            />
+                            Показывать для всех пенсионеров (не только клиентов банка)
+                          </label>
+                        </>
+                      )}
+
+                      {/* Для условных — описание условия */}
+                      {band.rateKind === "conditional" && (
+                        <label className="catalog-rate-band__condition">
+                          Описание условия
+                          <input
+                            maxLength={200}
+                            onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                            placeholder="Например, для новых денег"
+                            value={band.conditionGroup}
+                          />
+                        </label>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1416,41 +1605,78 @@ function ProductEditor({
               </div>
             </section>
 
-            <section className="catalog-form-section" id="deposit-operations">
+            {/* ─────────────────────────────────────
+                РАЗДЕЛ 3: ОПЕРАЦИИ
+            ───────────────────────────────────── */}
+            <section className="catalog-form-section" id="dep-ops">
               <div className="catalog-form-section__heading">
                 <span>03</span>
                 <div>
-                  <h3>Открытие и операции</h3>
-                  <p>Эти параметры используются в фильтрах и подробной карточке вклада.</p>
+                  <h3>Операции</h3>
+                  <p>Способ открытия, суммы, выплата процентов и досрочное закрытие.</p>
                 </div>
               </div>
-              <div className="catalog-form-fields catalog-form-fields--four">
-                <label>
-                  Минимум в офисе, {values.currencyCode}
-                  <input
-                    inputMode="decimal"
-                    onChange={(event) => setField("branchMinAmount", event.target.value)}
-                    placeholder="Как онлайн"
-                    value={values.branchMinAmount}
-                  />
-                </label>
+
+              <div className="catalog-form-fields catalog-form-fields--three">
+                {/* Способ открытия */}
                 <label>
                   Способ открытия
                   <select
                     onChange={(event) =>
-                      setField(
-                        "openingChannel",
-                        event.target.value as ProductFormValues["openingChannel"]
-                      )
+                      setField("openingChannel", event.target.value as ProductFormValues["openingChannel"])
                     }
                     value={values.openingChannel}
                   >
+                    <option value="any">Любым способом</option>
                     <option value="online">Онлайн</option>
                     <option value="mobile">В приложении</option>
                     <option value="branch">В отделении</option>
-                    <option value="any">Любым способом</option>
                   </select>
                 </label>
+
+                {/* Мин. сумма онлайн/в приложении */}
+                {(values.openingChannel === "online" ||
+                  values.openingChannel === "mobile" ||
+                  values.openingChannel === "any") && (
+                  <label>
+                    Мин. сумма онлайн, {values.currencyCode}
+                    <input
+                      inputMode="decimal"
+                      onChange={(event) => setField("minAmount", event.target.value)}
+                      placeholder="0"
+                      value={values.minAmount}
+                    />
+                  </label>
+                )}
+
+                {/* Мин. сумма в отделении */}
+                {(values.openingChannel === "branch" ||
+                  values.openingChannel === "any") && (
+                  <label>
+                    Мин. сумма в отделении, {values.currencyCode}
+                    <input
+                      inputMode="decimal"
+                      onChange={(event) => setField("minAmountOffline", event.target.value)}
+                      placeholder={values.minAmount || "Как онлайн"}
+                      value={values.minAmountOffline}
+                    />
+                  </label>
+                )}
+
+                {/* Если только в отделении — одно поле */}
+                {values.openingChannel === "branch" && (
+                  <label>
+                    Мин. сумма, {values.currencyCode}
+                    <input
+                      inputMode="decimal"
+                      onChange={(event) => setField("minAmount", event.target.value)}
+                      placeholder="0"
+                      value={values.minAmount}
+                    />
+                  </label>
+                )}
+
+                {/* Выплата процентов */}
                 <label>
                   Выплата процентов
                   <select
@@ -1466,9 +1692,11 @@ function ProductEditor({
                     <option value="monthly">Ежемесячно</option>
                     <option value="quarterly">Ежеквартально</option>
                     <option value="annually">Ежегодно</option>
-                    <option value="upfront">В начале срока</option>
+                    <option value="upfront">В начале срока (Авансом)</option>
                   </select>
                 </label>
+
+                {/* Досрочное расторжение */}
                 <label>
                   Досрочное расторжение
                   <select
@@ -1482,200 +1710,328 @@ function ProductEditor({
                   >
                     <option value="demand_rate">По ставке до востребования</option>
                     <option value="preferential">Льготная ставка</option>
-                    <option value="custom">Особое правило</option>
+                    <option value="special_conditions">Особые условия</option>
+                    <option value="not_allowed">Нельзя расторгнуть</option>
+                    <option value="custom">Своё правило</option>
                   </select>
                 </label>
-                <label>
-                  Ставка при закрытии, %
-                  <input
-                    inputMode="decimal"
-                    onChange={(event) => setField("earlyTerminationRate", event.target.value)}
-                    placeholder="0,01"
-                    value={values.earlyTerminationRate}
-                  />
-                </label>
-              </div>
-              <div className="catalog-form-checks">
-                <label>
-                  <input
-                    checked={values.replenishmentAvailable}
-                    onChange={(event) => setField("replenishmentAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Пополнение
-                </label>
-                <label>
-                  <input
-                    checked={values.partialWithdrawalAvailable}
-                    onChange={(event) =>
-                      setField("partialWithdrawalAvailable", event.target.checked)
-                    }
-                    type="checkbox"
-                  />{" "}
-                  Частичное снятие
-                </label>
-                <label>
-                  <input
-                    checked={values.capitalizationAvailable}
-                    onChange={(event) => setField("capitalizationAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Капитализация
-                </label>
-                <label>
-                  <input
-                    checked={values.autoRenewalAvailable}
-                    onChange={(event) => setField("autoRenewalAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Автопродление
-                </label>
-                <label>
-                  <input
-                    checked={values.allRegions}
-                    onChange={(event) => setField("allRegions", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Все регионы РФ
-                </label>
-                <label>
-                  <input
-                    checked={values.residentOnly}
-                    onChange={(event) => setField("residentOnly", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Только резиденты РФ
-                </label>
-                <label>
-                  <input
-                    checked={values.pensionAvailable}
-                    onChange={(event) => setField("pensionAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Для пенсионеров
-                </label>
-                <label>
-                  <input
-                    checked={values.salaryAvailable}
-                    onChange={(event) => setField("salaryAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Зарплатный
-                </label>
-                <label>
-                  <input
-                    checked={values.premiumAvailable}
-                    onChange={(event) => setField("premiumAvailable", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Премиум
-                </label>
-                <label>
-                  <input
-                    checked={values.showEffectiveRate}
-                    onChange={(event) => setField("showEffectiveRate", event.target.checked)}
-                    type="checkbox"
-                  />{" "}
-                  Показывать эфф. ставку на сайте
-                </label>
+
+                {/* Ставка при закрытии */}
+                {values.earlyTerminationRule === "demand_rate" && (
+                  <label>
+                    Ставка при закрытии, %
+                    <input
+                      inputMode="decimal"
+                      onChange={(event) => setField("earlyTerminationRate", event.target.value)}
+                      placeholder="0,01"
+                      value={values.earlyTerminationRate}
+                    />
+                  </label>
+                )}
+
+                {/* Текст особых условий */}
+                {(values.earlyTerminationRule === "special_conditions" ||
+                  values.earlyTerminationRule === "custom") && (
+                  <label className="catalog-form-field--wide">
+                    Текст условий досрочного закрытия
+                    <input
+                      onChange={(event) => setField("earlyTerminationText", event.target.value)}
+                      placeholder="Например: за досрочное закрытие будут удержаны выплаченные проценты"
+                      value={values.earlyTerminationText}
+                    />
+                  </label>
+                )}
               </div>
             </section>
 
-            <section className="catalog-form-section" id="deposit-conditions">
+            {/* ─────────────────────────────────────
+                РАЗДЕЛ 4: ЧЕК-БОКСЫ УСЛОВИЙ
+            ───────────────────────────────────── */}
+            <section className="catalog-form-section" id="dep-checks">
               <div className="catalog-form-section__heading">
                 <span>04</span>
                 <div>
-                  <h3>Условия</h3>
+                  <h3>Дополнительные опции</h3>
+                  <p>Пополнение, снятие, капитализация, аудитория и оформление.</p>
+                </div>
+              </div>
+
+              <div className="catalog-nested-checks">
+
+                {/* Пополнение */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.replenishmentAvailable}
+                      onChange={(event) => setField("replenishmentAvailable", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Пополнение
+                  </label>
+                  {values.replenishmentAvailable && (
+                    <div className="catalog-nested-check-content">
+                      <label>
+                        Описание (показывается на сайте)
+                        <input
+                          onChange={(event) => setField("replenishmentConditionText", event.target.value)}
+                          placeholder="Доступно"
+                          value={values.replenishmentConditionText}
+                        />
+                      </label>
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.replenishmentHasAddl}
+                          onChange={(event) => setField("replenishmentHasAddl", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Доп. условия (иконка станет оранжевой ⚠)
+                      </label>
+                    </div>
+                  )}
+                  {!values.replenishmentAvailable && (
+                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  )}
+                </div>
+
+                {/* Частичное снятие */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.partialWithdrawalAvailable}
+                      onChange={(event) => setField("partialWithdrawalAvailable", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Частичное снятие
+                  </label>
+                  {values.partialWithdrawalAvailable && (
+                    <div className="catalog-nested-check-content">
+                      <label>
+                        Описание
+                        <input
+                          onChange={(event) => setField("partialWithdrawalConditionText", event.target.value)}
+                          placeholder="Доступно"
+                          value={values.partialWithdrawalConditionText}
+                        />
+                      </label>
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.partialWithdrawalHasAddl}
+                          onChange={(event) => setField("partialWithdrawalHasAddl", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Доп. условия (иконка станет оранжевой ⚠)
+                      </label>
+                    </div>
+                  )}
+                  {!values.partialWithdrawalAvailable && (
+                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  )}
+                </div>
+
+                {/* Капитализация */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.capitalizationAvailable}
+                      onChange={(event) => setField("capitalizationAvailable", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Капитализация
+                  </label>
+                  {values.capitalizationAvailable && (
+                    <div className="catalog-nested-check-content">
+                      <label>
+                        Описание
+                        <input
+                          onChange={(event) => setField("capitalizationConditionText", event.target.value)}
+                          placeholder="Каждый месяц"
+                          value={values.capitalizationConditionText}
+                        />
+                      </label>
+                      <label>
+                        Период капитализации, дней
+                        <input
+                          type="number"
+                          min={1}
+                          onChange={(event) => setField("capitalizationInterval", event.target.value)}
+                          placeholder="30"
+                          value={values.capitalizationInterval}
+                        />
+                      </label>
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.includeCapitalizationInRate}
+                          onChange={(event) => setField("includeCapitalizationInRate", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Учитывать в эффективной ставке
+                      </label>
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.capitalizationHasAddl}
+                          onChange={(event) => setField("capitalizationHasAddl", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Доп. условия (иконка станет оранжевой ⚠)
+                      </label>
+                    </div>
+                  )}
+                  {!values.capitalizationAvailable && (
+                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  )}
+                </div>
+
+                {/* Автопродление */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.autoRenewalAvailable}
+                      onChange={(event) => setField("autoRenewalAvailable", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Автопродление
+                  </label>
+                  {values.autoRenewalAvailable && (
+                    <div className="catalog-nested-check-content">
+                      <label>
+                        Описание
+                        <input
+                          onChange={(event) => setField("autoRenewalConditionText", event.target.value)}
+                          placeholder="Доступно"
+                          value={values.autoRenewalConditionText}
+                        />
+                      </label>
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.autoRenewalHasAddl}
+                          onChange={(event) => setField("autoRenewalHasAddl", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Доп. условия (иконка станет оранжевой ⚠)
+                      </label>
+                    </div>
+                  )}
+                  {!values.autoRenewalAvailable && (
+                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  )}
+                </div>
+
+              </div>
+
+              <hr style={{ margin: '24px 0', border: 'none', borderTop: '1px solid #e5e7eb' }} />
+
+              <h4 style={{ marginBottom: '16px' }}>Аудитория и оформление</h4>
+              <div className="catalog-nested-checks">
+
+                {/* Только резидентам */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.residentOnly}
+                      onChange={(event) => setField("residentOnly", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Только резидентам РФ
+                  </label>
+                  {!values.residentOnly && (
+                    <div className="catalog-nested-check-hint">На сайте: доступно резидентам и нерезидентам</div>
+                  )}
+                </div>
+
+                {/* Пенсионеры */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.pensionersAllowed}
+                      onChange={(event) => setField("pensionersAllowed", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Для пенсионеров
+                  </label>
+                </div>
+
+                {/* Зарплатные */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.salaryClientsAllowed}
+                      onChange={(event) => setField("salaryClientsAllowed", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Для зарплатных клиентов
+                  </label>
+                </div>
+
+                {/* Премиум */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.premium}
+                      onChange={(event) => setField("premium", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Премиум
+                    <small style={{ marginLeft: 8, opacity: 0.7 }}>Карточка станет бордовой</small>
+                  </label>
+                  {values.premium && (
+                    <div className="catalog-nested-check-content">
+                      <label className="catalog-checkbox-sub">
+                        <input
+                          checked={values.premiumOnly}
+                          onChange={(event) => setField("premiumOnly", event.target.checked)}
+                          type="checkbox"
+                        />
+                        Только для премиум-клиентов (с пометкой «Только премиум»)
+                      </label>
+                    </div>
+                  )}
+                </div>
+
+                {/* Эффективная ставка */}
+                <div className="catalog-nested-check-group">
+                  <label className="catalog-checkbox-main">
+                    <input
+                      checked={values.showEffectiveRate}
+                      onChange={(event) => setField("showEffectiveRate", event.target.checked)}
+                      type="checkbox"
+                    />
+                    Показывать эффективную ставку на сайте (с учётом капитализации)
+                  </label>
+                </div>
+
+              </div>
+            </section>
+
+            {/* ─────────────────────────────────────
+                РАЗДЕЛ 5: ДОПОЛНИТЕЛЬНЫЕ УСЛОВИЯ
+            ───────────────────────────────────── */}
+            <section className="catalog-form-section" id="dep-conditions">
+              <div className="catalog-form-section__heading">
+                <span>05</span>
+                <div>
+                  <h3>Дополнительные условия</h3>
                   <p>
-                    Тексты для вкладок «Условия» и «Нюансы» на сайте. Не дублируйте одинаковое
-                    пояснение в нескольких полях.
+                    Если не добавлять — на сайте в карточке будет «Дополнительные условия не требуются».
                   </p>
                 </div>
               </div>
+
               <label className="catalog-form-textarea">
-                Краткое резюме условий для карточки
+                Краткое резюме для карточки
                 <textarea
                   onChange={(event) => setField("specialConditions", event.target.value)}
-                  placeholder="Например: максимальная ставка — для новых денег"
-                  rows={4}
+                  placeholder="Например: максимальная ставка — только для новых денег"
+                  rows={3}
                   value={values.specialConditions}
                 />
+                <small>Если заполнено — показывается в карточке вместо автотекста из условий ниже.</small>
               </label>
-              <details className="catalog-editor-details">
-                <summary>Подробности операций и требования к клиенту — необязательно</summary>
-                <div className="catalog-editorial-grid">
-                  <label>
-                    Как открыть
-                    <textarea
-                      onChange={(event) => setField("openingNote", event.target.value)}
-                      placeholder="Приложение, интернет-банк или отделение"
-                      rows={2}
-                      value={values.openingNote}
-                    />
-                  </label>
-                  <label>
-                    Пополнение — подробности
-                    <textarea
-                      onChange={(event) => setField("replenishmentNote", event.target.value)}
-                      placeholder="Срок, минимальная сумма и ограничения"
-                      rows={2}
-                      value={values.replenishmentNote}
-                    />
-                  </label>
-                  <label>
-                    Частичное снятие — подробности
-                    <textarea
-                      onChange={(event) => setField("partialWithdrawalNote", event.target.value)}
-                      placeholder="Минимальный остаток и доступная сумма"
-                      rows={2}
-                      value={values.partialWithdrawalNote}
-                    />
-                  </label>
-                  <label>
-                    Выплата процентов — подробности
-                    <textarea
-                      onChange={(event) => setField("interestNote", event.target.value)}
-                      placeholder="Куда и когда выплачиваются проценты"
-                      rows={2}
-                      value={values.interestNote}
-                    />
-                  </label>
-                  <label>
-                    Досрочное закрытие — подробности
-                    <textarea
-                      onChange={(event) => setField("earlyTerminationNote", event.target.value)}
-                      placeholder="Как именно банк пересчитает доход"
-                      rows={2}
-                      value={values.earlyTerminationNote}
-                    />
-                  </label>
-                  <label>
-                    Автопродление — подробности
-                    <textarea
-                      onChange={(event) => setField("autoRenewalNote", event.target.value)}
-                      placeholder="Количество продлений и применяемая ставка"
-                      rows={2}
-                      value={values.autoRenewalNote}
-                    />
-                  </label>
-                  <label className="catalog-form-field--wide">
-                    Требования к клиенту
-                    <textarea
-                      onChange={(event) => setField("eligibilityNote", event.target.value)}
-                      placeholder="Возраст, резидентство, регион и другие ограничения"
-                      rows={2}
-                      value={values.eligibilityNote}
-                    />
-                  </label>
-                </div>
-              </details>
+
               <div className="catalog-editorial-list">
                 <div className="catalog-editorial-list__heading">
                   <div>
                     <strong>Условия ставки</strong>
-                    <small>
-                      Каждое требование хранится отдельно и показывается клиенту полностью.
-                    </small>
+                    <small>Каждое условие хранится отдельно и полностью показывается клиенту.</small>
                   </div>
                   <button onClick={addCondition} type="button">
                     ＋ Добавить условие
@@ -1683,8 +2039,7 @@ function ProductEditor({
                 </div>
                 {values.conditions.length === 0 ? (
                   <p className="catalog-editorial-empty">
-                    Отдельные условия пока не добавлены. Проверьте, действительно ли максимальная
-                    ставка доступна без дополнительных требований.
+                    Условия не добавлены — на сайте будет «Дополнительные условия не требуются».
                   </p>
                 ) : (
                   values.conditions.map((condition, index) => (
@@ -1696,7 +2051,7 @@ function ProductEditor({
                         </button>
                       </div>
                       <label>
-                        Название
+                        Название условия
                         <input
                           maxLength={180}
                           onChange={(event) => setCondition(index, "title", event.target.value)}
@@ -1705,267 +2060,35 @@ function ProductEditor({
                         />
                       </label>
                       <label>
-                        Полное объяснение
+                        Полное описание
                         <textarea
                           maxLength={3000}
-                          onChange={(event) =>
-                            setCondition(index, "description", event.target.value)
-                          }
+                          onChange={(event) => setCondition(index, "description", event.target.value)}
                           rows={3}
                           value={condition.description}
                         />
                       </label>
-                      <div className="catalog-editorial-condition__checks">
-                        <label>
-                          <input
-                            checked={condition.required}
-                            onChange={(event) =>
-                              setCondition(index, "required", event.target.checked)
-                            }
-                            type="checkbox"
-                          />{" "}
-                          Обязательно
-                        </label>
-                        <label>
-                          <input
-                            checked={condition.affectsRate}
-                            onChange={(event) =>
-                              setCondition(index, "affectsRate", event.target.checked)
-                            }
-                            type="checkbox"
-                          />{" "}
-                          Влияет на ставку
-                        </label>
-                      </div>
                     </div>
                   ))
                 )}
               </div>
 
-              <label className="catalog-form-textarea">
+              <label className="catalog-form-textarea" style={{ marginTop: '24px' }}>
                 Нюансы и ограничения — по одному на строку
                 <textarea
                   onChange={(event) => setField("nuances", event.target.value)}
-                  placeholder={
-                    "Максимальная ставка действует при…\nПополнение доступно только…\nПеред открытием проверьте…"
-                  }
-                  rows={7}
+                  placeholder={"Максимальная ставка действует при…\nПополнение доступно только…"}
+                  rows={5}
                   value={values.nuances}
                 />
               </label>
             </section>
 
-            <details className="catalog-form-section catalog-editor-details">
-              <summary>Дополнительно: оформление карточки</summary>
-              <div className="catalog-form-section__heading">
-                <span>05</span>
-                <div>
-                  <h3>Карточка и фильтры</h3>
-                  <p>
-                    Подписи, иконки и цвета действуют только для этого вклада. Галочки доступности
-                    выше автоматически участвуют в фильтрах каталога.
-                  </p>
-                </div>
-              </div>
-              <div className="catalog-form-fields catalog-card-style-fields">
-                <label>
-                  Категория
-                  <input
-                    maxLength={60}
-                    onChange={(event) => setField("categoryLabel", event.target.value)}
-                    placeholder="Вклад"
-                    value={values.categoryLabel}
-                  />
-                </label>
-                <label>
-                  Текст без условий
-                  <input
-                    maxLength={120}
-                    onChange={(event) => setField("conditionLabel", event.target.value)}
-                    value={values.conditionLabel}
-                  />
-                </label>
-                <label>
-                  Иконка условий
-                  <select
-                    onChange={(event) =>
-                      setField("conditionIcon", event.target.value as DepositCardIcon)
-                    }
-                    value={values.conditionIcon}
-                  >
-                    {iconOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Цвет рамки условий
-                  <input
-                    onChange={(event) => setField("conditionBorderColor", event.target.value)}
-                    type="color"
-                    value={values.conditionBorderColor}
-                  />
-                </label>
-              </div>
+          </div>{/* catalog-editor__main */}
 
-              <div className="catalog-presentation-group">
-                <header>
-                  <strong>Основные карточки</strong>
-                  <small>Можно менять подпись и цвет рамки у ставки, срока и дохода.</small>
-                </header>
-                <div className="catalog-presentation-list catalog-presentation-list--metrics">
-                  {values.metricPresentation.map((metric, index) => (
-                    <div className="catalog-presentation-row" key={metric.key}>
-                      <span>
-                        {metric.key === "rate"
-                          ? "Ставка"
-                          : metric.key === "term"
-                            ? "Срок"
-                            : "Доход"}
-                      </span>
-                      <input
-                        aria-label={`Подпись: ${metric.key}`}
-                        maxLength={80}
-                        onChange={(event) =>
-                          setMetricPresentation(index, { label: event.target.value })
-                        }
-                        value={metric.label}
-                      />
-                      <input
-                        aria-label={`Цвет рамки: ${metric.key}`}
-                        onChange={(event) =>
-                          setMetricPresentation(index, { borderColor: event.target.value })
-                        }
-                        type="color"
-                        value={metric.borderColor}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="catalog-presentation-group">
-                <header>
-                  <strong>Дополнительные параметры</strong>
-                  <small>Добавляйте или убирайте плитки и настраивайте каждую отдельно.</small>
-                </header>
-                <div className="catalog-presentation-list">
-                  {values.featurePresentation.map((feature, index) => (
-                    <div className="catalog-presentation-row" key={feature.key}>
-                      <label className="catalog-presentation-enabled">
-                        <input
-                          checked={feature.enabled}
-                          onChange={(event) =>
-                            setFeaturePresentation(index, { enabled: event.target.checked })
-                          }
-                          type="checkbox"
-                        />
-                        Показывать
-                      </label>
-                      <input
-                        aria-label={`Подпись: ${feature.key}`}
-                        maxLength={80}
-                        onChange={(event) =>
-                          setFeaturePresentation(index, { label: event.target.value })
-                        }
-                        value={feature.label}
-                      />
-                      <select
-                        aria-label={`Иконка: ${feature.key}`}
-                        onChange={(event) =>
-                          setFeaturePresentation(index, {
-                            icon: event.target.value as DepositCardIcon
-                          })
-                        }
-                        value={feature.icon}
-                      >
-                        {iconOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        aria-label={`Цвет рамки: ${feature.key}`}
-                        onChange={(event) =>
-                          setFeaturePresentation(index, { borderColor: event.target.value })
-                        }
-                        type="color"
-                        value={feature.borderColor}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </details>
-
-            <details className="catalog-form-section catalog-editor-details">
-              <summary>Дополнительно: SEO и служебные данные</summary>
-              <div className="catalog-form-section__heading">
-                <span>06</span>
-                <div>
-                  <h3>SEO и служебные данные</h3>
-                  <p>Поисковые подписи и идентификатор продукта для внутреннего учёта.</p>
-                </div>
-              </div>
-              <div className="catalog-form-fields">
-                <label className="catalog-form-field--technical">
-                  Адрес в каталоге
-                  <input
-                    onChange={(event) => {
-                      setSlugTouched(true);
-                      setField("slug", event.target.value.toLowerCase());
-                    }}
-                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                    required
-                    value={values.slug}
-                  />
-                </label>
-                <label className="catalog-form-field--wide">
-                  Описание для подстановки, если краткое не заполнено
-                  <textarea
-                    maxLength={10000}
-                    onChange={(event) => setField("description", event.target.value)}
-                    rows={3}
-                    value={values.description}
-                  />
-                </label>
-                <label>
-                  Внешний код
-                  <input
-                    maxLength={200}
-                    onChange={(event) => setField("externalCode", event.target.value)}
-                    placeholder="Например, bank-product-001"
-                    value={values.externalCode}
-                  />
-                </label>
-                <label>
-                  SEO-заголовок
-                  <input
-                    maxLength={250}
-                    onChange={(event) => setField("seoTitle", event.target.value)}
-                    placeholder="Название вклада и банк"
-                    value={values.seoTitle}
-                  />
-                </label>
-                <label className="catalog-form-field--wide">
-                  SEO-описание
-                  <textarea
-                    maxLength={500}
-                    onChange={(event) => setField("seoDescription", event.target.value)}
-                    placeholder="Краткое описание для поисковой выдачи"
-                    rows={3}
-                    value={values.seoDescription}
-                  />
-                </label>
-              </div>
-            </details>
-          </div>
-
+          {/* ASIDE: Источник и готовность */}
           <aside className="catalog-editor__aside">
-            <section id="deposit-source">
+            <section id="dep-source">
               <h3>Источник</h3>
               <div className="catalog-source-fields">
                 <label>
@@ -1988,10 +2111,10 @@ function ProductEditor({
                 </label>
               </div>
               <small>
-                Источник и дата обязательны для публикации, но не для черновика. Заполняйте дату
-                только после фактической проверки.
+                Источник и дата обязательны для публикации, но не для черновика.
               </small>
             </section>
+
             <section>
               <h3>Готовность</h3>
               <ul className="catalog-readiness">
@@ -2003,17 +2126,44 @@ function ProductEditor({
                 ))}
               </ul>
             </section>
-            <p className="catalog-editor-help">
-              Черновик сохраняется без источника, но название, банк и строки ставок должны быть
-              заполнены корректно.
-            </p>
-            <div className="catalog-editor__note">
-              Изменение опубликованного вклада создаёт новую версию. Предыдущая версия остаётся в
-              журнале. Название, описание и SEO относятся к общей карточке и меняются сразу, даже
-              при сохранении черновика условий.
-            </div>
+
+            <section>
+              <h3>Адрес в каталоге</h3>
+              <label className="catalog-form-field--technical">
+                URL-slug
+                <input
+                  onChange={(event) => {
+                    setSlugTouched(true);
+                    setField("slug", event.target.value.toLowerCase());
+                  }}
+                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                  required
+                  value={values.slug}
+                />
+              </label>
+              <label>
+                SEO-заголовок
+                <input
+                  maxLength={250}
+                  onChange={(event) => setField("seoTitle", event.target.value)}
+                  placeholder="Название вклада и банк"
+                  value={values.seoTitle}
+                />
+              </label>
+              <label className="catalog-form-field--wide">
+                SEO-описание
+                <textarea
+                  maxLength={500}
+                  onChange={(event) => setField("seoDescription", event.target.value)}
+                  placeholder="Краткое описание для поисковой выдачи"
+                  rows={3}
+                  value={values.seoDescription}
+                />
+              </label>
+            </section>
           </aside>
-        </div>
+
+        </div>{/* catalog-editor__grid */}
       </fieldset>
     </form>
   );

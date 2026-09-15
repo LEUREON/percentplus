@@ -161,7 +161,7 @@ function initialRateBandKey(
 }
 
 function rateKindPriority(rateKind: string): number {
-  return { base: 0, conditional: 1, promotional: 2 }[rateKind] ?? 3;
+  return { base: 0, conditional: 1, salary: 2, pensioner: 3, promotional: 4 }[rateKind] ?? 5;
 }
 
 function rateChoiceTitle(rateKind: string): string {
@@ -169,7 +169,9 @@ function rateChoiceTitle(rateKind: string): string {
     {
       base: "Без дополнительных условий",
       conditional: "Повышенная ставка",
-      promotional: "Специальная ставка"
+      promotional: "Специальная ставка",
+      salary: "Для зарплатных клиентов",
+      pensioner: "Для пенсионеров"
     }[rateKind] ?? rateKind
   );
 }
@@ -180,7 +182,9 @@ function rateConditionLabel(band: PublicRateBand): string {
     {
       base: "Базовая ставка",
       conditional: "При выполнении условий",
-      promotional: "Промоусловия"
+      promotional: "Промоусловия",
+      salary: "Зарплатный клиент",
+      pensioner: "Пенсионер"
     }[band.rateKind] ?? band.rateKind
   );
 }
@@ -197,6 +201,12 @@ function rateChoiceDescription(band: PublicRateBand): string {
   }
   if (band.rateKind === "conditional") {
     return "Нужно выполнить условия банка. Они перечислены ниже.";
+  }
+  if (band.rateKind === "salary") {
+    return "Специальная ставка для зарплатных клиентов.";
+  }
+  if (band.rateKind === "pensioner") {
+    return "Специальная ставка для пенсионеров.";
   }
   return rateConditionLabel(band);
 }
@@ -425,6 +435,8 @@ function DepositDetailsDialog({
   const [selectedTermDays, setSelectedTermDays] = useState(
     initialConfiguration.termDays ?? item.offer.matchedTermDays
   );
+  const [isSalary, setIsSalary] = useState(false);
+  const [isPensioner, setIsPensioner] = useState(false);
 
   useEffect(() => {
     const selectedVariant = new URLSearchParams({
@@ -490,7 +502,23 @@ function DepositDetailsDialog({
     deposit?.offer.rateBands && deposit.offer.rateBands.length > 0
       ? deposit.offer.rateBands
       : item.offer.rates;
-  const sortedRateBands = [...publishedRateBands].sort(
+  const hasSalaryRates = publishedRateBands.some((b) => b.rateKind === "salary");
+  const hasPensionerRates = publishedRateBands.some((b) => b.rateKind === "pensioner");
+
+  const salaryConditionText =
+    publishedRateBands.find((b) => b.rateKind === "salary")?.conditionGroup ||
+    `Я зарплатный клиент в ${item.bank.name}`;
+  const pensionerConditionText =
+    publishedRateBands.find((b) => b.rateKind === "pensioner")?.conditionGroup ||
+    "Я пенсионер";
+
+  const filteredRateBands = publishedRateBands.filter((band) => {
+    if (band.rateKind === "salary" && !isSalary) return false;
+    if (band.rateKind === "pensioner" && !isPensioner) return false;
+    return true;
+  });
+
+  const sortedRateBands = [...filteredRateBands].sort(
     (left, right) =>
       left.termFromDays - right.termFromDays ||
       left.termToDays - right.termToDays ||
@@ -803,6 +831,35 @@ function DepositDetailsDialog({
                       </span>
                     </label>
                   </div>
+                  {(hasSalaryRates || hasPensionerRates) && (
+                    <div
+                      className="deposit-client-types"
+                      style={{ gridColumn: "1 / -1", display: "flex", gap: "24px", flexWrap: "wrap", padding: "12px 16px", backgroundColor: "#f9fafb", borderRadius: "12px" }}
+                    >
+                      {hasSalaryRates && (
+                        <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={isSalary}
+                            onChange={(e) => setIsSalary(e.target.checked)}
+                            style={{ width: "20px", height: "20px", accentColor: "#16a34a", cursor: "pointer" }}
+                          />
+                          <span style={{ fontSize: "15px", fontWeight: 500 }}>{salaryConditionText}</span>
+                        </label>
+                      )}
+                      {hasPensionerRates && (
+                        <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={isPensioner}
+                            onChange={(e) => setIsPensioner(e.target.checked)}
+                            style={{ width: "20px", height: "20px", accentColor: "#16a34a", cursor: "pointer" }}
+                          />
+                          <span style={{ fontSize: "15px", fontWeight: 500 }}>{pensionerConditionText}</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
                   {rateRows.length > 0 ? (
                     <div className="deposit-simple-step is-term">
                       <div className="deposit-simple-step-title">

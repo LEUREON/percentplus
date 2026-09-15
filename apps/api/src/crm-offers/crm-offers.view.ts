@@ -36,8 +36,9 @@ export function rateBandView(row: typeof interestRateBands.$inferSelect): CrmInt
     displayPriority: row.displayPriority,
     effectiveRate: row.effectiveRate,
     nominalRate: row.nominalRate,
+    pensionAllClients: row.pensionAllClients,
     publicId: row.publicId,
-    rateKind: row.rateKind,
+    rateKind: row.rateKind as CrmInterestRateBand["rateKind"],
     revision: row.revision.toString(),
     termFromDays: row.termFromDays,
     termToDays: row.termToDays,
@@ -48,7 +49,8 @@ export function rateBandView(row: typeof interestRateBands.$inferSelect): CrmInt
 export function versionView(
   row: typeof depositOfferVersions.$inferSelect,
   offer: { publicId: string; slug: string },
-  rateBands: CrmInterestRateBand[]
+  rateBands: CrmInterestRateBand[],
+  conditions: Array<{ title: string; description: string; displayPriority: number }>
 ): CrmDepositOfferVersion {
   return {
     allRegions: row.allRegions,
@@ -91,6 +93,28 @@ export function versionView(
     updatedAt: row.updatedAt.toISOString(),
     validFrom: row.validFrom?.toISOString() ?? null,
     validTo: row.validTo?.toISOString() ?? null,
-    versionNumber: row.versionNumber
+    versionNumber: row.versionNumber,
+    earlyTerminationText: row.earlyTerminationText,
+    minAmountOffline: row.minAmountOffline,
+    premium: row.premium,
+    premiumOnly: row.premiumOnly,
+    showEffectiveRate: row.showEffectiveRate,
+    replenishmentConditionText: row.replenishmentConditionText,
+    partialWithdrawalConditionText: row.partialWithdrawalConditionText,
+    capitalizationConditionText: row.capitalizationConditionText,
+    autoRenewalConditionText: row.autoRenewalConditionText,
+    replenishmentHasAddl: row.replenishmentHasAddl,
+    partialWithdrawalHasAddl: row.partialWithdrawalHasAddl,
+    capitalizationHasAddl: row.capitalizationHasAddl,
+    autoRenewalHasAddl: row.autoRenewalHasAddl,
+    capitalizationInterval: row.capitalizationInterval,
+    includeCapitalizationInRate: row.includeCapitalizationInRate,
+    salaryClientsAllowed: row.salaryClientsAllowed,
+    pensionersAllowed: row.pensionersAllowed,
+    conditions: conditions.map((c) => ({
+      title: c.title,
+      description: c.description,
+      displayPriority: c.displayPriority
+    }))
   };
 }

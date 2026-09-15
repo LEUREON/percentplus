@@ -126,8 +126,9 @@ export interface CrmInterestRateBand {
   displayPriority: number;
   effectiveRate: string | null;
   nominalRate: string;
+  pensionAllClients: boolean;
   publicId: string;
-  rateKind: string;
+  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner";
   revision: string;
   termFromDays: number;
   termToDays: number;
@@ -169,4 +170,22 @@ export interface CrmDepositOfferVersion {
   validFrom: string | null;
   validTo: string | null;
   versionNumber: number;
+  earlyTerminationText: string | null;
+  minAmountOffline: string | null;
+  premium: boolean;
+  premiumOnly: boolean;
+  showEffectiveRate: boolean;
+  replenishmentConditionText: string | null;
+  partialWithdrawalConditionText: string | null;
+  capitalizationConditionText: string | null;
+  autoRenewalConditionText: string | null;
+  replenishmentHasAddl: boolean;
+  partialWithdrawalHasAddl: boolean;
+  capitalizationHasAddl: boolean;
+  autoRenewalHasAddl: boolean;
+  capitalizationInterval: number | null;
+  includeCapitalizationInRate: boolean;
+  salaryClientsAllowed: boolean;
+  pensionersAllowed: boolean;
+  conditions: Array<{ title: string; description: string; displayPriority: number }>;
 }

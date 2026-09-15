@@ -1,0 +1,1 @@
+ALTER TABLE "catalog"."interest_rate_band" ADD COLUMN "pension_all_clients" boolean DEFAULT true NOT NULL;

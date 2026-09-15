@@ -65,6 +65,23 @@ interface OfferRow {
   earlyTerminationRule: string;
   earlyTerminationRate: string | null;
   extraConditions: unknown;
+  premium: boolean;
+  premiumOnly: boolean;
+  showEffectiveRate: boolean;
+  minAmountOffline: string | null;
+  earlyTerminationText: string | null;
+  replenishmentConditionText: string | null;
+  partialWithdrawalConditionText: string | null;
+  capitalizationConditionText: string | null;
+  autoRenewalConditionText: string | null;
+  replenishmentHasAddl: boolean;
+  partialWithdrawalHasAddl: boolean;
+  capitalizationHasAddl: boolean;
+  autoRenewalHasAddl: boolean;
+  capitalizationInterval: number | null;
+  includeCapitalizationInRate: boolean;
+  salaryClientsAllowed: boolean;
+  pensionersAllowed: boolean;
   interestPaymentFrequency: string;
   maxAmount: string | null;
   maxTermDays: number;
@@ -1024,6 +1041,23 @@ export class CatalogService {
         earlyTerminationRate: depositOfferVersions.earlyTerminationRate,
         earlyTerminationRule: depositOfferVersions.earlyTerminationRule,
         extraConditions: depositOfferVersions.extraConditions,
+        premium: depositOfferVersions.premium,
+        premiumOnly: depositOfferVersions.premiumOnly,
+        showEffectiveRate: depositOfferVersions.showEffectiveRate,
+        minAmountOffline: depositOfferVersions.minAmountOffline,
+        earlyTerminationText: depositOfferVersions.earlyTerminationText,
+        replenishmentConditionText: depositOfferVersions.replenishmentConditionText,
+        partialWithdrawalConditionText: depositOfferVersions.partialWithdrawalConditionText,
+        capitalizationConditionText: depositOfferVersions.capitalizationConditionText,
+        autoRenewalConditionText: depositOfferVersions.autoRenewalConditionText,
+        replenishmentHasAddl: depositOfferVersions.replenishmentHasAddl,
+        partialWithdrawalHasAddl: depositOfferVersions.partialWithdrawalHasAddl,
+        capitalizationHasAddl: depositOfferVersions.capitalizationHasAddl,
+        autoRenewalHasAddl: depositOfferVersions.autoRenewalHasAddl,
+        capitalizationInterval: depositOfferVersions.capitalizationInterval,
+        includeCapitalizationInRate: depositOfferVersions.includeCapitalizationInRate,
+        salaryClientsAllowed: depositOfferVersions.salaryClientsAllowed,
+        pensionersAllowed: depositOfferVersions.pensionersAllowed,
         interestPaymentFrequency: depositOfferVersions.interestPaymentFrequency,
         maxAmount: depositOfferVersions.maxAmount,
         maxTermDays: depositOfferVersions.maxTermDays,
@@ -1179,7 +1213,23 @@ export class CatalogService {
         replenishmentAvailable: row.replenishmentAvailable,
         sourceNeedsReview: row.sourceNeedsReview,
         sourceUrl: requirePublishedString(row.sourceUrl, "source_url"),
-        specialConditions: row.specialConditions
+        specialConditions: row.specialConditions,
+        premium: row.premium,
+        premiumOnly: row.premiumOnly,
+        minAmountOffline: row.minAmountOffline,
+        earlyTerminationText: row.earlyTerminationText,
+        replenishmentConditionText: row.replenishmentConditionText,
+        partialWithdrawalConditionText: row.partialWithdrawalConditionText,
+        capitalizationConditionText: row.capitalizationConditionText,
+        autoRenewalConditionText: row.autoRenewalConditionText,
+        replenishmentHasAddl: row.replenishmentHasAddl,
+        partialWithdrawalHasAddl: row.partialWithdrawalHasAddl,
+        capitalizationHasAddl: row.capitalizationHasAddl,
+        autoRenewalHasAddl: row.autoRenewalHasAddl,
+        capitalizationInterval: row.capitalizationInterval,
+        includeCapitalizationInRate: row.includeCapitalizationInRate,
+        salaryClientsAllowed: row.salaryClientsAllowed,
+        pensionersAllowed: row.pensionersAllowed
       },
       product: {
         name: row.productName,

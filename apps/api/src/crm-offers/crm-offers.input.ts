@@ -18,12 +18,14 @@ export interface VersionValuesInput {
   capitalizationAvailable?: boolean | undefined;
   currencyCode: string;
   earlyTerminationRate?: string | null | undefined;
-  earlyTerminationRule: "custom" | "demand_rate" | "preferential";
+  earlyTerminationRule: "custom" | "demand_rate" | "not_allowed" | "preferential" | "special_conditions";
+  earlyTerminationText?: string | null | undefined;
   extraConditions?: Record<string, unknown> | undefined;
   interestPaymentFrequency: "annually" | "at_maturity" | "monthly" | "quarterly" | "upfront";
   maxAmount?: string | null | undefined;
   maxTermDays: number;
   minAmount: string;
+  minAmountOffline?: string | null | undefined;
   minTermDays: number;
   openingChannel: "any" | "branch" | "mobile" | "online";
   partialWithdrawalAvailable?: boolean | undefined;
@@ -32,6 +34,24 @@ export interface VersionValuesInput {
   sourceCheckedAt?: Date | null | undefined;
   sourceUrl?: string | null | undefined;
   specialConditions?: string | null | undefined;
+  premium?: boolean | undefined;
+  premiumOnly?: boolean | undefined;
+  showEffectiveRate?: boolean | undefined;
+  replenishmentConditionText?: string | null | undefined;
+  partialWithdrawalConditionText?: string | null | undefined;
+  capitalizationConditionText?: string | null | undefined;
+  autoRenewalConditionText?: string | null | undefined;
+  replenishmentHasAddl?: boolean | undefined;
+  partialWithdrawalHasAddl?: boolean | undefined;
+  capitalizationHasAddl?: boolean | undefined;
+  autoRenewalHasAddl?: boolean | undefined;
+  capitalizationInterval?: number | undefined;
+  includeCapitalizationInRate?: boolean | undefined;
+  salaryClientsAllowed?: boolean | undefined;
+  pensionersAllowed?: boolean | undefined;
+  conditions?:
+    | Array<{ title: string; description: string; displayPriority?: number | undefined }>
+    | undefined;
 }
 
 export type VersionPatchInput = Partial<VersionValuesInput> & { revision: bigint };
@@ -43,7 +63,8 @@ export interface RateBandValuesInput {
   displayPriority?: number | undefined;
   effectiveRate?: string | null | undefined;
   nominalRate: string;
-  rateKind?: "base" | "conditional" | "promotional" | undefined;
+  pensionAllClients?: boolean | undefined;
+  rateKind?: "base" | "conditional" | "pensioner" | "promotional" | "salary" | undefined;
   termFromDays: number;
   termToDays: number;
 }
@@ -252,6 +273,38 @@ function extraConditions(body: Record<string, unknown>): Record<string, unknown>
   return value as Record<string, unknown>;
 }
 
+function parseConditions(
+  body: Record<string, unknown>
+): Array<{ title: string; description: string; displayPriority?: number }> | undefined {
+  const value = body.conditions;
+
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    return invalid('Field "conditions" must be an array.');
+  }
+
+  if (value.length > 50) {
+    return invalid('Field "conditions" cannot have more than 50 items.');
+  }
+
+  return value.map((item, index) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return invalid(`Item at index ${index} in "conditions" must be an object.`);
+    }
+
+    const itemBody = item as Record<string, unknown>;
+    const displayPriority = optionalInteger(itemBody, "displayPriority", 0, 10_000);
+    return {
+      title: requiredString(itemBody, "title", 500),
+      description: requiredString(itemBody, "description", 10_000),
+      ...(displayPriority !== undefined ? { displayPriority } : {})
+    };
+  });
+}
+
 export function parseUuid(value: string, label = "Path publicId"): string {
   if (!publicIdPattern.test(value)) {
     return invalid(`${label} must be a UUID.`);
@@ -341,8 +394,11 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     earlyTerminationRule: oneOf(body, "earlyTerminationRule", [
       "demand_rate",
       "preferential",
-      "custom"
+      "custom",
+      "special_conditions",
+      "not_allowed"
     ]),
+    earlyTerminationText: optionalString(body, "earlyTerminationText", 2000),
     extraConditions: extraConditions(body),
     interestPaymentFrequency: oneOf(body, "interestPaymentFrequency", [
       "monthly",
@@ -354,6 +410,7 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     maxAmount,
     maxTermDays,
     minAmount,
+    minAmountOffline: optionalDecimal(body, "minAmountOffline", amountPattern),
     minTermDays,
     openingChannel: oneOf(body, "openingChannel", ["online", "branch", "mobile", "any"]),
     partialWithdrawalAvailable: optionalBoolean(body, "partialWithdrawalAvailable"),
@@ -361,7 +418,23 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     residentOnly: optionalBoolean(body, "residentOnly"),
     sourceCheckedAt: optionalDate(body, "sourceCheckedAt"),
     sourceUrl: optionalUrl(body, "sourceUrl"),
-    specialConditions: optionalString(body, "specialConditions", 10_000)
+    specialConditions: optionalString(body, "specialConditions", 10_000),
+    premium: optionalBoolean(body, "premium"),
+    premiumOnly: optionalBoolean(body, "premiumOnly"),
+    showEffectiveRate: optionalBoolean(body, "showEffectiveRate"),
+    replenishmentConditionText: optionalString(body, "replenishmentConditionText", 200),
+    partialWithdrawalConditionText: optionalString(body, "partialWithdrawalConditionText", 200),
+    capitalizationConditionText: optionalString(body, "capitalizationConditionText", 200),
+    autoRenewalConditionText: optionalString(body, "autoRenewalConditionText", 200),
+    replenishmentHasAddl: optionalBoolean(body, "replenishmentHasAddl"),
+    partialWithdrawalHasAddl: optionalBoolean(body, "partialWithdrawalHasAddl"),
+    capitalizationHasAddl: optionalBoolean(body, "capitalizationHasAddl"),
+    autoRenewalHasAddl: optionalBoolean(body, "autoRenewalHasAddl"),
+    capitalizationInterval: optionalInteger(body, "capitalizationInterval", 1, 120),
+    includeCapitalizationInRate: optionalBoolean(body, "includeCapitalizationInRate"),
+    salaryClientsAllowed: optionalBoolean(body, "salaryClientsAllowed"),
+    pensionersAllowed: optionalBoolean(body, "pensionersAllowed"),
+    conditions: parseConditions(body)
   };
 }
 
@@ -390,11 +463,13 @@ export function parseVersionPatch(bodyValue: unknown): VersionPatchInput {
     "currencyCode",
     "earlyTerminationRate",
     "earlyTerminationRule",
+    "earlyTerminationText",
     "extraConditions",
     "interestPaymentFrequency",
     "maxAmount",
     "maxTermDays",
     "minAmount",
+    "minAmountOffline",
     "minTermDays",
     "openingChannel",
     "partialWithdrawalAvailable",
@@ -402,7 +477,23 @@ export function parseVersionPatch(bodyValue: unknown): VersionPatchInput {
     "residentOnly",
     "sourceCheckedAt",
     "sourceUrl",
-    "specialConditions"
+    "specialConditions",
+    "premium",
+    "premiumOnly",
+    "showEffectiveRate",
+    "replenishmentConditionText",
+    "partialWithdrawalConditionText",
+    "capitalizationConditionText",
+    "autoRenewalConditionText",
+    "replenishmentHasAddl",
+    "partialWithdrawalHasAddl",
+    "capitalizationHasAddl",
+    "autoRenewalHasAddl",
+    "capitalizationInterval",
+    "includeCapitalizationInRate",
+    "salaryClientsAllowed",
+    "pensionersAllowed",
+    "conditions"
   ] as const) {
     if (body[field] !== undefined) {
       Object.assign(result, { [field]: parsed[field] });
@@ -433,10 +524,11 @@ function parseRateValues(body: Record<string, unknown>): RateBandValuesInput {
     displayPriority: optionalInteger(body, "displayPriority", 0, 10_000),
     effectiveRate: optionalDecimal(body, "effectiveRate", ratePattern, 100),
     nominalRate: requiredDecimal(body, "nominalRate", ratePattern, 100),
+    pensionAllClients: typeof body.pensionAllClients === "boolean" ? body.pensionAllClients : true,
     rateKind:
       body.rateKind === undefined
         ? undefined
-        : oneOf(body, "rateKind", ["base", "conditional", "promotional"]),
+        : oneOf(body, "rateKind", ["base", "conditional", "promotional", "salary", "pensioner"]),
     termFromDays,
     termToDays
   };
@@ -474,6 +566,7 @@ export function parseRateBandPatch(bodyValue: unknown): RateBandPatchInput {
     "displayPriority",
     "effectiveRate",
     "nominalRate",
+    "pensionAllClients",
     "rateKind",
     "termFromDays",
     "termToDays"
