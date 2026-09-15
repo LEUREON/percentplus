@@ -4397,6 +4397,151 @@ textarea:focus-visible {
   flex-grow: 1;
 }
 
+/* ── New catalog toolbar ─────────────────────────────────────────────────── */
+
+.cat-toolbar {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Top row: title + stats + add button */
+.cat-toolbar__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 14px;
+}
+
+.cat-toolbar__title-area {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cat-toolbar__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.cat-toolbar__stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cat-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 20px;
+}
+
+.cat-stat--published {
+  background: #edf7f0;
+  color: #1a7a39;
+}
+
+.cat-stat--draft {
+  background: #fef6e6;
+  color: #a06010;
+}
+
+.cat-stat__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cat-stat--published .cat-stat__dot { background: #28a44c; }
+.cat-stat--draft    .cat-stat__dot { background: #d08b20; }
+
+/* Divider */
+.cat-toolbar__divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 -20px;
+}
+
+/* Bottom row: search + filters + ai buttons */
+.cat-toolbar__bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+}
+
+.cat-toolbar__search {
+  flex: 1 1 220px;
+  min-width: 180px;
+  max-width: 380px;
+}
+
+.cat-toolbar__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+/* AI export/import buttons */
+.cat-toolbar__ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.cat-ai-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+
+.cat-ai-button--export {
+  background: #f1f8ff;
+  border-color: #bfd7f8;
+  color: #1a5fa6;
+}
+.cat-ai-button--export:hover {
+  background: #e2f0ff;
+  border-color: #93bef5;
+}
+
+.cat-ai-button--import {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+.cat-ai-button--import:hover {
+  background: #dcfce7;
+  border-color: #4ade80;
+}
+
 .catalog-filters {
   display: flex;
   flex-wrap: wrap;
