@@ -1,5 +1,5 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull, inArray } from "drizzle-orm";
+import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
+import { and, eq, isNull, inArray, sql } from "drizzle-orm";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   banks,
@@ -76,64 +76,72 @@ export class CrmOffersSyncService {
     }));
   }
 
-  async importRates(data: any[], auth: any) {
+  async importRates(data: any, auth: any) {
     return this.connection.database.transaction(async (tx) => {
-      let updatedCount = 0;
-      for (const item of data) {
-        if (!item.offerId || !item.rateBands) continue;
+      try {
+        let updatedCount = 0;
+        const items = Array.isArray(data) ? data : (data?.items ?? []);
+        for (const item of items) {
+          if (!item.offerId || !Array.isArray(item.rateBands) || item.rateBands.length === 0) continue;
 
-        const offerRows = await tx
-          .select()
-          .from(depositOffers)
-          .where(eq(depositOffers.publicId, item.offerId))
-          .limit(1);
-        const offer = offerRows[0];
-        if (!offer || !offer.currentPublishedVersionId) continue;
+          const offerRows = await tx
+            .select()
+            .from(depositOffers)
+            .where(eq(depositOffers.publicId, item.offerId))
+            .limit(1);
+          const offer = offerRows[0];
+          if (!offer || !offer.currentPublishedVersionId) continue;
 
-        const currentVersionRows = await tx
-          .select()
-          .from(depositOfferVersions)
-          .where(eq(depositOfferVersions.id, offer.currentPublishedVersionId))
-          .limit(1);
-        const currentVersion = currentVersionRows[0];
-        if (!currentVersion) continue;
+          const currentVersionRows = await tx
+            .select()
+            .from(depositOfferVersions)
+            .where(eq(depositOfferVersions.id, offer.currentPublishedVersionId))
+            .limit(1);
+          const currentVersion = currentVersionRows[0];
+          if (!currentVersion) continue;
 
-        const draftRows = await tx
-          .select()
-          .from(depositOfferVersions)
-          .where(
-            and(
-              eq(depositOfferVersions.depositOfferId, offer.id),
-              eq(depositOfferVersions.publicationStatus, "draft")
+          const draftRows = await tx
+            .select()
+            .from(depositOfferVersions)
+            .where(
+              and(
+                eq(depositOfferVersions.depositOfferId, offer.id),
+                eq(depositOfferVersions.publicationStatus, "draft")
+              )
             )
-          )
-          .limit(1);
+            .limit(1);
 
-        let targetVersion = draftRows[0];
+          let targetVersion = draftRows[0];
 
-        if (!targetVersion) {
-          const nextVersionNumber = currentVersion.versionNumber + 1;
-          const { id, createdAt, updatedAt, checkedAt, publishedAt, publishedBy, submittedAt, submittedBy, reviewedAt, reviewedBy, reviewComment, ...rest } = currentVersion as any;
-          const inserted = await tx
-            .insert(depositOfferVersions)
-            .values({
-              ...rest,
-              versionNumber: nextVersionNumber,
-              publicationStatus: "draft",
-              revision: 1n,
-              createdBy: auth.user.id,
-              updatedBy: auth.user.id
-            })
-            .returning();
-          targetVersion = inserted[0];
-        }
+          if (!targetVersion) {
+            const numberRows = await tx
+              .select({
+                next: sql<number>`(coalesce(max(${depositOfferVersions.versionNumber}), 0) + 1)::int`
+              })
+              .from(depositOfferVersions)
+              .where(eq(depositOfferVersions.depositOfferId, offer.id));
+            const nextVersionNumber = numberRows[0]?.next ?? 1;
 
-        if (!targetVersion) continue;
+            const { id, createdAt, updatedAt, checkedAt, publishedAt, publishedBy, submittedAt, submittedBy, reviewedAt, reviewedBy, reviewComment, ...rest } = currentVersion as any;
+            const inserted = await tx
+              .insert(depositOfferVersions)
+              .values({
+                ...rest,
+                versionNumber: nextVersionNumber,
+                publicationStatus: "draft",
+                revision: 1n,
+                createdBy: auth.user.id,
+                updatedBy: auth.user.id
+              })
+              .returning();
+            targetVersion = inserted[0];
+          }
 
-        // Always replace rate bands for this draft with the imported ones
-        await tx.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, targetVersion.id));
+          if (!targetVersion) continue;
 
-        if (item.rateBands.length > 0) {
+          // Always replace rate bands for this draft with the imported ones
+          await tx.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, targetVersion.id));
+
           // Filter out identical ranges in case user provides duplicates
           const seen = new Set<string>();
           const uniqueBands = item.rateBands.filter((band: any) => {
@@ -146,60 +154,88 @@ export class CrmOffersSyncService {
           });
 
           await tx.insert(interestRateBands).values(
-            uniqueBands.map((band: any) => ({
-              offerVersionId: targetVersion!.id,
-              currencyCode: currentVersion.currencyCode,
-              amountFrom: band.amountFrom,
-              amountTo: band.amountTo ?? null,
-              termFromDays: band.termFromDays,
-              termToDays: band.termToDays ?? null,
-              nominalRate: band.rate,
-              rateKind: band.rateKind ?? "base",
-              conditionGroup: band.conditionGroup ?? null,
-              displayPriority: 0
-            }))
-          );
-        }
+            uniqueBands.map((band: any) => {
+              const termFrom = Number(band.termFromDays ?? 1);
+              const rawTermTo = band.termToDays !== null && band.termToDays !== undefined ? Number(band.termToDays) : termFrom;
+              const termTo = Math.max(termFrom, rawTermTo);
 
-        // Archive the old version
-        if (currentVersion.id !== targetVersion.id) {
-          await tx
-            .update(depositOfferVersions)
-            .set({
-              publicationStatus: "archived",
-              validTo: new Date(),
-              updatedAt: new Date(),
-              updatedBy: auth.user.id
+              const amountFrom = String(band.amountFrom ?? 0);
+              const amountTo = band.amountTo !== null && band.amountTo !== undefined ? String(band.amountTo) : null;
+              const finalAmountTo = amountTo !== null && Number(amountTo) >= Number(amountFrom) ? amountTo : null;
+
+              const nominalRate = String(band.rate ?? band.nominalRate ?? 0);
+
+              return {
+                offerVersionId: targetVersion!.id,
+                currencyCode: currentVersion.currencyCode,
+                amountFrom,
+                amountTo: finalAmountTo,
+                termFromDays: termFrom,
+                termToDays: termTo,
+                nominalRate,
+                rateKind: band.rateKind ?? "base",
+                conditionGroup: band.conditionGroup ?? null,
+                displayPriority: 0
+              };
             })
-            .where(eq(depositOfferVersions.id, currentVersion.id));
+          );
+
+          const now = new Date();
+          let archiveValidTo = now;
+          if (currentVersion.validFrom && new Date(currentVersion.validFrom).getTime() >= now.getTime()) {
+            archiveValidTo = new Date(new Date(currentVersion.validFrom).getTime() + 1000);
+          }
+          const publishValidFrom = new Date(archiveValidTo.getTime() + 1000);
+
+          // Archive the old version
+          if (currentVersion.id !== targetVersion.id) {
+            await tx
+              .update(depositOfferVersions)
+              .set({
+                publicationStatus: "archived",
+                validTo: archiveValidTo,
+                revision: sql`${depositOfferVersions.revision} + 1`,
+                updatedAt: now,
+                updatedBy: auth.user.id
+              })
+              .where(eq(depositOfferVersions.id, currentVersion.id));
+          }
+
+          // Publish the draft
+          const updatedRows = await tx
+            .update(depositOfferVersions)
+            .set({ 
+               publicationStatus: "published", 
+               validFrom: publishValidFrom,
+               validTo: null,
+               publishedAt: now,
+               publishedBy: auth.user.id,
+               sourceUrl: targetVersion.sourceUrl || currentVersion.sourceUrl || "https://procentplus.ru",
+               sourceCheckedAt: now,
+               revision: sql`${depositOfferVersions.revision} + 1`,
+               updatedAt: now, 
+               updatedBy: auth.user.id 
+            })
+            .where(eq(depositOfferVersions.id, targetVersion.id))
+            .returning();
+            
+          const updatedVersion = updatedRows[0];
+          if (!updatedVersion) continue;
+
+          // Make it active on the offer
+          await tx
+            .update(depositOffers)
+            .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: now, updatedBy: auth.user.id })
+            .where(eq(depositOffers.id, currentVersion.depositOfferId));
+          updatedCount++;
         }
-
-        // Publish the draft
-        const updatedRows = await tx
-          .update(depositOfferVersions)
-          .set({ 
-             publicationStatus: "published", 
-             validFrom: new Date(),
-             validTo: null,
-             publishedAt: new Date(),
-             publishedBy: auth.user.id,
-             updatedAt: new Date(), 
-             updatedBy: auth.user.id 
-          })
-          .where(eq(depositOfferVersions.id, targetVersion.id))
-          .returning();
-          
-        const updatedVersion = updatedRows[0];
-        if (!updatedVersion) continue;
-
-        // Make it active on the offer
-        await tx
-          .update(depositOffers)
-          .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: new Date(), updatedBy: auth.user.id })
-          .where(eq(depositOffers.id, currentVersion.depositOfferId));
-        updatedCount++;
+        return { success: true, updatedCount };
+      } catch (err: any) {
+        throw new HttpException(
+          err.message || 'Database error during import',
+          HttpStatus.BAD_REQUEST
+        );
       }
-      return { success: true, updatedCount };
     });
   }
 }
