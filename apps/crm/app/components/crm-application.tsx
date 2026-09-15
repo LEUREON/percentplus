@@ -28,7 +28,9 @@ function BrandIcon() {
 }
 
 type DrawerState = { mode: "create" } | { mode: "roles"; user: CrmUserSummary } | null;
-type WorkspaceSection = "banks" | "consultations" | "products" | "settings" | "users";
+type WorkspaceSection = "banks" | "consultations" | "products" | "settings" | "users" | "audit";
+
+import { AuditWorkspace } from "./audit-workspace";
 
 function firstAvailableSection(user: CrmAuthenticatedUser): WorkspaceSection {
   if (user.permissions.includes("catalog.read")) return "products";
@@ -966,6 +968,20 @@ export function CrmApplication() {
               Настройки
             </button>
           ) : null}
+          {canManageUsers ? (
+            <button
+              aria-current={activeSection === "audit" ? "page" : undefined}
+              className={activeSection === "audit" ? "sidebar__active" : undefined}
+              onClick={() => {
+                setDrawer(null);
+                setActiveSection("audit");
+              }}
+              type="button"
+            >
+              <span className="icon-button" style={{ display: "inline-flex", width: 24, height: 24, fontSize: 18, color: "inherit", alignItems: "center", justifyContent: "center" }}>⏱️</span>
+              Логи
+            </button>
+          ) : null}
         </nav>
         <button className="sidebar__logout" onClick={() => void logout()} type="button">
           Выйти
@@ -983,7 +999,9 @@ export function CrmApplication() {
                   ? "Заявки на консультацию"
                   : activeSection === "settings"
                     ? "Настройки"
-                    : "Редакторы"}
+                    : activeSection === "audit"
+                      ? "Журнал действий"
+                      : "Редакторы"}
           </h1>
           <button className="current-user" onClick={() => setProfileOpen(true)} type="button">
             <span className="avatar avatar--small">{initials(currentUser.displayName)}</span>
@@ -1004,6 +1022,8 @@ export function CrmApplication() {
           <ConsultationsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         ) : activeSection === "settings" ? (
           <SettingsWorkspace csrfToken={csrfToken!} />
+        ) : activeSection === "audit" ? (
+          <AuditWorkspace csrfToken={csrfToken!} />
         ) : (
           <div className="crm-content">
             <div className="page-actions">

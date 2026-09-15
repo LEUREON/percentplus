@@ -8,6 +8,7 @@ import { BankComplaintsModule } from "./complaints/bank-complaints.module.js";
 import { BankReviewsModule } from "./reviews/bank-reviews.module.js";
 import { AuthModule } from "./auth/auth.module.js";
 import { CatalogModule } from "./catalog/catalog.module.js";
+import { CrmAuditModule } from "./crm-audit/crm-audit.module.js";
 import { CrmCatalogModule } from "./crm-catalog/crm-catalog.module.js";
 import { CrmOffersModule } from "./crm-offers/crm-offers.module.js";
 import { CrmUsersModule } from "./crm-users/crm-users.module.js";
