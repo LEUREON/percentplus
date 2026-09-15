@@ -2256,7 +2256,7 @@ export function CatalogProductsWorkspace({
         const res = await apiRequest("/crm/offers-sync/import", {
           method: "POST",
           body: JSON.stringify(data)
-        }, csrfToken);
+        }, csrfToken) as any;
         setNotice(`Импорт завершен! Обновлено и опубликовано вкладов: ${res.updatedCount}`);
         await loadCatalog(); // refresh list
       } catch (err: any) {
