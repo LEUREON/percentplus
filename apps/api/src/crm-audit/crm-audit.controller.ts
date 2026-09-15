@@ -1,12 +1,13 @@
-import { AuditLogPage } from "@bank-scanner/contracts";
+import type { AuditLogPage } from "@bank-scanner/contracts/audit";
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 
-import { CrmSessionGuard } from "../auth/crm-session.guard.js";
-import { PermissionGuard, RequirePermissions } from "../auth/permission.guard.js";
+import { CrmAuthGuard } from "../auth/crm-auth.guard.js";
+import { PermissionsGuard } from "../auth/permissions.guard.js";
+import { RequirePermissions } from "../auth/require-permissions.decorator.js";
 import { CrmAuditService } from "./crm-audit.service.js";
 
-@Controller("v1/crm/audit-logs")
-@UseGuards(CrmSessionGuard, PermissionGuard)
+@Controller("crm/audit-logs")
+@UseGuards(CrmAuthGuard, PermissionsGuard)
 export class CrmAuditController {
   constructor(private readonly auditService: CrmAuditService) {}
 
