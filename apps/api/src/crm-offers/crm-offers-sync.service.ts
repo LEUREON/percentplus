@@ -112,21 +112,14 @@ export class CrmOffersSyncService {
 
         if (!targetVersion) {
           const nextVersionNumber = currentVersion.versionNumber + 1;
+          const { id, createdAt, updatedAt, checkedAt, publishedAt, publishedBy, submittedAt, submittedBy, reviewedAt, reviewedBy, reviewComment, ...rest } = currentVersion as any;
           const [newVersion] = await tx
             .insert(depositOfferVersions)
             .values({
-              depositOfferId: currentVersion.depositOfferId,
+              ...rest,
               versionNumber: nextVersionNumber,
               publicationStatus: "draft",
-              currencyCode: currentVersion.currencyCode,
-              openingChannel: currentVersion.openingChannel,
-              interestPaymentFrequency: currentVersion.interestPaymentFrequency,
-              interestCapitalization: currentVersion.interestCapitalization,
-              autoRenewal: currentVersion.autoRenewal,
-              earlyTerminationRule: currentVersion.earlyTerminationRule,
-              earlyTerminationRate: currentVersion.earlyTerminationRate,
-              presentation: currentVersion.presentation,
-              extraConditions: currentVersion.extraConditions,
+              revision: 1n,
               createdBy: auth.userId,
               updatedBy: auth.userId
             })
