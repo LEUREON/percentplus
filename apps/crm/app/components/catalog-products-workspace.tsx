@@ -352,7 +352,7 @@ function automaticEffectiveRate(
 ): string {
   return (
     effectiveDepositRateDecimal({
-      capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
+      capitalizationAvailable: values.capitalizationAvailable,
       interestPaymentFrequency: values.interestPaymentFrequency,
       nominalRate: band.nominalRate.replace(",", "."),
       termDays: Number(band.termToDays)
@@ -799,7 +799,7 @@ function ProductEditor({
       const versionPayload = {
         allRegions: values.allRegions,
         autoRenewalAvailable: values.autoRenewalAvailable,
-        capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
+        capitalizationAvailable: values.capitalizationAvailable,
         currencyCode: values.currencyCode,
         earlyTerminationRate,
         earlyTerminationRule: values.earlyTerminationRule,
@@ -1801,7 +1801,14 @@ function ProductEditor({
                   <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.capitalizationAvailable}
-                      onChange={(event) => setField("capitalizationAvailable", event.target.checked)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setValues((prev) => ({
+                          ...prev,
+                          capitalizationAvailable: checked,
+                          rateBands: prev.rateBands.map(band => ({ ...band, effectiveRate: "" }))
+                        }));
+                      }}
                       type="checkbox"
                       style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
@@ -1834,7 +1841,14 @@ function ProductEditor({
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', marginTop: '4px' }}>
                         <input
                           checked={values.includeCapitalizationInRate}
-                          onChange={(event) => setField("includeCapitalizationInRate", event.target.checked)}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setValues((prev) => ({
+                              ...prev,
+                              includeCapitalizationInRate: checked,
+                              rateBands: prev.rateBands.map(band => ({ ...band, effectiveRate: "" }))
+                            }));
+                          }}
                           type="checkbox"
                           style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                         />
