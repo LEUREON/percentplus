@@ -25,7 +25,10 @@ export function calculateNominalIncome({
   }
 
   if (includeCapitalization && effectiveRate) {
-    return Math.round((amount * effectiveRate * termDays) / 36_500);
+    const years = termDays / 365;
+    const apy = effectiveRate / 100;
+    const termYield = Math.pow(1 + apy, years) - 1;
+    return Math.round(amount * termYield);
   }
 
   return Math.round((amount * nominalRate * termDays) / 36_500);

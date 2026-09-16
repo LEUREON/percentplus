@@ -36,7 +36,7 @@ export function calculateEffectiveDepositRate({
   const years = termMonths / 12;
   const periods = periodsPerYear[interestPaymentFrequency as DepositInterestPaymentFrequency];
 
-  if (!capitalizationAvailable || periods === undefined) return rate * years;
+  if (!capitalizationAvailable || periods === undefined) return rate;
 
   const totalPeriods = periods * years;
   const completedPeriods = Math.floor(totalPeriods + Number.EPSILON);
@@ -44,8 +44,12 @@ export function calculateEffectiveDepositRate({
   const periodRate = rate / 100 / periods;
   const capitalizedYield = Math.pow(1 + periodRate, completedPeriods);
   const partialPeriodYield = 1 + periodRate * partialPeriod;
+  const termYield = capitalizedYield * partialPeriodYield - 1;
 
-  return (capitalizedYield * partialPeriodYield - 1) * 100;
+  if (years > 0) {
+    return (Math.pow(1 + termYield, 1 / years) - 1) * 100;
+  }
+  return rate;
 }
 
 export function effectiveDepositRateDecimal(input: EffectiveDepositRateInput): string | null {
