@@ -240,6 +240,31 @@ function paymentFrequency(value: string): string {
   );
 }
 
+function formatOpeningAmount(offer: any): string {
+  const normalized = new Set(offer.openingChannels.map((c: string) => c.toLowerCase()));
+  const primary = offer.openingChannel.toLowerCase();
+  
+  const hasOnline = primary === "any" || primary === "online" || primary === "mobile" || normalized.has("online") || normalized.has("mobile");
+  const hasBranch = primary === "any" || primary === "branch" || normalized.has("branch");
+  
+  const onlineMin = formatCurrency(Number(offer.minAmount), offer.currencyCode);
+  const branchMin = formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode);
+
+  if (hasOnline && hasBranch) {
+    if (onlineMin === branchMin) {
+      return `от ${onlineMin}`;
+    }
+    return `Онлайн от ${onlineMin}, в отделении от ${branchMin}`;
+  }
+  if (hasOnline) {
+    return `от ${onlineMin}`;
+  }
+  if (hasBranch) {
+    return `от ${branchMin}`;
+  }
+  return `от ${onlineMin}`;
+}
+
 function openingMethod(primary: string, channels: string[]): string {
   const normalized = new Set(channels.map((channel) => channel.toLowerCase()));
   const hasOnline = normalized.has("online") || normalized.has("mobile");
@@ -600,7 +625,7 @@ function DepositDetailsDialog({
       icon: "wallet",
       label: "Сумма открытия",
       tone: "info",
-      value: `от ${formatCurrency(item.offer.minAmount, item.offer.currencyCode)}`
+      value: formatOpeningAmount(item.offer)
     },
     {
       description: editorial?.eligibilityNote,

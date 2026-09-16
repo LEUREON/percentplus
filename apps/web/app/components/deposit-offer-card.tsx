@@ -81,14 +81,18 @@ function DepositMinimumFeature({
       <div>
         <small>{label}</small>
         <div className="deposit-minimum-values">
-          <span>
-            <span>Онлайн</span>
-            <strong>{online}</strong>
-          </span>
-          <span>
-            <span>Отделение</span>
-            <strong>{branch}</strong>
-          </span>
+          {online !== "Недоступно" && (
+            <span>
+              <span>Онлайн</span>
+              <strong>{online}</strong>
+            </span>
+          )}
+          {branch !== "Недоступно" && (
+            <span>
+              <span>Отделение</span>
+              <strong>{branch}</strong>
+            </span>
+          )}
         </div>
       </div>
     </div>
