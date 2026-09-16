@@ -161,7 +161,7 @@ function initialRateBandKey(
 }
 
 function rateKindPriority(rateKind: string): number {
-  return { base: 0, conditional: 1, salary: 2, pensioner: 3, promotional: 4 }[rateKind] ?? 5;
+  return { base: 0, conditional: 1, salary: 2, pensioner: 3, premium: 4, promotional: 5 }[rateKind] ?? 5;
 }
 
 function rateChoiceTitle(rateKind: string): string {
@@ -171,7 +171,8 @@ function rateChoiceTitle(rateKind: string): string {
       conditional: "Повышенная ставка",
       promotional: "Специальная ставка",
       salary: "Для зарплатных клиентов",
-      pensioner: "Для пенсионеров"
+      pensioner: "Для пенсионеров",
+      premium: "Для премиум-клиентов"
     }[rateKind] ?? rateKind
   );
 }
@@ -184,7 +185,8 @@ function rateConditionLabel(band: PublicRateBand): string {
       conditional: "При выполнении условий",
       promotional: "Промоусловия",
       salary: "Зарплатный клиент",
-      pensioner: "Пенсионер"
+      pensioner: "Пенсионер",
+      premium: "Премиум-клиент"
     }[band.rateKind] ?? band.rateKind
   );
 }
@@ -207,6 +209,9 @@ function rateChoiceDescription(band: PublicRateBand): string {
   }
   if (band.rateKind === "pensioner") {
     return "Специальная ставка для пенсионеров.";
+  }
+  if (band.rateKind === "premium") {
+    return "Специальная ставка для премиум-клиентов.";
   }
   return rateConditionLabel(band);
 }
