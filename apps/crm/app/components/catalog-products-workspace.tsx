@@ -1302,6 +1302,31 @@ function ProductEditor({
                   </select>
                 </div>
 
+                {/* Выплата процентов */}
+                <div style={{  }}>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Выплата процентов
+                  </label>
+                  <select
+                    onChange={(event) => {
+                      const val = event.target.value as ProductFormValues["interestPaymentFrequency"];
+                      setValues((prev) => ({
+                        ...prev,
+                        interestPaymentFrequency: val,
+                        rateBands: prev.rateBands.map(band => ({ ...band, effectiveRate: "" }))
+                      }));
+                    }}
+                    value={values.interestPaymentFrequency}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
+                  >
+                    <option value="at_maturity">В конце срока</option>
+                    <option value="monthly">Ежемесячно</option>
+                    <option value="quarterly">Ежеквартально</option>
+                    <option value="annually">Ежегодно</option>
+                    <option value="upfront">В начале срока (Авансом)</option>
+                  </select>
+                </div>
+
                 {/* Валюта */}
                 <div>
                   <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
@@ -1631,29 +1656,6 @@ function ProductEditor({
                     />
                   </div>
                 )}
-
-                {/* Выплата процентов */}
-                <div style={{ gridColumn: '1 / -1', marginTop: '8px' }}>
-                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
-                    Выплата процентов
-                  </label>
-                  <select
-                    onChange={(event) =>
-                      setField(
-                        "interestPaymentFrequency",
-                        event.target.value as ProductFormValues["interestPaymentFrequency"]
-                      )
-                    }
-                    value={values.interestPaymentFrequency}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
-                  >
-                    <option value="at_maturity">В конце срока</option>
-                    <option value="monthly">Ежемесячно</option>
-                    <option value="quarterly">Ежеквартально</option>
-                    <option value="annually">Ежегодно</option>
-                    <option value="upfront">В начале срока (Авансом)</option>
-                  </select>
-                </div>
 
                 {/* Досрочное расторжение */}
                 <div style={{ gridColumn: '1 / -1', padding: '20px', background: '#f9fafb', borderRadius: '12px', border: '1px solid #eaeaea', marginTop: '8px' }}>

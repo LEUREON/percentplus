@@ -24,10 +24,12 @@ export function calculateNominalIncome({
     return 0;
   }
 
-  if (includeCapitalization && effectiveRate) {
+  if (includeCapitalization) {
+    // Exact compound interest over the term using nominal rate (assuming monthly for simplicity)
     const years = termDays / 365;
-    const apy = effectiveRate / 100;
-    const termYield = Math.pow(1 + apy, years) - 1;
+    // We approximate capitalization by compounding monthly
+    const periods = 12;
+    const termYield = Math.pow(1 + nominalRate / 100 / periods, periods * years) - 1;
     return Math.round(amount * termYield);
   }
 
