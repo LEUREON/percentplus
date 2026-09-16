@@ -117,7 +117,6 @@ function productView(
     seoTitle: row.seoTitle,
     slug: row.slug,
     status: row.status,
-    summary: row.summary,
     updatedAt: row.updatedAt.toISOString()
   };
 }
@@ -478,7 +477,6 @@ export class CrmCatalogService {
             seoTitle: input.seoTitle,
             slug: input.slug,
             status: input.status,
-            summary: input.summary,
             updatedBy: auth.user.id
           })
           .returning();

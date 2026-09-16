@@ -33,7 +33,6 @@ export function investmentVersionView(
     sourceUrl: row.sourceUrl,
     specialConditions: row.specialConditions,
     submittedAt: row.submittedAt?.toISOString() ?? null,
-    summary: row.summary,
     updatedAt: row.updatedAt.toISOString(),
     validFrom: row.validFrom?.toISOString() ?? null,
     validTo: row.validTo?.toISOString() ?? null,

@@ -45,7 +45,6 @@ export interface CrmDepositProduct {
   seoTitle: string | null;
   slug: string;
   status: string;
-  summary: string | null;
   updatedAt: string;
 }
 
@@ -92,7 +91,6 @@ export interface CrmInvestmentProductVersion {
   sourceUrl: string;
   specialConditions: string | null;
   submittedAt: string | null;
-  summary: string | null;
   updatedAt: string;
   validFrom: string | null;
   validTo: string | null;

@@ -90,7 +90,6 @@ interface ProductFormValues {
   sourceCheckedAt: string;
   sourceUrl: string;
   specialConditions: string;
-  summary: string;
   autoRenewalConditionText: string;
   premiumOnly: boolean;
   productLinks: { label: string; url: string; key: string; isPrimary?: boolean }[];
@@ -457,7 +456,6 @@ function initialValues(
     sourceCheckedAt: version?.sourceCheckedAt ? dateInputValue(version.sourceCheckedAt) : "",
     sourceUrl: version?.sourceUrl ?? "",
     specialConditions: version?.specialConditions ?? "",
-    summary: sourceProduct?.summary ?? "",
     premiumOnly: version?.premiumOnly ?? false,
     productLinks: version?.productLinks?.map((link: any, i: number) => ({ ...link, key: `link-${Date.now()}-${i}` })) ?? [],
     capitalizationConditionText: version?.capitalizationConditionText ?? "",
@@ -928,8 +926,7 @@ function ProductEditor({
               seoDescription: values.seoDescription.trim() || null,
               seoTitle: values.seoTitle.trim() || null,
               slug: values.slug,
-              status: "active",
-              summary: values.summary.trim() || null
+              status: "active"
             }),
             method: "POST"
           },
@@ -948,8 +945,7 @@ function ProductEditor({
               seoDescription: values.seoDescription.trim() || null,
               seoTitle: values.seoTitle.trim() || null,
               slug: values.slug,
-              status: "active",
-              summary: values.summary.trim() || null
+              status: "active"
             }),
             method: "PATCH"
           },
@@ -2956,9 +2952,9 @@ export function CatalogProductsWorkspace({
                 </div>
 
                 {/* Summary */}
-                {product.summary && (
+                {product.seoDescription && (
                   <p style={{ margin: 0, fontSize: '14px', color: '#4b5563', lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                    {product.summary}
+                    {product.seoDescription}
                   </p>
                 )}
 

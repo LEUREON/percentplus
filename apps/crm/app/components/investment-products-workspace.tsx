@@ -30,7 +30,6 @@ interface InvestmentFormValues {
   slug: string;
   sourceUrl: string;
   specialConditions: string;
-  summary: string;
 }
 
 const transliteration: Record<string, string> = {
@@ -106,8 +105,7 @@ function initialValues(
     riskLevel: version?.riskLevel ?? "medium",
     slug: product?.slug ?? "",
     sourceUrl: version?.sourceUrl ?? "",
-    specialConditions: version?.specialConditions ?? "",
-    summary: version?.summary ?? ""
+    specialConditions: version?.specialConditions ?? ""
   };
 }
 
@@ -204,7 +202,7 @@ function InvestmentEditor({
         riskLevel: values.riskLevel,
         sourceUrl: values.sourceUrl.trim(),
         specialConditions: values.specialConditions.trim() || null,
-        summary: values.summary.trim() || null
+        
       };
       await apiRequest<CrmInvestmentProduct>(
         product === null
@@ -396,14 +394,6 @@ function InvestmentEditor({
                   pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                   required
                   value={values.slug}
-                />
-              </label>
-              <label className="catalog-form-field--wide">
-                Краткое описание
-                <textarea
-                  onChange={(event) => setField("summary", event.target.value)}
-                  rows={2}
-                  value={values.summary}
                 />
               </label>
               <label className="catalog-form-field--wide">

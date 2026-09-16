@@ -5,7 +5,7 @@ export const PREMIUM_DEPOSIT_THRESHOLD = 3_000_000;
 export function isPremiumDepositOffer(item: PublicDepositOfferListItem): boolean {
   const offerText = [
     item.product.name,
-    item.product.summary,
+    item.product.seoDescription,
     item.offer.conditionTitle,
     item.offer.specialConditions,
     ...item.offer.conditions.flatMap((condition) => [condition.title, condition.description])

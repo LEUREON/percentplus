@@ -58,7 +58,6 @@ function copyVersionValues(row: typeof investmentProductVersions.$inferSelect) {
     sourceCheckedAt: row.sourceCheckedAt,
     sourceUrl: row.sourceUrl,
     specialConditions: row.specialConditions,
-    summary: row.summary
   };
 }
 

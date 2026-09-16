@@ -29,7 +29,6 @@ export interface ProductCreateInput {
   seoTitle?: string | null | undefined;
   slug: string;
   status?: "active" | "draft" | undefined;
-  summary?: string | null | undefined;
 }
 
 export type ProductPatchInput = Partial<Omit<ProductCreateInput, "bankPublicId">> & {
@@ -53,7 +52,6 @@ export interface InvestmentVersionValuesInput {
   riskLevel: "high" | "low" | "medium";
   sourceUrl: string;
   specialConditions?: string | null | undefined;
-  summary?: string | null | undefined;
 }
 
 export interface InvestmentProductCreateInput extends InvestmentVersionValuesInput {
@@ -361,7 +359,6 @@ export function parseProductCreate(bodyValue: unknown): ProductCreateInput {
     seoTitle: optionalString(body, "seoTitle", 250),
     slug: slug(body),
     status: status(body),
-    summary: optionalString(body, "summary", 1_000)
   };
 }
 
@@ -384,7 +381,6 @@ export function parseProductPatch(bodyValue: unknown): ProductPatchInput {
     "seoTitle",
     "slug",
     "status",
-    "summary"
   ] as const) {
     if (body[field] !== undefined) {
       Object.assign(result, { [field]: parsed[field] });
@@ -448,7 +444,6 @@ export function parseInvestmentProductCreate(bodyValue: unknown): InvestmentProd
     slug: slug(body),
     sourceUrl: httpUrl(body, "sourceUrl"),
     specialConditions: optionalString(body, "specialConditions", 10_000),
-    summary: optionalString(body, "summary", 1_000)
   };
 }
 
@@ -489,7 +484,6 @@ export function parseInvestmentVersionPatch(bodyValue: unknown): InvestmentVersi
     "riskLevel",
     "sourceUrl",
     "specialConditions",
-    "summary"
   ] as const) {
     if (body[field] !== undefined) Object.assign(result, { [field]: parsed[field] });
   }

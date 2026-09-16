@@ -1,0 +1,55 @@
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+
+function ProductStatus({ status }: { status: string }) {
+  return (
+    <span className={`catalog-admin-status catalog-admin-status--${status}`}>
+      {statusLabels[status] ?? status}
+    </span>
+  );
+}
+
+function requestCatalogData() {
+  return Promise.all([
+    apiRequest<CrmListResponse<CrmBank>>("/crm/banks"),
+    apiRequest<CrmListResponse<CrmDepositProduct>>("/crm/deposit-products"),
+    apiRequest<CrmListResponse<CrmDepositOffer>>("/crm/deposit-offers")
+  ]);
+}
+
+function ProductEditor({
+  banks,
+  context,
+  currentUser,
+  onCancel,
+  onDelete,
+  onSaved,
+  onTemplateSelect,
+  products,
+  csrfToken
+}: {
+  banks: CrmBank[];
+  context: EditorContext;
+  currentUser: CrmAuthenticatedUser;
+  onCancel: () => void;
+  onDelete: (product: CrmDepositProduct) => Promise<void>;
+  onSaved: (message: string) => Promise<void>;
+  onTemplateSelect: (productPublicId: string) => Promise<void>;
+  products: CrmDepositProduct[];
+  csrfToken: string;
+}) {
+  const [formValues, setValues] = useState(() =>
+    initialValues(banks, context.product, context.version, context.templateProduct)
+  );
+  const values = { ...formValues, ...rateBounds(formValues.rateBands) };
+  const progress = useRef({
+    product: context.product,

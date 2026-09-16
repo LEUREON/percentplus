@@ -37,7 +37,6 @@ export async function generateMetadata({ params }: DepositPageProps): Promise<Me
     alternates: { canonical: `/deposits/${deposit.publicId}` },
     description:
       deposit.product.seoDescription ??
-      deposit.product.summary ??
       deposit.product.description ??
       undefined,
     title: deposit.product.seoTitle ?? `${deposit.product.name} — ${deposit.bank.name}`
@@ -174,7 +173,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
   };
   const conditions = details.conditions;
   const summary =
-    deposit.product.summary ??
+    deposit.product.seoDescription ??
     deposit.product.description ??
     "Сравните тарифы по срокам и сумме и проверьте все условия перед оформлением.";
   const structuredData = {

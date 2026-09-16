@@ -35,7 +35,7 @@ interface ReferenceDeposit {
   slug: string;
   sourceUrl: string;
   specialConditions: string | null;
-  summary: string;
+  seoDescription: string;
 }
 
 const pairedRates = (
@@ -96,7 +96,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "letniy-dokhod",
     sourceUrl: "https://sovcombank.ru/apply/vklady/vygodnyj/",
     specialConditions: "Для максимальной ставки нужны ПДС и активная карта Халва.",
-    summary: "Вклад с тарифной сеткой по срокам и надбавкой при выполнении условий."
+    seoDescription: "Вклад с тарифной сеткой по срокам и надбавкой при выполнении условий."
   },
   {
     bank: {
@@ -131,7 +131,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "vklad-optimalnyy",
     sourceUrl: "https://sovcombank.ru/apply/vklady/optimalnyy/",
     specialConditions: null,
-    summary: "Классический сберегательный вклад с капитализацией процентов."
+    seoDescription: "Классический сберегательный вклад с капитализацией процентов."
   },
 
   // ── 2. АЛЬФА-БАНК ──
@@ -172,7 +172,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "alfa-vklad-klyuchevoy",
     sourceUrl: "https://alfabank.ru/make-money/deposits/alfa-key-deposit/",
     specialConditions: "Ставка привязана к ключевой ставке Банка России.",
-    summary: "Вклад с плавающей доходностью, привязанной к ключевой ставке."
+    seoDescription: "Вклад с плавающей доходностью, привязанной к ключевой ставке."
   },
   {
     bank: {
@@ -207,7 +207,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "alfa-vklad-maksimalnyy",
     sourceUrl: "https://alfabank.ru/make-money/deposits/alfa-deposit/",
     specialConditions: null,
-    summary: "Вклад с максимальной фиксированной ставкой на выбранный срок."
+    seoDescription: "Вклад с максимальной фиксированной ставкой на выбранный срок."
   },
   {
     bank: {
@@ -239,7 +239,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "alfa-schet",
     sourceUrl: "https://alfabank.ru/make-money/savings-account/",
     specialConditions: "Приветственная ставка действует первые 2 месяца.",
-    summary: "Накопительный счет с высоким процентом и гибким распоряжением деньгами."
+    seoDescription: "Накопительный счет с высоким процентом и гибким распоряжением деньгами."
   },
 
   // ── 3. ГАЗПРОМБАНК ──
@@ -291,7 +291,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "novye-dengi",
     sourceUrl: "https://www.gazprombank.ru/personal/increase/deposits/detail/7582023/",
     specialConditions: "Повышенная ставка применяется к новым деньгам.",
-    summary: "Вклад с отдельными базовыми ставками и надбавкой для новых средств."
+    seoDescription: "Вклад с отдельными базовыми ставками и надбавкой для новых средств."
   },
   {
     bank: {
@@ -326,7 +326,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "v-plyuse",
     sourceUrl: "https://www.gazprombank.ru/personal/increase/deposits/detail/v-plyuse/",
     specialConditions: null,
-    summary: "Надежный вклад с ежемесячной капитализацией на любые сроки."
+    seoDescription: "Надежный вклад с ежемесячной капитализацией на любые сроки."
   },
   {
     bank: {
@@ -358,7 +358,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "nakopitelnyy-schet-gpb",
     sourceUrl: "https://www.gazprombank.ru/personal/increase/deposits/detail/nakopitelnyy-schet/",
     specialConditions: "Промо-ставка действует в первые месяцы.",
-    summary: "Гибкий накопительный счет с высоким процентом и снятием денег."
+    seoDescription: "Гибкий накопительный счет с высоким процентом и снятием денег."
   },
 
   // ── 4. БАНК ВТБ ──
@@ -401,7 +401,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "vtb-vklad",
     sourceUrl: "https://www.vtb.ru/personal/vklady-i-scheta/vtb-vklad-r/",
     specialConditions: "Надбавка за новые деньги.",
-    summary: "Срочный вклад с отдельной сеткой базовых ставок и ставок для новых денег."
+    seoDescription: "Срочный вклад с отдельной сеткой базовых ставок и ставок для новых денег."
   },
   {
     bank: { name: "Банк ВТБ", shortName: "ВТБ", slug: "vtb", website: "https://www.vtb.ru" },
@@ -428,7 +428,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "vtb-nakopitelnyy-schet",
     sourceUrl: "https://www.vtb.ru/personal/vklady-i-scheta/nakopitelny-schet/",
     specialConditions: "Высокая ставка на ежедневный остаток.",
-    summary: "Накопительный счет ВТБ с пополнением и снятием в любой момент."
+    seoDescription: "Накопительный счет ВТБ с пополнением и снятием в любой момент."
   },
 
   // ── 5. Т-БАНК ──
@@ -461,7 +461,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "smartvklad",
     sourceUrl: "https://www.tbank.ru/savings/deposit/tariffs/",
     specialConditions: null,
-    summary: "Дистанционный вклад с отдельными ставками для пополняемого варианта."
+    seoDescription: "Дистанционный вклад с отдельными ставками для пополняемого варианта."
   },
 
   // ── 6. РОССЕЛЬХОЗБАНК ──
@@ -500,7 +500,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "svoy-vklad",
     sourceUrl: "https://www.rshb.ru/natural/deposits/svoy-deposit",
     specialConditions: "Повышенная ставка новому вкладчику.",
-    summary: "Вклад с надбавкой для клиента без действующих счетов."
+    seoDescription: "Вклад с надбавкой для клиента без действующих счетов."
   },
 
   // ── 7. СБЕРБАНК ──
@@ -543,7 +543,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "luchshiy-protsent",
     sourceUrl: "https://www.sberbank.ru/ru/person/contributions/deposits/luchshiy_perc",
     specialConditions: "Максимальный процент для средств из других банков.",
-    summary: "Вклад СберБанка с максимальной ставкой на новые деньги."
+    seoDescription: "Вклад СберБанка с максимальной ставкой на новые деньги."
   },
   {
     bank: {
@@ -580,7 +580,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "sbervklad-klassicheskiy",
     sourceUrl: "https://www.sberbank.ru/ru/person/contributions/deposits/sbervklad",
     specialConditions: null,
-    summary: "Пополняемый вклад СберБанка с капитализацией процентов."
+    seoDescription: "Пополняемый вклад СберБанка с капитализацией процентов."
   },
   {
     bank: {
@@ -613,7 +613,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "sber-nakopitelnyy-schet",
     sourceUrl: "https://www.sberbank.ru/ru/person/contributions/deposits/nakopitelnyy_schet",
     specialConditions: "Проценты начисляются ежедневно.",
-    summary: "Накопительный счет Сбера с постоянным доступом к накоплениям."
+    seoDescription: "Накопительный счет Сбера с постоянным доступом к накоплениям."
   },
 
   // ── 8. ПРЕМИАЛЬНЫЕ ПРОДУКТЫ ──
@@ -653,7 +653,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "vtb-vklad-privilegiya",
     sourceUrl: "https://www.vtb.ru/privilegia/premialnye-produkty/vtb-vklad-r/",
     specialConditions: "Только для клиентов с пакетом премиального обслуживания ВТБ Привилегия.",
-    summary: "Премиальный вклад ВТБ с надбавкой за пакет услуг Привилегия."
+    seoDescription: "Премиальный вклад ВТБ с надбавкой за пакет услуг Привилегия."
   },
   {
     bank: { name: "Банк ВТБ", shortName: "ВТБ", slug: "vtb", website: "https://www.vtb.ru" },
@@ -685,7 +685,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "vtb-schet-privilegiya",
     sourceUrl: "https://www.vtb.ru/privilegia/premialnye-produkty/vtb-schet/",
     specialConditions: "Накопительный счёт для клиентов премиального обслуживания ВТБ Привилегия.",
-    summary: "Премиальный накопительный счёт ВТБ с повышенной ставкой и свободным доступом к деньгам."
+    seoDescription: "Премиальный накопительный счёт ВТБ с повышенной ставкой и свободным доступом к деньгам."
   },
   {
     bank: {
@@ -727,7 +727,7 @@ const deposits: ReferenceDeposit[] = [
     slug: "alfa-vklad-a-club",
     sourceUrl: "https://alfabank.ru/retail/tariffs/tab2/",
     specialConditions: "Только для клиентов премиального обслуживания А-Клуб.",
-    summary: "Премиальный Альфа-Вклад с отдельной тарифной сеткой для клиентов А-Клуба."
+    seoDescription: "Премиальный Альфа-Вклад с отдельной тарифной сеткой для клиентов А-Клуба."
   }
 ];
 
@@ -849,7 +849,7 @@ async function seed(): Promise<void> {
         set name = excluded.name, summary = excluded.summary, product_type = excluded.product_type, status = 'active'
         returning id
       `,
-        [bankId, item.name, item.slug, item.summary, item.productType ?? "deposit"]
+        [bankId, item.name, item.slug, item.seoDescription, item.productType ?? "deposit"]
       );
       const productId =
         productResult.rows[0]?.id ??

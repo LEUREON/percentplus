@@ -419,7 +419,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     displayItems = displayItems.filter((item) => {
       const segmentText = [
         item.product.name,
-        item.product.summary,
+        item.product.seoDescription,
         item.offer.conditionTitle,
         item.offer.specialConditions,
         ...item.offer.conditions.flatMap((condition) => [condition.title, condition.description])

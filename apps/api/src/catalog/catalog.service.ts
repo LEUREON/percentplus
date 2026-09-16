@@ -97,7 +97,6 @@ interface OfferRow {
   productSeoDescription: string | null;
   productSeoTitle: string | null;
   productSlug: string;
-  productSummary: string | null;
   productType: string;
   replenishmentAvailable: boolean;
   residentOnly: boolean;
@@ -792,7 +791,7 @@ export class CatalogService {
         productId: depositProducts.id,
         publicId: depositProducts.publicId,
         slug: depositProducts.slug,
-        summary: depositProducts.summary
+        seoDescription: depositProducts.seoDescription
       })
       .from(depositProducts)
       .innerJoin(banks, eq(banks.id, depositProducts.bankId))
@@ -842,7 +841,7 @@ export class CatalogService {
       ),
       publicId: product.publicId,
       slug: product.slug,
-      summary: product.summary
+      seoDescription: product.seoDescription
     };
   }
 
@@ -1074,7 +1073,6 @@ export class CatalogService {
         productSeoDescription: depositProducts.seoDescription,
         productSeoTitle: depositProducts.seoTitle,
         productSlug: depositProducts.slug,
-        productSummary: depositProducts.summary,
         productType: depositProducts.productType,
         replenishmentAvailable: depositOfferVersions.replenishmentAvailable,
         residentOnly: depositOfferVersions.residentOnly,
@@ -1219,8 +1217,7 @@ export class CatalogService {
         replenishmentAvailable: row.replenishmentAvailable,
         sourceNeedsReview: row.sourceNeedsReview,
         sourceUrl: requirePublishedString(row.sourceUrl, "source_url"),
-        productLinks: Array.isArray(row.productLinks) ? row.productLinks : [],
-        specialConditions: row.specialConditions,
+          specialConditions: row.specialConditions,
         premium: row.premium,
         premiumOnly: row.premiumOnly,
         minAmountOffline: row.minAmountOffline,
@@ -1242,7 +1239,7 @@ export class CatalogService {
         name: row.productName,
         productType: row.productType as PublicDepositOfferListItem["product"]["productType"],
         slug: row.productSlug,
-        summary: row.productSummary
+        seoDescription: row.productSeoDescription
       },
       publicId: row.offerPublicId,
       slug: row.offerSlug
@@ -1345,7 +1342,7 @@ export class CatalogService {
       sourceCheckedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
       sourceUrl: row.sourceUrl,
       specialConditions: row.specialConditions,
-      summary: row.summary
+      seoDescription: null
     };
   }
 }
