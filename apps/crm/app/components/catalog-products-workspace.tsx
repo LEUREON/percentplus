@@ -689,6 +689,17 @@ function ProductEditor({
     }));
   }
 
+  function setPrimaryLink(index: number) {
+    setValues((current) => {
+      const next = { ...current };
+      next.productLinks = next.productLinks.map((link, i) => ({
+        ...link,
+        isPrimary: i === index
+      }));
+      return next;
+    });
+  }
+
   function setProductLink(index: number, key: keyof ProductFormValues["productLinks"][number], value: string) {
     setValues((current) => {
       const next = { ...current };
@@ -2225,10 +2236,7 @@ function ProductEditor({
                               type="radio" 
                               name="primaryButton"
                               checked={link.isPrimary || (index === 0 && !values.productLinks.some(l => l.isPrimary))}
-                              onChange={() => {
-                                const newLinks = values.productLinks.map((l, i) => ({ ...l, isPrimary: i === index }));
-                                setField("productLinks", newLinks);
-                              }}
+                              onChange={() => setPrimaryLink(index)}
                               style={{ width: '16px', height: '16px', accentColor: '#16a34a', cursor: 'pointer' }}
                             />
                             <span style={{ fontSize: '13px', color: '#374151', fontWeight: 500 }}>Отображать на маленькой карточке</span>
