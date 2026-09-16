@@ -1573,20 +1573,39 @@ function ProductEditor({
                           </div>
                         )}
 
-                        {band.rateKind === "custom" && (
-                          <div>
-                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
-                              Название типа ставки (Свой вариант)
-                            </label>
-                            <input
-                              maxLength={200}
-                              onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
-                              placeholder="Например: Для участников акции"
-                              value={band.conditionGroup}
-                              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
-                            />
-                          </div>
-                        )}
+                        {band.rateKind === "custom" && (() => {
+                          const parts = (band.conditionGroup || "").split("|#|");
+                          const customTitle = parts[0] || "";
+                          const customDesc = parts[1] || "";
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                              <div>
+                                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                                  Заголовок (Свой вариант)
+                                </label>
+                                <input
+                                  maxLength={100}
+                                  onChange={(event) => setRateBand(index, "conditionGroup", event.target.value + "|#|" + customDesc)}
+                                  placeholder="Например: Повышенная ставка"
+                                  value={customTitle}
+                                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                                  Описание (Свой вариант)
+                                </label>
+                                <input
+                                  maxLength={150}
+                                  onChange={(event) => setRateBand(index, "conditionGroup", customTitle + "|#|" + event.target.value)}
+                                  placeholder="Например: Доступна для всех участников осенней акции"
+                                  value={customDesc}
+                                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

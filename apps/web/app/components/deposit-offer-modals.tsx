@@ -164,7 +164,10 @@ function rateKindPriority(rateKind: string): number {
   return { base: 0, conditional: 1, salary: 2, pensioner: 3, premium: 4, promotional: 5 }[rateKind] ?? 5;
 }
 
-function rateChoiceTitle(rateKind: string): string {
+function rateChoiceTitle(band: PublicRateBand): string {
+  if (band.rateKind === "custom" && band.conditionGroup) {
+    return band.conditionGroup.split("|#|")[0] || "Своя ставка";
+  }
   return (
     {
       base: "Без дополнительных условий",
@@ -173,12 +176,12 @@ function rateChoiceTitle(rateKind: string): string {
       salary: "Для зарплатных клиентов",
       pensioner: "Для пенсионеров",
       premium: "Для премиум-клиентов"
-    }[rateKind] ?? rateKind
+    }[band.rateKind] ?? band.rateKind
   );
 }
 
 function rateConditionLabel(band: PublicRateBand): string {
-  if (band.conditionGroup?.trim()) return band.conditionGroup;
+  if (band.conditionGroup?.trim()) return band.conditionGroup.split("|#|")[0] || "";
   return (
     {
       base: "Базовая ставка",
@@ -210,6 +213,11 @@ function amountFitsRateBand(amount: number, band: PublicRateBand): boolean {
 }
 
 function rateChoiceDescription(band: PublicRateBand): string {
+  if (band.rateKind === "custom" && band.conditionGroup) {
+    const parts = band.conditionGroup.split("|#|");
+    if (parts.length > 1) return parts[1] || "";
+    return "";
+  }
   if (band.conditionGroup?.trim()) return band.conditionGroup;
   
   if (band.rateKind === "base") {
@@ -964,7 +972,7 @@ function DepositDetailsDialog({
                           >
                             <span aria-hidden="true" className="deposit-rate-choice-radio" />
                             <span className="deposit-rate-choice-copy">
-                              <strong>{rateChoiceTitle(band.rateKind)}</strong>
+                              <strong>{rateChoiceTitle(band)}</strong>
                               <small>{rateChoiceDescription(band)}</small>
                             </span>
                             <span className="deposit-rate-choice-value">
