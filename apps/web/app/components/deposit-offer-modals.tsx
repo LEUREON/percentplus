@@ -244,15 +244,17 @@ function paymentFrequency(value: string): string {
 function formatMaxAmount(offer: any): React.ReactNode {
   const kinds: Record<string, string> = {
     base: "Базовая",
-    premium: "Премиум",
-    salary: "Зарплатная",
-    pension: "Пенсионная",
-    new_client: "Новый клиент"
+    conditional: "При выполнении условий",
+    premium: "Премиум клиентам",
+    salary: "Зарплатным клиентам",
+    pensioner: "Пенсионерам",
+    promotional: "Промо",
+    new_client: "Новым клиентам"
   };
 
   const maxByKind = new Map<string, { hasNull: boolean; max: number }>();
   for (const rate of (offer.rates || [])) {
-    const kindName = kinds[rate.rateKind] || "Базовая";
+    const kindName = rate.rateKind === "custom" ? (rate.conditionGroup || "Свой вариант") : (kinds[rate.rateKind] || "Базовая");
     const current = maxByKind.get(kindName) || { hasNull: false, max: 0 };
     if (rate.amountTo === null) {
       current.hasNull = true;
