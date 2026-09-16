@@ -402,9 +402,9 @@ function initialValues(
     currencyCode: version?.currencyCode ?? "RUB",
     allRegions: version?.allRegions ?? false,
     autoRenewalAvailable: version?.autoRenewalAvailable ?? false,
-    autoRenewalConditionText: details.autoRenewalConditionText,
+    autoRenewalConditionText: version?.autoRenewalConditionText ?? details.autoRenewalConditionText,
     bankPublicId: sourceProduct?.bank.publicId ?? "",
-    minAmountOffline: details.minAmountOffline,
+    minAmountOffline: version?.minAmountOffline ?? details.minAmountOffline,
     capitalizationAvailable: version?.capitalizationAvailable ?? false,
     categoryLabel:
       details.categoryLabel ||
@@ -414,7 +414,7 @@ function initialValues(
     conditionLabel: details.conditionLabel,
     conditions: version?.conditions?.length ? version.conditions.map((c, i) => ({ ...c, key: String(i) })) : details.conditions,
     description: sourceProduct?.description ?? "",
-    earlyTerminationText: details.earlyTerminationText,
+    earlyTerminationText: version?.earlyTerminationText ?? details.earlyTerminationText,
     earlyTerminationRate: version?.earlyTerminationRate ?? "",
     earlyTerminationRule:
       (version?.earlyTerminationRule as ProductFormValues["earlyTerminationRule"] | undefined) ??
@@ -437,18 +437,18 @@ function initialValues(
       (version?.openingChannel as ProductFormValues["openingChannel"] | undefined) ?? "online",
     openingNote: details.openingNote,
     partialWithdrawalAvailable: version?.partialWithdrawalAvailable ?? false,
-    partialWithdrawalConditionText: details.partialWithdrawalConditionText,
+    partialWithdrawalConditionText: version?.partialWithdrawalConditionText ?? details.partialWithdrawalConditionText,
     productType: sourceProduct?.productType ?? "deposit",
     rateBands:
       version !== null && version.rateBands.length > 0
         ? version.rateBands.map((item, index) => rateBandValues(item, fallback, index))
         : [rateBandValues(undefined, fallback, 0)],
     replenishmentAvailable: version?.replenishmentAvailable ?? false,
-    replenishmentConditionText: details.replenishmentConditionText,
+    replenishmentConditionText: version?.replenishmentConditionText ?? details.replenishmentConditionText,
     residentOnly: version?.residentOnly ?? false,
-    pensionersAllowed: details.audiences.pension ?? false,
-    premium: details.audiences.premium ?? false,
-    salaryClientsAllowed: details.audiences.salary ?? false,
+    pensionersAllowed: version?.pensionersAllowed ?? details.audiences.pension ?? false,
+    premium: version?.premium ?? details.audiences.premium ?? false,
+    salaryClientsAllowed: version?.salaryClientsAllowed ?? details.audiences.salary ?? false,
     showEffectiveRate: version?.showEffectiveRate ?? details.showEffectiveRate ?? false,
     seoDescription: sourceProduct?.seoDescription ?? "",
     seoTitle: sourceProduct?.seoTitle ?? "",
