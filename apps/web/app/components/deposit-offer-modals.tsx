@@ -210,6 +210,8 @@ function amountFitsRateBand(amount: number, band: PublicRateBand): boolean {
 }
 
 function rateChoiceDescription(band: PublicRateBand): string {
+  if (band.conditionGroup?.trim()) return band.conditionGroup;
+  
   if (band.rateKind === "base") {
     return "Подходит, если не хотите выполнять дополнительные требования.";
   }
