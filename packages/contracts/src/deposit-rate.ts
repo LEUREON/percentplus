@@ -31,16 +31,29 @@ export function calculateEffectiveDepositRate({
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
     return null;
   }
+  
+  if (!termDays || termDays <= 0) return rate;
+  const years = termDays / 365;
 
-  if (!capitalizationAvailable) return rate;
+  const p = rate / 100;
+  let termYield = 0;
 
-  let periods = 1;
-  if (interestPaymentFrequency === 'monthly' || interestPaymentFrequency === 'at_maturity') periods = 12;
-  else if (interestPaymentFrequency === 'quarterly') periods = 4;
-  else if (interestPaymentFrequency === 'annually') periods = 1;
-  else return rate;
+  if (!capitalizationAvailable) {
+    // Simple interest over the exact term
+    termYield = p * years;
+  } else {
+    // Compound interest
+    let periodsPerYear = 12; // Default to monthly compounding
+    if (interestPaymentFrequency === 'quarterly') periodsPerYear = 4;
+    else if (interestPaymentFrequency === 'annually') periodsPerYear = 1;
+    
+    // Calculate the exact compound yield over the term
+    termYield = Math.pow(1 + p / periodsPerYear, periodsPerYear * years) - 1;
+  }
 
-  return (Math.pow(1 + rate / 100 / periods, periods) - 1) * 100;
+  // Annualize the term yield to get the standard Effective Rate (ЕСВ/ПСК)
+  const esv = (Math.pow(1 + termYield, 1 / years) - 1) * 100;
+  return esv;
 }
 
 export function effectiveDepositRateDecimal(input: EffectiveDepositRateInput): string | null {
