@@ -35,7 +35,7 @@ export function calculateEffectiveDepositRate({
   if (!capitalizationAvailable) return rate;
 
   let periods = 1;
-  if (interestPaymentFrequency === 'monthly') periods = 12;
+  if (interestPaymentFrequency === 'monthly' || interestPaymentFrequency === 'at_maturity') periods = 12;
   else if (interestPaymentFrequency === 'quarterly') periods = 4;
   else if (interestPaymentFrequency === 'annually') periods = 1;
   else return rate;
