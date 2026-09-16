@@ -167,6 +167,9 @@ export class CrmOfferVersionsService {
         .where(eq(depositOfferVersions.depositOfferId, offer.id));
       const versionNumber = numberRows[0]?.next ?? 1;
       const { conditions, ...versionData } = input;
+      const extraConditionsForLegacy = (versionData.extraConditions as any) || {};
+      extraConditionsForLegacy.conditions = conditions;
+      versionData.extraConditions = extraConditionsForLegacy;
       const inserted = await transaction
         .insert(depositOfferVersions)
         .values({
@@ -239,6 +242,9 @@ export class CrmOfferVersionsService {
     }
 
     const { revision, conditions, ...changes } = input;
+    const extraConditionsForLegacy = (changes.extraConditions as any) || {};
+    extraConditionsForLegacy.conditions = conditions;
+    changes.extraConditions = extraConditionsForLegacy;
     const updated = await this.connection.database.transaction(async (transaction) => {
       const rows = await transaction
         .update(depositOfferVersions)
