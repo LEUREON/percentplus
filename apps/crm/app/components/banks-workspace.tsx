@@ -690,7 +690,18 @@ export function BanksWorkspace({
           </label>
         </div>
         {canWrite ? (
-          <button className="primary-button" onClick={() => showEditor("new")} type="button">
+          <button
+            className="primary-button"
+            onClick={() => showEditor("new")}
+            style={{
+              padding: "0 24px",
+              minHeight: "46px",
+              fontSize: "14px",
+              borderRadius: "24px",
+              boxShadow: "0 4px 12px rgba(88,167,107,0.2)"
+            }}
+            type="button"
+          >
             ＋ Добавить банк
           </button>
         ) : null}

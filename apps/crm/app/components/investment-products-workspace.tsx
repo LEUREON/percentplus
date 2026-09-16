@@ -748,7 +748,18 @@ export function InvestmentProductsWorkspace({
           <span>•</span> На проверке: {summary.inReview} <span>•</span> Черновиков: {summary.drafts}
         </p>
         {canWrite ? (
-          <button className="primary-button" onClick={() => setEditor("new")} type="button">
+          <button
+            className="primary-button"
+            onClick={() => setEditor("new")}
+            style={{
+              padding: "0 24px",
+              minHeight: "46px",
+              fontSize: "14px",
+              borderRadius: "24px",
+              boxShadow: "0 4px 12px rgba(88,167,107,0.2)"
+            }}
+            type="button"
+          >
             ＋ Добавить инвестиционный продукт
           </button>
         ) : null}
