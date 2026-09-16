@@ -348,11 +348,11 @@ function rateBandValues(
 
 function automaticEffectiveRate(
   band: RateBandFormValues,
-  values: Pick<ProductFormValues, "capitalizationAvailable" | "interestPaymentFrequency">
+  values: Pick<ProductFormValues, "capitalizationAvailable" | "interestPaymentFrequency" | "includeCapitalizationInRate">
 ): string {
   return (
     effectiveDepositRateDecimal({
-      capitalizationAvailable: values.capitalizationAvailable,
+      capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
       interestPaymentFrequency: values.interestPaymentFrequency,
       nominalRate: band.nominalRate.replace(",", "."),
       termDays: Number(band.termToDays)
@@ -799,7 +799,7 @@ function ProductEditor({
       const versionPayload = {
         allRegions: values.allRegions,
         autoRenewalAvailable: values.autoRenewalAvailable,
-        capitalizationAvailable: values.capitalizationAvailable,
+        capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
         currencyCode: values.currencyCode,
         earlyTerminationRate,
         earlyTerminationRule: values.earlyTerminationRule,

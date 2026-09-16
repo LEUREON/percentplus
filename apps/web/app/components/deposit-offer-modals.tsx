@@ -640,7 +640,9 @@ function DepositDetailsDialog({
   const income = calculateNominalIncome({
     amount,
     nominalRate: rate,
-    termDays: calculationTermDays
+    termDays: calculationTermDays,
+    includeCapitalization: item.offer.includeCapitalizationInRate,
+    effectiveRate: effectiveRate
   });
   const tax = calculateDepositTaxEstimate({
     currencyCode: item.offer.currencyCode,
