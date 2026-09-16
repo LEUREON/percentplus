@@ -431,7 +431,7 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     partialWithdrawalHasAddl: optionalBoolean(body, "partialWithdrawalHasAddl"),
     capitalizationHasAddl: optionalBoolean(body, "capitalizationHasAddl"),
     autoRenewalHasAddl: optionalBoolean(body, "autoRenewalHasAddl"),
-    capitalizationInterval: optionalInteger(body, "capitalizationInterval", 1, 120),
+    capitalizationInterval: optionalInteger(body, "capitalizationInterval", 1, 4000),
     includeCapitalizationInRate: optionalBoolean(body, "includeCapitalizationInRate"),
     salaryClientsAllowed: optionalBoolean(body, "salaryClientsAllowed"),
     pensionersAllowed: optionalBoolean(body, "pensionersAllowed"),

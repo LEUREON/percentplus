@@ -967,7 +967,7 @@ function ProductEditor({
         partialWithdrawalHasAddl: values.partialWithdrawalHasAddl,
         capitalizationHasAddl: values.capitalizationHasAddl,
         autoRenewalHasAddl: values.autoRenewalHasAddl,
-        capitalizationInterval: values.capitalizationInterval.trim().length === 0 ? null : Number(values.capitalizationInterval),
+        capitalizationInterval: values.capitalizationInterval.trim().length === 0 ? undefined : Number(values.capitalizationInterval),
         includeCapitalizationInRate: values.includeCapitalizationInRate,
         salaryClientsAllowed: values.salaryClientsAllowed,
         pensionersAllowed: values.pensionersAllowed,
