@@ -36,7 +36,7 @@ export interface VersionValuesInput {
   specialConditions?: string | null | undefined;
   premium?: boolean | undefined;
   premiumOnly?: boolean | undefined;
-  productLinks?: { label: string; url: string }[] | undefined;
+  productLinks?: { label: string; url: string; isPrimary?: boolean }[] | undefined;
   showEffectiveRate?: boolean | undefined;
   replenishmentConditionText?: string | null | undefined;
   partialWithdrawalConditionText?: string | null | undefined;
@@ -438,7 +438,8 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     productLinks: Array.isArray(body.productLinks) 
       ? body.productLinks.map((link: any) => ({
           label: typeof link?.label === 'string' ? link.label : 'На страницу банка',
-          url: typeof link?.url === 'string' ? link.url : ''
+          url: typeof link?.url === 'string' ? link.url : '',
+          isPrimary: typeof link?.isPrimary === 'boolean' ? link.isPrimary : false
         }))
       : undefined,
     conditions: parseConditions(body)
