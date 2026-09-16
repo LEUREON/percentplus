@@ -1528,7 +1528,7 @@ function ProductEditor({
                         {(band.rateKind === "salary" || band.rateKind === "premium") && (
                           <div>
                             <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
-                              Текст чек-бокса на сайте
+                              Подпись условия на сайте
                             </label>
                             <input
                               maxLength={200}
@@ -1537,7 +1537,7 @@ function ProductEditor({
                               value={band.conditionGroup}
                               style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                             />
-                            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#6b7280' }}>Этот чек-бокс будет обязательно показан перед таблицей ставок на сайте.</p>
+                            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#6b7280' }}>Эта подпись будет показана в карточке ставки на сайте.</p>
                           </div>
                         )}
 
@@ -1545,7 +1545,7 @@ function ProductEditor({
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <div>
                               <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
-                                Текст чек-бокса на сайте
+                                Подпись условия на сайте
                               </label>
                               <input
                                 maxLength={200}
