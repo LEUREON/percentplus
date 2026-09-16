@@ -547,6 +547,20 @@ function ProductEditor({
   const canPublish = currentUser.permissions.includes("catalog.version.publish");
   const selectedBank = banks.find((bank) => bank.publicId === values.bankPublicId);
 
+  function setMinAmount(value: string) {
+    setValues((current) => {
+      const oldAmount = current.minAmount;
+      const rateBands = current.rateBands.map((band) => {
+        if (band.amountFrom === oldAmount) {
+          return { ...band, amountFrom: value };
+        }
+        return band;
+      });
+      return { ...current, minAmount: value, rateBands };
+    });
+    setError(null);
+  }
+
   function setField<Key extends keyof ProductFormValues>(key: Key, value: ProductFormValues[Key]) {
     setValues((current) => ({ ...current, [key]: value }));
     setError(null);
@@ -1567,7 +1581,7 @@ function ProductEditor({
                       </label>
                       <input
                         inputMode="decimal"
-                        onChange={(event) => setField("minAmount", event.target.value)}
+                        onChange={(event) => setMinAmount(event.target.value)}
                         placeholder="0"
                         value={values.minAmount}
                         style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
@@ -1595,7 +1609,7 @@ function ProductEditor({
                     </label>
                     <input
                       inputMode="decimal"
-                      onChange={(event) => setField("minAmount", event.target.value)}
+                      onChange={(event) => setMinAmount(event.target.value)}
                       placeholder="0"
                       value={values.minAmount}
                       style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}

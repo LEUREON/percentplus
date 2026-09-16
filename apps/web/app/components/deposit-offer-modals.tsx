@@ -37,7 +37,7 @@ interface DetailItem {
   icon: SystemIconName;
   label: string;
   tone: DetailTone;
-  value: string;
+  value: React.ReactNode;
 }
 
 interface RateTermRow {
@@ -240,29 +240,28 @@ function paymentFrequency(value: string): string {
   );
 }
 
-function formatOpeningAmount(offer: any): string {
+function formatOpeningAmount(offer: any): React.ReactNode {
   const normalized = new Set(offer.openingChannels.map((c: string) => c.toLowerCase()));
   const primary = offer.openingChannel.toLowerCase();
   
   const hasOnline = primary === "any" || primary === "online" || primary === "mobile" || normalized.has("online") || normalized.has("mobile");
   const hasBranch = primary === "any" || primary === "branch" || normalized.has("branch");
   
-  const onlineMin = formatCurrency(Number(offer.minAmount), offer.currencyCode);
-  const branchMin = formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode);
+  const onlineMin = hasOnline ? formatCurrency(Number(offer.minAmount), offer.currencyCode) : "Недоступно";
+  const branchMin = hasBranch ? formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode) : "Недоступно";
 
-  if (hasOnline && hasBranch) {
-    if (onlineMin === branchMin) {
-      return `от ${onlineMin}`;
-    }
-    return `Онлайн от ${onlineMin}, в отделении от ${branchMin}`;
-  }
-  if (hasOnline) {
-    return `от ${onlineMin}`;
-  }
-  if (hasBranch) {
-    return `от ${branchMin}`;
-  }
-  return `от ${onlineMin}`;
+  return (
+    <div className="deposit-minimum-values">
+      <span >
+        <span>Онлайн</span>
+        <strong>{onlineMin}</strong>
+      </span>
+      <span >
+        <span>Отделение</span>
+        <strong>{branchMin}</strong>
+      </span>
+    </div>
+  );
 }
 
 function openingMethod(primary: string, channels: string[]): string {
