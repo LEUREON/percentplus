@@ -128,7 +128,7 @@ export interface CrmInterestRateBand {
   nominalRate: string;
   pensionAllClients: boolean;
   publicId: string;
-  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner";
+  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner" | "premium" | "custom";
   revision: string;
   termFromDays: number;
   termToDays: number;
@@ -174,6 +174,7 @@ export interface CrmDepositOfferVersion {
   minAmountOffline: string | null;
   premium: boolean;
   premiumOnly: boolean;
+  productLinks: { label: string; url: string }[];
   showEffectiveRate: boolean;
   replenishmentConditionText: string | null;
   partialWithdrawalConditionText: string | null;

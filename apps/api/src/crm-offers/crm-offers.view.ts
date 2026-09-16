@@ -98,6 +98,7 @@ export function versionView(
     minAmountOffline: row.minAmountOffline,
     premium: row.premium,
     premiumOnly: row.premiumOnly,
+    productLinks: Array.isArray(row.productLinks) ? row.productLinks as { label: string; url: string }[] : [],
     showEffectiveRate: row.showEffectiveRate,
     replenishmentConditionText: row.replenishmentConditionText,
     partialWithdrawalConditionText: row.partialWithdrawalConditionText,

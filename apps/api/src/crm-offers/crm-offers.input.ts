@@ -36,6 +36,7 @@ export interface VersionValuesInput {
   specialConditions?: string | null | undefined;
   premium?: boolean | undefined;
   premiumOnly?: boolean | undefined;
+  productLinks?: { label: string; url: string }[] | undefined;
   showEffectiveRate?: boolean | undefined;
   replenishmentConditionText?: string | null | undefined;
   partialWithdrawalConditionText?: string | null | undefined;
@@ -64,7 +65,7 @@ export interface RateBandValuesInput {
   effectiveRate?: string | null | undefined;
   nominalRate: string;
   pensionAllClients?: boolean | undefined;
-  rateKind?: "base" | "conditional" | "pensioner" | "promotional" | "salary" | undefined;
+  rateKind?: "base" | "conditional" | "pensioner" | "promotional" | "salary" | "premium" | "custom" | undefined;
   termFromDays: number;
   termToDays: number;
 }
@@ -434,6 +435,12 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     includeCapitalizationInRate: optionalBoolean(body, "includeCapitalizationInRate"),
     salaryClientsAllowed: optionalBoolean(body, "salaryClientsAllowed"),
     pensionersAllowed: optionalBoolean(body, "pensionersAllowed"),
+    productLinks: Array.isArray(body.productLinks) 
+      ? body.productLinks.map((link: any) => ({
+          label: typeof link?.label === 'string' ? link.label : 'На страницу банка',
+          url: typeof link?.url === 'string' ? link.url : ''
+        }))
+      : undefined,
     conditions: parseConditions(body)
   };
 }
@@ -493,6 +500,7 @@ export function parseVersionPatch(bodyValue: unknown): VersionPatchInput {
     "includeCapitalizationInRate",
     "salaryClientsAllowed",
     "pensionersAllowed",
+    "productLinks",
     "conditions"
   ] as const) {
     if (body[field] !== undefined) {
@@ -528,7 +536,7 @@ function parseRateValues(body: Record<string, unknown>): RateBandValuesInput {
     rateKind:
       body.rateKind === undefined
         ? undefined
-        : oneOf(body, "rateKind", ["base", "conditional", "promotional", "salary", "pensioner"]),
+        : oneOf(body, "rateKind", ["base", "conditional", "promotional", "salary", "pensioner", "premium", "custom"]),
     termFromDays,
     termToDays
   };

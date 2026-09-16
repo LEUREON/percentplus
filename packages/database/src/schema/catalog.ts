@@ -249,6 +249,9 @@ export const depositOfferVersions = catalogSchema.table(
     extraConditions: jsonb("extra_conditions")
       .default(sql`'{}'::jsonb`)
       .notNull(),
+    productLinks: jsonb("product_links")
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
     sourceUrl: text("source_url"),
     sourceCheckedAt: timestamp("source_checked_at", {
       mode: "date",
@@ -423,7 +426,7 @@ export const interestRateBands = catalogSchema.table(
     ),
     check(
       "interest_rate_band_rate_kind_chk",
-      sql`${table.rateKind} in ('base', 'conditional', 'promotional', 'salary', 'pensioner')`
+      sql`${table.rateKind} in ('base', 'conditional', 'promotional', 'salary', 'pensioner', 'premium', 'custom')`
     ),
     check(
       "interest_rate_band_display_priority_nonnegative_chk",

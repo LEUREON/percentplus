@@ -1,4 +1,7 @@
 "use client";
+import { DepositOfferCard } from "../../../web/app/components/deposit-offer-card";
+import { DepositOfferModals } from "../../../web/app/components/deposit-offer-modals";
+import "../../../web/app/bank-ui-components.css";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -88,6 +91,7 @@ interface ProductFormValues {
   summary: string;
   autoRenewalConditionText: string;
   premiumOnly: boolean;
+  productLinks: { label: string; url: string; key: string }[];
   capitalizationConditionText: string;
   capitalizationInterval: string;
   includeCapitalizationInRate: boolean;
@@ -120,7 +124,7 @@ interface RateBandFormValues {
   key: string;
   nominalRate: string;
   publicId: string | null;
-  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner";
+  rateKind: "base" | "conditional" | "promotional" | "salary" | "pensioner" | "premium" | "custom";
   termFromDays: string;
   termToDays: string;
   pensionAllClients: boolean;
@@ -336,7 +340,7 @@ function rateBandValues(
     rateKind: (band?.rateKind as RateBandFormValues["rateKind"] | undefined) ?? "base",
     termFromDays: String(band?.termFromDays ?? fallback.termFromDays),
     termToDays: String(band?.termToDays ?? fallback.termToDays),
-    pensionAllClients: (band as any)?.pensionAllClients ?? true
+    pensionAllClients: (band as any)?.pensionAllClients ?? false
   };
 }
 
@@ -357,16 +361,24 @@ function automaticEffectiveRate(
 }
 
 function dateInputValue(value: string | null | undefined): string {
+  const date = value === undefined || value === null ? new Date() : new Date(value);
   const parts = new Intl.DateTimeFormat("en-US", {
     day: "2-digit",
     month: "2-digit",
     timeZone: "Europe/Moscow",
-    year: "numeric"
-  }).formatToParts(value === undefined || value === null ? new Date() : new Date(value));
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).formatToParts(date);
+  
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === type)?.value ?? "";
 
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  let hour = part("hour");
+  if (hour === "24") hour = "00";
+
+  return `${part("year")}-${part("month")}-${part("day")}T${hour}:${part("minute")}`;
 }
 
 function initialValues(
@@ -386,7 +398,7 @@ function initialValues(
   };
   return {
     currencyCode: version?.currencyCode ?? "RUB",
-    allRegions: version?.allRegions ?? true,
+    allRegions: version?.allRegions ?? false,
     autoRenewalAvailable: version?.autoRenewalAvailable ?? false,
     autoRenewalConditionText: details.autoRenewalConditionText,
     bankPublicId: sourceProduct?.bank.publicId ?? "",
@@ -431,11 +443,11 @@ function initialValues(
         : [rateBandValues(undefined, fallback, 0)],
     replenishmentAvailable: version?.replenishmentAvailable ?? false,
     replenishmentConditionText: details.replenishmentConditionText,
-    residentOnly: version?.residentOnly ?? true,
-    pensionersAllowed: details.audiences.pension,
-    premium: details.audiences.premium,
-    salaryClientsAllowed: details.audiences.salary,
-    showEffectiveRate: version?.showEffectiveRate ?? details.showEffectiveRate ?? true,
+    residentOnly: version?.residentOnly ?? false,
+    pensionersAllowed: details.audiences.pension ?? false,
+    premium: details.audiences.premium ?? false,
+    salaryClientsAllowed: details.audiences.salary ?? false,
+    showEffectiveRate: version?.showEffectiveRate ?? details.showEffectiveRate ?? false,
     seoDescription: sourceProduct?.seoDescription ?? "",
     seoTitle: sourceProduct?.seoTitle ?? "",
     slug:
@@ -447,6 +459,7 @@ function initialValues(
     specialConditions: version?.specialConditions ?? "",
     summary: sourceProduct?.summary ?? "",
     premiumOnly: version?.premiumOnly ?? false,
+    productLinks: version?.productLinks?.map((link: any, i: number) => ({ ...link, key: `link-${Date.now()}-${i}` })) ?? [],
     capitalizationConditionText: version?.capitalizationConditionText ?? "",
     capitalizationInterval: version?.capitalizationInterval ? String(version.capitalizationInterval) : "",
     includeCapitalizationInRate: version?.includeCapitalizationInRate ?? false,
@@ -474,6 +487,34 @@ function CatalogBankMark({ bank }: { bank: CrmBank | undefined }) {
 }
 
 
+
+
+import React from 'react';
+class PreviewErrorBoundary extends React.Component<any, any> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
+  }
+  override componentDidCatch(error: any, errorInfo: any) {
+    console.error("Preview rendering error:", error, errorInfo);
+  }
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: 20, background: '#fee2e2', color: '#991b1b', borderRadius: 8 }}>
+          <h3>Ошибка предпросмотра карточки</h3>
+          <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{this.state.error?.toString()}</pre>
+          <pre style={{ whiteSpace: 'pre-wrap', fontSize: 10 }}>{this.state.error?.stack}</pre>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function ProductPreview({
   bank,
   values
@@ -486,167 +527,125 @@ function ProductPreview({
     if (best === undefined) return band;
     return Number(decimal(band.nominalRate)) > Number(decimal(best.nominalRate)) ? band : best;
   }, undefined);
-  const isPremium = values.premium;
 
-  const featureItems = [
-    {
-      key: 'replenishment',
-      label: 'Пополнение',
-      available: values.replenishmentAvailable,
-      text: values.replenishmentConditionText || 'Доступно',
-      hasAddl: values.replenishmentHasAddl
+  // Map CRM values to PublicDepositOfferListItem format
+  const item: any = {
+    publicId: "preview-id",
+    bank: {
+      name: bank?.name || "Банк не выбран",
+      slug: "preview-bank",
+      logoUrl: bank?.logoUrl || null,
+      rating: "4.5",
+      isDepositInsuranceMember: true
     },
-    {
-      key: 'partial_withdrawal',
-      label: 'Частичное снятие',
-      available: values.partialWithdrawalAvailable,
-      text: values.partialWithdrawalConditionText || 'Доступно',
-      hasAddl: values.partialWithdrawalHasAddl
+    product: {
+      name: values.name || "Название вклада",
+      productType: "deposit"
     },
-    {
-      key: 'capitalization',
-      label: 'Капитализация',
-      available: values.capitalizationAvailable,
-      text: values.capitalizationConditionText || 'Каждый месяц',
-      hasAddl: values.capitalizationHasAddl
-    },
-    {
-      key: 'auto_renewal',
-      label: 'Автопродление',
-      available: values.autoRenewalAvailable,
-      text: values.autoRenewalConditionText || 'Доступно',
-      hasAddl: values.autoRenewalHasAddl
+    offer: {
+      matchedRate: values.showEffectiveRate 
+        ? String(bestBand?.effectiveRate || (bestBand ? automaticEffectiveRate(bestBand, values) : '0'))
+        : String(bestBand?.nominalRate || '0'),
+      matchedTermDays: Number(bestBand?.termToDays || 0),
+      premium: values.premiumOnly || values.premium,
+      minAmount: values.minAmount || "0",
+      branchMinAmount: values.minAmountOffline || values.minAmount || "0",
+      openingChannel: "online",
+      openingChannels: ["online", "branch"],
+      conditions: values.conditions.map(c => ({ title: c.title, description: c.description })),
+      specialConditions: values.specialConditions || null,
+      minTermDays: Number(bestBand?.termToDays || 0),
+      maxTermDays: Number(bestBand?.termToDays || 0),
+      currencyCode: "RUB",
+      autoRenewalAvailable: values.autoRenewalAvailable,
+      autoRenewalConditionText: values.autoRenewalConditionText,
+      autoRenewalHasAddl: values.autoRenewalHasAddl,
+      capitalizationAvailable: values.capitalizationAvailable,
+      capitalizationConditionText: values.capitalizationConditionText,
+      capitalizationHasAddl: values.capitalizationHasAddl,
+      partialWithdrawalAvailable: values.partialWithdrawalAvailable,
+      partialWithdrawalConditionText: values.partialWithdrawalConditionText,
+      partialWithdrawalHasAddl: values.partialWithdrawalHasAddl,
+      replenishmentAvailable: values.replenishmentAvailable,
+      replenishmentConditionText: values.replenishmentConditionText,
+      replenishmentHasAddl: values.replenishmentHasAddl,
+      interestPaymentFrequency: values.interestPaymentFrequency || 'at_maturity',
+      earlyTerminationRule: "not_allowed",
+      sourceUrl: values.productLinks?.[0]?.url || "#",
+      effectiveRate: bestBand?.effectiveRate || null,
+      rates: values.rateBands.map(rb => ({
+        termFromDays: Number(rb.termToDays || 0),
+        termToDays: Number(rb.termToDays || 0),
+        minAmount: "0",
+        maxAmount: null,
+        nominalRate: String(rb.nominalRate || '0'),
+        effectiveRate: rb.effectiveRate || null,
+        conditionGroup: rb.conditionGroup || null,
+        rateKind: rb.rateKind || 'base'
+      })),
+      presentation: {
+        categoryLabel: "Вклад",
+        conditionBorderColor: "",
+        conditionIcon: "check",
+        conditionLabel: values.conditions.length > 0 ? "Есть условия" : "Дополнительные условия не требуются",
+        metrics: [
+          { key: "rate", label: values.showEffectiveRate ? "эфф. ставка" : "годовых", borderColor: "" },
+          { key: "term", label: "срок", borderColor: "" },
+          { key: "income", label: "доход", borderColor: "" }
+        ],
+        features: [
+          { key: "interest_payment", label: "Выплата процентов", icon: "calendar", borderColor: "" },
+          { key: "replenishment", label: "Пополнение", icon: "refresh", borderColor: "" },
+          { key: "partial_withdrawal", label: "Частичное снятие", icon: "arrow_right", borderColor: "" },
+          { key: "minimum_amount", label: "Минимальная сумма", icon: "bank", borderColor: "" }
+        ]
+      }
     }
-  ];
+  };
 
   return (
     <>
-      <section className={`catalog-preview-card-wrap${isPremium ? ' is-premium' : ''}`}>
-        <div className="catalog-preview__heading">
-          <h3>Предпросмотр карточки</h3>
+      {/* We inject required CSS variables for the web components since CRM globals might not have them */}
+      <style dangerouslySetInnerHTML={{__html: `
+        .deposits-page-preview {
+          --color-surface-page: #ffffff;
+          --color-border-subtle: #e1e7f0;
+          --color-text-primary: #0a234d;
+          --color-text-secondary: #5a6e8a;
+          --color-text-tertiary: #94a3b8;
+          --color-action-primary: #16a34a;
+          --color-action-primary-hover: #15803d;
+          --color-success: #169653;
+          --color-success-surface: #eef8f0;
+          --color-warning: #ffb700;
+          --color-warning-surface: #fff8e6;
+          --color-error: #e63946;
+          --color-error-surface: #fcebeb;
+          --radius-3: 6px;
+          --radius-4: 8px;
+          --radius-6: 12px;
+          --font-family-display: system-ui, sans-serif;
+          font-family: system-ui, -apple-system, sans-serif;
+        }
+      `}} />
+      <section className="deposits-page-preview" style={{ marginBottom: '32px' }}>
+        <div className="catalog-preview__heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Предпросмотр карточки</h3>
           <button type="button" className="secondary-button" onClick={() => setModalOpen(true)}>
             Посмотреть как модальное окно
           </button>
         </div>
-        <div className={`catalog-preview-card deposit-offer-card${isPremium ? ' deposit-card--premium' : ''}`}>
-          <div className="catalog-preview-card__identity">
-            <CatalogBankMark bank={bank} />
-            <span>
-              <small>{bank?.shortName ?? bank?.name ?? 'Банк не выбран'}</small>
-              <strong>{values.name || 'Название вклада'}</strong>
-            </span>
-            {isPremium && <span className="deposit-premium-badge">Премиум</span>}
-          </div>
-          <div className="catalog-preview-card__terms">
-            <span>
-              <strong>{bestBand?.nominalRate ? `${formatRate(bestBand.nominalRate)}%` : '—'}</strong>
-              <small>годовых</small>
-            </span>
-            <span>
-              <strong>{bestBand?.termToDays || '—'} дн.</strong>
-              <small>срок</small>
-            </span>
-          </div>
-          <div className="catalog-preview-card__condition">
-            {values.specialConditions ||
-              values.conditions.map(c => c.title).filter(Boolean).join('; ') ||
-              values.rateBands.find(b => b.rateKind !== 'base')?.conditionGroup ||
-              'Дополнительные условия не требуются'}
-          </div>
-          <div className="catalog-preview-features">
-            {featureItems.map(f => (
-              <div
-                key={f.key}
-                className={`catalog-preview-feature${
-                  !f.available ? ' is-unavailable' : f.hasAddl ? ' is-warning' : ''
-                }`}
-              >
-                <span>{!f.available ? '✕' : f.hasAddl ? '⚠' : '✓'}</span>
-                <div>
-                  <small>{f.label}</small>
-                  <strong>{f.available ? f.text : 'Недоступно'}</strong>
-                </div>
-              </div>
-            ))}
-          </div>
+        
+        <div className="deposits-page" style={{ background: '#fff', borderRadius: '16px', padding: '16px', border: '1px solid #eaeaea' }}>
+          <PreviewErrorBoundary><DepositOfferCard amount={500000} featured={false} item={item} /></PreviewErrorBoundary>
         </div>
       </section>
 
       {modalOpen && (
-        <div
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-          }}
-          onClick={() => setModalOpen(false)}
-        >
-          <div
-            style={{
-              backgroundColor: isPremium ? '#3b0a0a' : '#fff',
-              color: isPremium ? '#fff' : '#111',
-              borderRadius: '16px', padding: '28px',
-              maxWidth: '560px', width: '100%', maxHeight: '90vh', overflowY: 'auto'
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <CatalogBankMark bank={bank} />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '18px' }}>{values.name || 'Название вклада'}</div>
-                  <div style={{ opacity: 0.7, fontSize: '13px' }}>{bank?.name}</div>
-                  {isPremium && <div style={{ color: '#f59e0b', fontSize: '12px', fontWeight: 600 }}>ПРЕМИУМ</div>}
-                </div>
-              </div>
-              <button onClick={() => setModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: 'inherit' }}>×</button>
-            </div>
-
-            <div style={{ display: 'flex', gap: '20px', padding: '16px 0', borderTop: '1px solid rgba(128,128,128,0.3)', borderBottom: '1px solid rgba(128,128,128,0.3)', marginBottom: '20px' }}>
-              <div>
-                <div style={{ fontSize: '12px', opacity: 0.7 }}>Ставка до</div>
-                <div style={{ fontSize: '26px', fontWeight: 700, color: isPremium ? '#f59e0b' : '#16a34a' }}>
-                  {bestBand?.nominalRate ? `${formatRate(bestBand.nominalRate)}%` : '—'}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '12px', opacity: 0.7 }}>Срок</div>
-                <div style={{ fontSize: '26px', fontWeight: 700 }}>{bestBand?.termToDays || '—'} дн.</div>
-              </div>
-              {values.showEffectiveRate && bestBand && (
-                <div>
-                  <div style={{ fontSize: '12px', opacity: 0.7 }}>Эфф. ставка</div>
-                  <div style={{ fontSize: '26px', fontWeight: 700 }}>{bestBand.effectiveRate || automaticEffectiveRate(bestBand, values)}%</div>
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
-              {featureItems.map(f => (
-                <div key={f.key} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                  <div style={{ fontSize: '18px', color: !f.available ? '#9ca3af' : f.hasAddl ? '#f59e0b' : '#16a34a', flexShrink: 0, width: '20px', textAlign: 'center' }}>
-                    {!f.available ? '✕' : f.hasAddl ? '⚠' : '✓'}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{f.label}</div>
-                    <div style={{ fontSize: '13px', opacity: 0.7 }}>{f.available ? f.text : 'Недоступно'}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {values.conditions.length > 0 && (
-              <div style={{ borderTop: '1px solid rgba(128,128,128,0.3)', paddingTop: '16px' }}>
-                <div style={{ fontWeight: 700, marginBottom: '10px' }}>Дополнительные условия</div>
-                {values.conditions.map((c, i) => (
-                  <div key={i} style={{ marginBottom: '10px' }}>
-                    <div style={{ fontWeight: 600, fontSize: '14px' }}>{c.title}</div>
-                    <div style={{ fontSize: '13px', opacity: 0.7 }}>{c.description}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="deposits-page-preview ui-modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }} onClick={() => setModalOpen(false)}>
+           <div style={{ width: '100%', maxWidth: '900px', maxHeight: '90vh', background: '#fff', borderRadius: '16px', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
+             <PreviewErrorBoundary><DepositOfferModals amount={500000} item={item} /></PreviewErrorBoundary>
+           </div>
         </div>
       )}
     </>
@@ -810,6 +809,38 @@ function ProductEditor({
     }));
   }
 
+  function addProductLink() {
+    setValues((current) => ({
+      ...current,
+      productLinks: [
+        ...current.productLinks,
+        {
+          key: `new-link-${Date.now()}`,
+          label: "На страницу банка",
+          url: ""
+        }
+      ]
+    }));
+  }
+
+  function removeProductLink(index: number) {
+    setValues((current) => ({
+      ...current,
+      productLinks: current.productLinks.filter((_, linkIndex) => linkIndex !== index)
+    }));
+  }
+
+  function setProductLink(index: number, key: keyof ProductFormValues["productLinks"][number], value: string) {
+    setValues((current) => {
+      const next = { ...current };
+      next.productLinks = [...next.productLinks];
+      const link = { ...next.productLinks[index] };
+      (link as any)[key] = value;
+      next.productLinks[index] = link as any;
+      return next;
+    });
+  }
+
 
   function changeName(name: string) {
     setValues((current) => ({
@@ -879,11 +910,11 @@ function ProductEditor({
       (values.earlyTerminationRate.trim() && !validRate(values.earlyTerminationRate)
         ? "Ставка при досрочном закрытии должна быть от 0 до 100%."
         : null) ??
-      (values.sourceUrl.trim() && !validHttpUrl(values.sourceUrl)
-        ? "Ссылка на источник должна начинаться с https:// или http://."
+      (values.productLinks.some(link => link.url.trim() && !validHttpUrl(link.url))
+        ? "Ссылки должны начинаться с https:// или http://."
         : null) ??
-      (!draftOnly && (!values.sourceCheckedAt || !validHttpUrl(values.sourceUrl))
-        ? "Для публикации укажите официальную страницу и дату проверки. Пока можно сохранить черновик."
+      (!draftOnly && (!values.sourceCheckedAt || !values.productLinks.some(link => validHttpUrl(link.url)))
+        ? "Для публикации укажите хотя бы одну корректную ссылку и дату проверки. Пока можно сохранить черновик."
         : null);
     if (validationError) {
       setError(validationError);
@@ -923,6 +954,7 @@ function ProductEditor({
         minAmountOffline: values.minAmountOffline.trim().length === 0 ? null : decimal(values.minAmountOffline),
         premium: values.premium,
         premiumOnly: values.premiumOnly,
+        productLinks: values.productLinks.map((link) => ({ label: link.label.trim(), url: link.url.trim() })),
         showEffectiveRate: values.showEffectiveRate,
         earlyTerminationText: values.earlyTerminationText.trim() || null,
         replenishmentConditionText: values.replenishmentConditionText.trim() || null,
@@ -980,9 +1012,9 @@ function ProductEditor({
         replenishmentAvailable: values.replenishmentAvailable,
         residentOnly: values.residentOnly,
         sourceCheckedAt: values.sourceCheckedAt
-          ? new Date(`${values.sourceCheckedAt}T00:00:00+03:00`).toISOString()
+          ? new Date(`${values.sourceCheckedAt}:00+03:00`).toISOString()
           : null,
-        sourceUrl: values.sourceUrl.trim() || null,
+        sourceUrl: values.productLinks[0]?.url.trim() || null,
         specialConditions: values.specialConditions.trim() || null
       };
       if (JSON.stringify(versionPayload.extraConditions).length > 20_000)
@@ -1210,7 +1242,7 @@ function ProductEditor({
     },
     {
       label: "Официальный источник",
-      ready: validHttpUrl(values.sourceUrl) && values.sourceCheckedAt.length === 10
+      ready: values.productLinks.some(l => validHttpUrl(l.url)) && values.sourceCheckedAt.length >= 16
     }
   ];
   const canUnpublish =
@@ -1333,67 +1365,72 @@ function ProductEditor({
             {/* ─────────────────────────────────────
                 РАЗДЕЛ 1: ОСНОВНЫЕ ПАРАМЕТРЫ
             ───────────────────────────────────── */}
-            <section className="catalog-form-section" id="dep-basics">
-              <div className="catalog-form-section__heading">
-                <span>01</span>
+            <section className="catalog-form-section" id="dep-basics" style={{ background: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '32px', border: '1px solid #eaeaea' }}>
+              <div className="catalog-form-section__heading" style={{ marginBottom: '24px', borderBottom: '1px solid #eaeaea', paddingBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ background: '#16a34a', color: '#fff', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>1</span>
                 <div>
-                  <h3>Основные параметры</h3>
-                  <p>Банк, название и тип продукта.</p>
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#111' }}>Основные параметры</h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '15px', color: '#666' }}>Выберите банк, укажите название и тип продукта.</p>
                 </div>
               </div>
 
-              <div className="catalog-form-fields">
-                {/* Банк */}
-                <label>
-                  Банк
-                  <select
-                    disabled={context.product !== null}
-                    onChange={(event) => setField("bankPublicId", event.target.value)}
-                    required
-                    value={values.bankPublicId}
-                  >
-                    <option value="">Выберите банк</option>
-                    {banks
-                      .filter(
-                        (bank) => bank.status === "active" || bank.publicId === values.bankPublicId
-                      )
-                      .map((bank) => (
-                        <option key={bank.publicId} value={bank.publicId}>
-                          {bank.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-
-                {/* Лого банка */}
-                {selectedBank && (
-                  <div className="catalog-bank-logo-control">
-                    <span>Выбранный банк</span>
-                    <div>
-                      <CatalogBankMark bank={selectedBank} />
-                      <span>
-                        <strong>{selectedBank.shortName ?? selectedBank.name}</strong>
-                        <small>Логотип меняется в разделе «Банки»</small>
-                      </span>
-                    </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+                {/* Банк и логотип */}
+                <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '24px', alignItems: 'flex-start', background: '#f9fafb', padding: '20px', borderRadius: '12px', border: '1px solid #eaeaea' }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                      Банк
+                    </label>
+                    <select
+                      disabled={context.product !== null}
+                      onChange={(event) => setField("bankPublicId", event.target.value)}
+                      required
+                      value={values.bankPublicId}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
+                    >
+                      <option value="">Выберите банк</option>
+                      {banks
+                        .filter(
+                          (bank) => bank.status === "active" || bank.publicId === values.bankPublicId
+                        )
+                        .map((bank) => (
+                          <option key={bank.publicId} value={bank.publicId}>
+                            {bank.name}
+                          </option>
+                        ))}
+                    </select>
                   </div>
-                )}
+                  {selectedBank && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '12px 16px', background: '#fff', borderRadius: '8px', border: '1px solid #eaeaea', minWidth: '250px' }}>
+                      <CatalogBankMark bank={selectedBank} />
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <strong style={{ fontSize: '15px', color: '#111' }}>{selectedBank.shortName ?? selectedBank.name}</strong>
+                        <span style={{ fontSize: '12px', color: '#6b7280' }}>Выбранный банк</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* Название */}
-                <label>
-                  Название продукта
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Название продукта
+                  </label>
                   <input
                     maxLength={500}
                     onChange={(event) => changeName(event.target.value)}
                     required
                     placeholder="Например, Вклад Надёжный"
                     value={values.name}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                   />
-                </label>
+                </div>
 
                 {/* Тип */}
-                <label>
-                  Тип продукта
+                <div>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Тип продукта
+                  </label>
                   <select
                     onChange={(event) =>
                       setValues((current) => ({
@@ -1405,201 +1442,247 @@ function ProductEditor({
                       }))
                     }
                     value={values.productType}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
                   >
                     <option value="deposit">Вклад</option>
                     <option value="savings_account">Накопительный счёт</option>
                   </select>
-                </label>
+                </div>
 
                 {/* Валюта */}
-                <label>
-                  Валюта
-                  <input readOnly value={values.currencyCode} />
-                  <small>Валюта фиксируется при создании. Для другой валюты — новое предложение.</small>
-                </label>
-
-                {/* Краткое описание */}
-                <label className="catalog-form-field--wide">
-                  Краткое описание (видно на сайте)
-                  <textarea
-                    maxLength={1000}
-                    onChange={(event) => setField("summary", event.target.value)}
-                    placeholder="Краткое описание для клиента"
-                    rows={2}
-                    value={values.summary}
-                  />
-                </label>
+                <div>
+                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    <span>Валюта</span>
+                    <button type="button" style={{ background: 'none', border: 'none', color: '#16a34a', fontSize: '13px', fontWeight: 600, cursor: 'pointer', padding: 0 }} onClick={() => alert('Добавление других валют будет реализовано позже')}>
+                      + Добавить валюту
+                    </button>
+                  </label>
+                  <select
+                    disabled
+                    value={values.currencyCode}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', backgroundColor: '#f3f4f6', cursor: 'not-allowed', color: '#6b7280' }}
+                  >
+                    <option value="RUB">Российский рубль (RUB)</option>
+                  </select>
+                </div>
               </div>
             </section>
 
             {/* ─────────────────────────────────────
                 РАЗДЕЛ 2: ТАБЛИЦА СТАВОК И СРОКОВ
             ───────────────────────────────────── */}
-            <section className="catalog-form-section" id="dep-rates">
-              <div className="catalog-form-section__heading">
-                <span>02</span>
+            <section className="catalog-form-section" id="dep-rates" style={{ background: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '32px', border: '1px solid #eaeaea' }}>
+              <div className="catalog-form-section__heading" style={{ marginBottom: '24px', borderBottom: '1px solid #eaeaea', paddingBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ background: '#16a34a', color: '#fff', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>2</span>
                 <div>
-                  <h3>Ставки и сроки</h3>
-                  <p>Каждая строка — отдельный диапазон суммы, срока и ставки.</p>
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#111' }}>Таблица ставок и сроков</h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '15px', color: '#666' }}>Добавьте диапазоны сроков, сумм и укажите ставки.</p>
                 </div>
               </div>
 
-              <div className="catalog-rate-bands">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {values.rateBands.map((band, index) => (
-                  <div className="catalog-rate-band" key={band.key}>
-                    <div className="catalog-rate-band__heading">
-                      <strong>Диапазон {index + 1}</strong>
-                      {values.rateBands.length > 1 ? (
+                  <div key={band.key} style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', border: '1px solid #eaeaea', position: 'relative' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                      <strong style={{ fontSize: '16px', color: '#111' }}>Диапазон {index + 1}</strong>
+                      {values.rateBands.length > 1 && (
                         <button
-                          aria-label={`Удалить диапазон ${index + 1}`}
                           onClick={() => removeRateBand(index)}
                           type="button"
+                          style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '13px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
                         >
                           Удалить
                         </button>
-                      ) : null}
+                      )}
                     </div>
-                    <div className="catalog-rate-band__fields">
-                      <label>
-                        Срок от, дней
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '16px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          Срок от (дней)
+                        </label>
                         <input
                           min={1}
                           onChange={(event) => setRateBand(index, "termFromDays", event.target.value)}
                           required
                           type="number"
                           value={band.termFromDays}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label>
-                        Срок до, дней
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          Срок до (дней)
+                        </label>
                         <input
                           min={1}
                           onChange={(event) => setRateBand(index, "termToDays", event.target.value)}
                           required
                           type="number"
                           value={band.termToDays}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label>
-                        Сумма от, {values.currencyCode}
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          Сумма от ({values.currencyCode})
+                        </label>
                         <input
                           inputMode="decimal"
                           onChange={(event) => setRateBand(index, "amountFrom", event.target.value)}
                           required
                           value={band.amountFrom}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label>
-                        Сумма до, {values.currencyCode}
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          Сумма до ({values.currencyCode})
+                        </label>
                         <input
                           inputMode="decimal"
                           onChange={(event) => setRateBand(index, "amountTo", event.target.value)}
-                          placeholder="Без ограничения"
+                          placeholder="Без ограничений"
                           value={band.amountTo}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label>
-                        Ставка, %
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          Ставка, %
+                        </label>
                         <input
                           inputMode="decimal"
                           onChange={(event) => {
-                            const v = event.target.value.replace(",", ".");
+                            const v = event.target.value.replace(/[^0-9.,]/g, "").replace(",", ".");
                             setRateBand(index, "nominalRate", v);
                           }}
                           required
                           placeholder="0,00"
                           value={band.nominalRate.replace(".", ",")}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #16a34a', fontSize: '15px', outline: 'none', fontWeight: 600, color: '#16a34a' }}
                         />
-                      </label>
-                      <label>
-                        Эфф. ставка, %
+                      </div>
+                      <div>
+                        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          <span>Эфф. ставка, %</span>
+                          <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 400 }} title="Оставьте пустым для авторасчёта">Авторасчёт</span>
+                        </label>
                         <input
                           inputMode="decimal"
                           onChange={(event) =>
                             setRateBand(index, "effectiveRate", event.target.value.replace(/[^0-9.,]/g, ""))
                           }
                           placeholder={automaticEffectiveRate(band, values) || "Авторасчёт"}
-                          title="Оставьте пустым для автоматического расчёта"
-                          value={band.effectiveRate}
+                          value={band.effectiveRate || ""}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                        <small>Авторасчёт если пусто</small>
-                      </label>
-                      <label>
-                        Тип ставки
+                      </div>
+                      <div>
+                        <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                          <span>Тип ставки</span>
+                        </label>
                         <select
                           onChange={(event) =>
-                            setRateBand(
-                              index,
-                              "rateKind",
-                              event.target.value as RateBandFormValues["rateKind"]
-                            )
+                            setRateBand(index, "rateKind", event.target.value as RateBandFormValues["rateKind"])
                           }
                           value={band.rateKind}
+                          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
                         >
                           <option value="base">Базовая</option>
                           <option value="conditional">При выполнении условий</option>
                           <option value="salary">Для зарплатных клиентов</option>
                           <option value="pensioner">Для пенсионеров</option>
-                          <option value="promotional">Промо</option>
+                          <option value="premium">Для премиум-клиентов</option>
+                          <option value="custom">Свой вариант</option>
                         </select>
-                      </label>
+                      </div>
+                    </div>
 
-                      {/* Для зарплатных — подпись галочки */}
-                      {band.rateKind === "salary" && (
-                        <label className="catalog-rate-band__condition">
-                          Подпись галочки на сайте
-                          <input
-                            maxLength={200}
-                            onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
-                            placeholder={`Я зарплатный клиент в ${selectedBank?.name ?? "банке"}`}
-                            value={band.conditionGroup}
-                          />
-                          <small>Показывается как чек-бокс перед таблицей ставок на странице вклада</small>
-                        </label>
-                      )}
-
-                      {/* Для пенсионеров — вид пенсионеров */}
-                      {band.rateKind === "pensioner" && (
-                        <>
-                          <label className="catalog-rate-band__condition">
-                            Подпись галочки на сайте
+                    {/* Дополнительные поля в зависимости от типа ставки */}
+                    {band.rateKind !== "base" && (
+                      <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px dashed #d1d5db' }}>
+                        {(band.rateKind === "salary" || band.rateKind === "premium") && (
+                          <div>
+                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                              Текст чек-бокса на сайте
+                            </label>
                             <input
                               maxLength={200}
                               onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
-                              placeholder={`Я получаю пенсию в ${selectedBank?.name ?? "банке"}`}
+                              placeholder={band.rateKind === "premium" ? `Я премиум-клиент в ${selectedBank?.name ?? "банке"}` : `Я зарплатный клиент в ${selectedBank?.name ?? "банке"}`}
                               value={band.conditionGroup}
+                              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                             />
-                            <small>Текст чек-бокса перед таблицей ставок</small>
-                          </label>
-                          <label className="catalog-checkbox-main">
-                            <input
-                              checked={band.pensionAllClients}
-                              onChange={(event) =>
-                                setRateBand(index, "pensionAllClients", event.target.checked)
-                              }
-                              type="checkbox"
-                            />
-                            Показывать для всех пенсионеров (не только клиентов банка)
-                          </label>
-                        </>
-                      )}
+                            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#6b7280' }}>Этот чек-бокс будет обязательно показан перед таблицей ставок на сайте.</p>
+                          </div>
+                        )}
 
-                      {/* Для условных — описание условия */}
-                      {band.rateKind === "conditional" && (
-                        <label className="catalog-rate-band__condition">
-                          Описание условия
-                          <input
-                            maxLength={200}
-                            onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
-                            placeholder="Например, для новых денег"
-                            value={band.conditionGroup}
-                          />
-                        </label>
-                      )}
-                    </div>
+                        {band.rateKind === "pensioner" && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div>
+                              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                                Текст чек-бокса на сайте
+                              </label>
+                              <input
+                                maxLength={200}
+                                onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                                placeholder={`Я получаю пенсию в ${selectedBank?.name ?? "банке"}`}
+                                value={band.conditionGroup}
+                                style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                              />
+                            </div>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                              <input
+                                checked={band.pensionAllClients}
+                                onChange={(event) => setRateBand(index, "pensionAllClients", event.target.checked)}
+                                type="checkbox"
+                                style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
+                              />
+                              <span style={{ fontSize: '15px', color: '#374151' }}>Применять ставку для всех пенсионеров (а не только получающих пенсию в банке)</span>
+                            </label>
+                          </div>
+                        )}
+
+                        {band.rateKind === "conditional" && (
+                          <div>
+                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                              Краткое описание условия
+                            </label>
+                            <input
+                              maxLength={200}
+                              onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                              placeholder="Например: для новых денег"
+                              value={band.conditionGroup}
+                              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                            />
+                          </div>
+                        )}
+
+                        {band.rateKind === "custom" && (
+                          <div>
+                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                              Название типа ставки (Свой вариант)
+                            </label>
+                            <input
+                              maxLength={200}
+                              onChange={(event) => setRateBand(index, "conditionGroup", event.target.value)}
+                              placeholder="Например: Для участников акции"
+                              value={band.conditionGroup}
+                              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
-                <button className="catalog-add-rate" onClick={addRateBand} type="button">
+
+                <button
+                  onClick={addRateBand}
+                  type="button"
+                  style={{ alignSelf: 'flex-start', padding: '10px 16px', background: '#f0fdf4', color: '#16a34a', border: '1px dashed #16a34a', borderRadius: '8px', fontSize: '15px', fontWeight: 600, cursor: 'pointer' }}
+                >
                   ＋ Добавить диапазон
                 </button>
               </div>
@@ -1608,77 +1691,99 @@ function ProductEditor({
             {/* ─────────────────────────────────────
                 РАЗДЕЛ 3: ОПЕРАЦИИ
             ───────────────────────────────────── */}
-            <section className="catalog-form-section" id="dep-ops">
-              <div className="catalog-form-section__heading">
-                <span>03</span>
+            <section className="catalog-form-section" id="dep-ops" style={{ background: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '32px', border: '1px solid #eaeaea' }}>
+              <div className="catalog-form-section__heading" style={{ marginBottom: '24px', borderBottom: '1px solid #eaeaea', paddingBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ background: '#16a34a', color: '#fff', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>3</span>
                 <div>
-                  <h3>Операции</h3>
-                  <p>Способ открытия, суммы, выплата процентов и досрочное закрытие.</p>
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#111' }}>Операции</h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '15px', color: '#666' }}>Способ открытия, минимальные суммы, выплата процентов и досрочное закрытие.</p>
                 </div>
               </div>
 
-              <div className="catalog-form-fields catalog-form-fields--three">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
                 {/* Способ открытия */}
-                <label>
-                  Способ открытия
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Способ открытия
+                  </label>
                   <select
                     onChange={(event) =>
                       setField("openingChannel", event.target.value as ProductFormValues["openingChannel"])
                     }
                     value={values.openingChannel}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
                   >
                     <option value="any">Любым способом</option>
                     <option value="online">Онлайн</option>
-                    <option value="mobile">В приложении</option>
                     <option value="branch">В отделении</option>
                   </select>
-                </label>
+                </div>
 
-                {/* Мин. сумма онлайн/в приложении */}
-                {(values.openingChannel === "online" ||
-                  values.openingChannel === "mobile" ||
-                  values.openingChannel === "any") && (
-                  <label>
-                    Мин. сумма онлайн, {values.currencyCode}
+                {/* Минимальная сумма открытия */}
+                {values.openingChannel === "any" && (
+                  <>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                        Мин. сумма онлайн ({values.currencyCode})
+                      </label>
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setField("minAmount", event.target.value)}
+                        placeholder="0"
+                        value={values.minAmount}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                        Мин. сумма в отделении ({values.currencyCode})
+                      </label>
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setField("minAmountOffline", event.target.value)}
+                        placeholder="0"
+                        value={values.minAmountOffline}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {values.openingChannel === "online" && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                      Мин. сумма онлайн ({values.currencyCode})
+                    </label>
                     <input
                       inputMode="decimal"
                       onChange={(event) => setField("minAmount", event.target.value)}
                       placeholder="0"
                       value={values.minAmount}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                     />
-                  </label>
+                  </div>
                 )}
 
-                {/* Мин. сумма в отделении */}
-                {(values.openingChannel === "branch" ||
-                  values.openingChannel === "any") && (
-                  <label>
-                    Мин. сумма в отделении, {values.currencyCode}
+                {values.openingChannel === "branch" && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                      Мин. сумма в отделении ({values.currencyCode})
+                    </label>
                     <input
                       inputMode="decimal"
                       onChange={(event) => setField("minAmountOffline", event.target.value)}
-                      placeholder={values.minAmount || "Как онлайн"}
-                      value={values.minAmountOffline}
-                    />
-                  </label>
-                )}
-
-                {/* Если только в отделении — одно поле */}
-                {values.openingChannel === "branch" && (
-                  <label>
-                    Мин. сумма, {values.currencyCode}
-                    <input
-                      inputMode="decimal"
-                      onChange={(event) => setField("minAmount", event.target.value)}
                       placeholder="0"
-                      value={values.minAmount}
+                      value={values.minAmountOffline}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                     />
-                  </label>
+                  </div>
                 )}
 
                 {/* Выплата процентов */}
-                <label>
-                  Выплата процентов
+                <div style={{ gridColumn: '1 / -1', marginTop: '8px' }}>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Выплата процентов
+                  </label>
                   <select
                     onChange={(event) =>
                       setField(
@@ -1687,6 +1792,7 @@ function ProductEditor({
                       )
                     }
                     value={values.interestPaymentFrequency}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff' }}
                   >
                     <option value="at_maturity">В конце срока</option>
                     <option value="monthly">Ежемесячно</option>
@@ -1694,11 +1800,13 @@ function ProductEditor({
                     <option value="annually">Ежегодно</option>
                     <option value="upfront">В начале срока (Авансом)</option>
                   </select>
-                </label>
+                </div>
 
                 {/* Досрочное расторжение */}
-                <label>
-                  Досрочное расторжение
+                <div style={{ gridColumn: '1 / -1', padding: '20px', background: '#f9fafb', borderRadius: '12px', border: '1px solid #eaeaea', marginTop: '8px' }}>
+                  <label style={{ display: 'block', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
+                    Досрочное расторжение
+                  </label>
                   <select
                     onChange={(event) =>
                       setField(
@@ -1707,459 +1815,557 @@ function ProductEditor({
                       )
                     }
                     value={values.earlyTerminationRule}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#fff', marginBottom: '16px' }}
                   >
                     <option value="demand_rate">По ставке до востребования</option>
-                    <option value="preferential">Льготная ставка</option>
                     <option value="special_conditions">Особые условия</option>
                     <option value="not_allowed">Нельзя расторгнуть</option>
-                    <option value="custom">Своё правило</option>
                   </select>
-                </label>
 
-                {/* Ставка при закрытии */}
-                {values.earlyTerminationRule === "demand_rate" && (
-                  <label>
-                    Ставка при закрытии, %
-                    <input
-                      inputMode="decimal"
-                      onChange={(event) => setField("earlyTerminationRate", event.target.value)}
-                      placeholder="0,01"
-                      value={values.earlyTerminationRate}
-                    />
-                  </label>
-                )}
+                  {/* Ставка при закрытии */}
+                  {values.earlyTerminationRule === "demand_rate" && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                        Ставка до востребования, %
+                      </label>
+                      <input
+                        inputMode="decimal"
+                        onChange={(event) => setField("earlyTerminationRate", event.target.value.replace(/[^0-9.,]/g, "").replace(",", "."))}
+                        placeholder="0.01"
+                        value={values.earlyTerminationRate.replace(".", ",")}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                      />
+                    </div>
+                  )}
 
-                {/* Текст особых условий */}
-                {(values.earlyTerminationRule === "special_conditions" ||
-                  values.earlyTerminationRule === "custom") && (
-                  <label className="catalog-form-field--wide">
-                    Текст условий досрочного закрытия
-                    <input
-                      onChange={(event) => setField("earlyTerminationText", event.target.value)}
-                      placeholder="Например: за досрочное закрытие будут удержаны выплаченные проценты"
-                      value={values.earlyTerminationText}
-                    />
-                  </label>
-                )}
+                  {/* Текст особых условий */}
+                  {values.earlyTerminationRule === "special_conditions" && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                        Текст особых условий
+                      </label>
+                      <input
+                        onChange={(event) => setField("earlyTerminationText", event.target.value)}
+                        placeholder="Например: За досрочное закрытие будут удержаны выплаченные проценты"
+                        value={values.earlyTerminationText}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
 
             {/* ─────────────────────────────────────
                 РАЗДЕЛ 4: ЧЕК-БОКСЫ УСЛОВИЙ
             ───────────────────────────────────── */}
-            <section className="catalog-form-section" id="dep-checks">
-              <div className="catalog-form-section__heading">
-                <span>04</span>
+            <section className="catalog-form-section" id="dep-checks" style={{ background: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '32px', border: '1px solid #eaeaea' }}>
+              <div className="catalog-form-section__heading" style={{ marginBottom: '24px', borderBottom: '1px solid #eaeaea', paddingBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ background: '#16a34a', color: '#fff', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>4</span>
                 <div>
-                  <h3>Дополнительные опции</h3>
-                  <p>Пополнение, снятие, капитализация, аудитория и оформление.</p>
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#111' }}>Условия и аудитория</h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '15px', color: '#666' }}>Настройте пополнение, снятие, капитализацию и целевую аудиторию.</p>
                 </div>
               </div>
 
-              <div className="catalog-nested-checks">
-
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                 {/* Пополнение */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
+                <div style={{ background: values.replenishmentAvailable ? '#f0fdf4' : '#f9fafb', border: `1px solid ${values.replenishmentAvailable ? '#86efac' : '#eaeaea'}`, padding: '16px', borderRadius: '12px', transition: 'all 0.2s' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.replenishmentAvailable}
                       onChange={(event) => setField("replenishmentAvailable", event.target.checked)}
                       type="checkbox"
+                      style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
-                    Пополнение
+                    <strong style={{ fontSize: '16px', color: '#111' }}>Пополнение</strong>
                   </label>
-                  {values.replenishmentAvailable && (
-                    <div className="catalog-nested-check-content">
-                      <label>
-                        Описание (показывается на сайте)
+                  {values.replenishmentAvailable ? (
+                    <div style={{ marginTop: '16px', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>Текст (на сайте)</label>
                         <input
                           onChange={(event) => setField("replenishmentConditionText", event.target.value)}
                           placeholder="Доступно"
                           value={values.replenishmentConditionText}
+                          style={{ width: '100%', maxWidth: '300px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label className="catalog-checkbox-sub">
+                      </div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                         <input
                           checked={values.replenishmentHasAddl}
                           onChange={(event) => setField("replenishmentHasAddl", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#f97316', cursor: 'pointer' }}
                         />
-                        Доп. условия (иконка станет оранжевой ⚠)
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Есть доп. условия (иконка станет <strong style={{ color: '#f97316' }}>оранжевой ⚠</strong>)</span>
                       </label>
                     </div>
-                  )}
-                  {!values.replenishmentAvailable && (
-                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  ) : (
+                    <p style={{ margin: '8px 0 0 32px', fontSize: '15px', color: '#6b7280' }}>На сайте будет написано: <strong>Недоступно</strong></p>
                   )}
                 </div>
 
                 {/* Частичное снятие */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
+                <div style={{ background: values.partialWithdrawalAvailable ? '#f0fdf4' : '#f9fafb', border: `1px solid ${values.partialWithdrawalAvailable ? '#86efac' : '#eaeaea'}`, padding: '16px', borderRadius: '12px', transition: 'all 0.2s' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.partialWithdrawalAvailable}
                       onChange={(event) => setField("partialWithdrawalAvailable", event.target.checked)}
                       type="checkbox"
+                      style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
-                    Частичное снятие
+                    <strong style={{ fontSize: '16px', color: '#111' }}>Частичное снятие</strong>
                   </label>
-                  {values.partialWithdrawalAvailable && (
-                    <div className="catalog-nested-check-content">
-                      <label>
-                        Описание
+                  {values.partialWithdrawalAvailable ? (
+                    <div style={{ marginTop: '16px', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>Текст (на сайте)</label>
                         <input
                           onChange={(event) => setField("partialWithdrawalConditionText", event.target.value)}
                           placeholder="Доступно"
                           value={values.partialWithdrawalConditionText}
+                          style={{ width: '100%', maxWidth: '300px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label className="catalog-checkbox-sub">
+                      </div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                         <input
                           checked={values.partialWithdrawalHasAddl}
                           onChange={(event) => setField("partialWithdrawalHasAddl", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#f97316', cursor: 'pointer' }}
                         />
-                        Доп. условия (иконка станет оранжевой ⚠)
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Есть доп. условия (иконка станет <strong style={{ color: '#f97316' }}>оранжевой ⚠</strong>)</span>
                       </label>
                     </div>
-                  )}
-                  {!values.partialWithdrawalAvailable && (
-                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  ) : (
+                    <p style={{ margin: '8px 0 0 32px', fontSize: '15px', color: '#6b7280' }}>На сайте будет написано: <strong>Недоступно</strong></p>
                   )}
                 </div>
 
                 {/* Капитализация */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
+                <div style={{ background: values.capitalizationAvailable ? '#f0fdf4' : '#f9fafb', border: `1px solid ${values.capitalizationAvailable ? '#86efac' : '#eaeaea'}`, padding: '16px', borderRadius: '12px', transition: 'all 0.2s' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.capitalizationAvailable}
                       onChange={(event) => setField("capitalizationAvailable", event.target.checked)}
                       type="checkbox"
+                      style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
-                    Капитализация
+                    <strong style={{ fontSize: '16px', color: '#111' }}>Капитализация</strong>
                   </label>
-                  {values.capitalizationAvailable && (
-                    <div className="catalog-nested-check-content">
-                      <label>
-                        Описание
-                        <input
-                          onChange={(event) => setField("capitalizationConditionText", event.target.value)}
-                          placeholder="Каждый месяц"
-                          value={values.capitalizationConditionText}
-                        />
-                      </label>
-                      <label>
-                        Период капитализации, дней
-                        <input
-                          type="number"
-                          min={1}
-                          onChange={(event) => setField("capitalizationInterval", event.target.value)}
-                          placeholder="30"
-                          value={values.capitalizationInterval}
-                        />
-                      </label>
-                      <label className="catalog-checkbox-sub">
+                  {values.capitalizationAvailable ? (
+                    <div style={{ marginTop: '16px', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>Текст (на сайте)</label>
+                          <input
+                            onChange={(event) => setField("capitalizationConditionText", event.target.value)}
+                            placeholder="Каждый месяц"
+                            value={values.capitalizationConditionText}
+                            style={{ width: '100%', maxWidth: '300px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>Период (дней)</label>
+                          <input
+                            type="number"
+                            min={1}
+                            onChange={(event) => setField("capitalizationInterval", event.target.value)}
+                            placeholder="30"
+                            value={values.capitalizationInterval}
+                            style={{ width: '100px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                          />
+                        </div>
+                      </div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', marginTop: '4px' }}>
                         <input
                           checked={values.includeCapitalizationInRate}
                           onChange={(event) => setField("includeCapitalizationInRate", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                         />
-                        Учитывать в эффективной ставке
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Учитывать в эффективной ставке</span>
                       </label>
-                      <label className="catalog-checkbox-sub">
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                         <input
                           checked={values.capitalizationHasAddl}
                           onChange={(event) => setField("capitalizationHasAddl", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#f97316', cursor: 'pointer' }}
                         />
-                        Доп. условия (иконка станет оранжевой ⚠)
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Есть доп. условия (иконка станет <strong style={{ color: '#f97316' }}>оранжевой ⚠</strong>)</span>
                       </label>
                     </div>
-                  )}
-                  {!values.capitalizationAvailable && (
-                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
+                  ) : (
+                    <p style={{ margin: '8px 0 0 32px', fontSize: '15px', color: '#6b7280' }}>На сайте будет написано: <strong>Недоступно</strong></p>
                   )}
                 </div>
 
                 {/* Автопродление */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
+                <div style={{ background: values.autoRenewalAvailable ? '#f0fdf4' : '#f9fafb', border: `1px solid ${values.autoRenewalAvailable ? '#86efac' : '#eaeaea'}`, padding: '16px', borderRadius: '12px', transition: 'all 0.2s' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.autoRenewalAvailable}
                       onChange={(event) => setField("autoRenewalAvailable", event.target.checked)}
                       type="checkbox"
+                      style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
-                    Автопродление
+                    <strong style={{ fontSize: '16px', color: '#111' }}>Автопродление</strong>
                   </label>
-                  {values.autoRenewalAvailable && (
-                    <div className="catalog-nested-check-content">
-                      <label>
-                        Описание
+                  {values.autoRenewalAvailable ? (
+                    <div style={{ marginTop: '16px', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>Текст (на сайте)</label>
                         <input
                           onChange={(event) => setField("autoRenewalConditionText", event.target.value)}
                           placeholder="Доступно"
                           value={values.autoRenewalConditionText}
+                          style={{ width: '100%', maxWidth: '300px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
-                      </label>
-                      <label className="catalog-checkbox-sub">
+                      </div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                         <input
                           checked={values.autoRenewalHasAddl}
                           onChange={(event) => setField("autoRenewalHasAddl", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#f97316', cursor: 'pointer' }}
                         />
-                        Доп. условия (иконка станет оранжевой ⚠)
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Есть доп. условия (иконка станет <strong style={{ color: '#f97316' }}>оранжевой ⚠</strong>)</span>
                       </label>
                     </div>
-                  )}
-                  {!values.autoRenewalAvailable && (
-                    <div className="catalog-nested-check-hint">На сайте будет: Недоступно</div>
-                  )}
-                </div>
-
-              </div>
-
-              <hr style={{ margin: '24px 0', border: 'none', borderTop: '1px solid #e5e7eb' }} />
-
-              <h4 style={{ marginBottom: '16px' }}>Аудитория и оформление</h4>
-              <div className="catalog-nested-checks">
-
-                {/* Только резидентам */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
-                    <input
-                      checked={values.residentOnly}
-                      onChange={(event) => setField("residentOnly", event.target.checked)}
-                      type="checkbox"
-                    />
-                    Только резидентам РФ
-                  </label>
-                  {!values.residentOnly && (
-                    <div className="catalog-nested-check-hint">На сайте: доступно резидентам и нерезидентам</div>
+                  ) : (
+                    <p style={{ margin: '8px 0 0 32px', fontSize: '15px', color: '#6b7280' }}>На сайте будет написано: <strong>Недоступно</strong></p>
                   )}
                 </div>
 
-                {/* Пенсионеры */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
-                    <input
-                      checked={values.pensionersAllowed}
-                      onChange={(event) => setField("pensionersAllowed", event.target.checked)}
-                      type="checkbox"
-                    />
-                    Для пенсионеров
-                  </label>
-                </div>
+                <hr style={{ margin: '8px 0', border: 'none', borderTop: '1px solid #e5e7eb' }} />
 
-                {/* Зарплатные */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
-                    <input
-                      checked={values.salaryClientsAllowed}
-                      onChange={(event) => setField("salaryClientsAllowed", event.target.checked)}
-                      type="checkbox"
-                    />
-                    Для зарплатных клиентов
-                  </label>
-                </div>
+                {/* Доп. параметры и аудитория */}
+                <h4 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 600 }}>Аудитория и оформление</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
+                  
+                  {/* Резиденты */}
+                  <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '12px', border: '1px solid #eaeaea' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                      <input
+                        checked={values.residentOnly}
+                        onChange={(event) => setField("residentOnly", event.target.checked)}
+                        type="checkbox"
+                        style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
+                      />
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Только резидентам РФ</span>
+                    </label>
+                    {!values.residentOnly && (
+                      <p style={{ margin: '8px 0 0 30px', fontSize: '12px', color: '#6b7280' }}>На сайте: доступно резидентам и нерезидентам</p>
+                    )}
+                  </div>
 
-                {/* Премиум */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
-                    <input
-                      checked={values.premium}
-                      onChange={(event) => setField("premium", event.target.checked)}
-                      type="checkbox"
-                    />
-                    Премиум
-                    <small style={{ marginLeft: 8, opacity: 0.7 }}>Карточка станет бордовой</small>
-                  </label>
-                  {values.premium && (
-                    <div className="catalog-nested-check-content">
-                      <label className="catalog-checkbox-sub">
+                  {/* Пенсионеры */}
+                  <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '12px', border: '1px solid #eaeaea' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                      <input
+                        checked={values.pensionersAllowed}
+                        onChange={(event) => setField("pensionersAllowed", event.target.checked)}
+                        type="checkbox"
+                        style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
+                      />
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Пенсионерам</span>
+                    </label>
+                  </div>
+
+                  {/* Зарплатные */}
+                  <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '12px', border: '1px solid #eaeaea' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                      <input
+                        checked={values.salaryClientsAllowed}
+                        onChange={(event) => setField("salaryClientsAllowed", event.target.checked)}
+                        type="checkbox"
+                        style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
+                      />
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Зарплатным клиентам</span>
+                    </label>
+                  </div>
+
+                  {/* Премиум */}
+                  <div style={{ background: values.premiumOnly ? '#fff1f2' : '#f9fafb', padding: '16px', borderRadius: '12px', border: `1px solid ${values.premiumOnly ? '#fecdd3' : '#eaeaea'}`, transition: 'all 0.2s' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                      <input
+                        checked={values.premium}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setField("premium", checked);
+                          if (!checked) setField("premiumOnly", false);
+                        }}
+                        type="checkbox"
+                        style={{ width: '20px', height: '20px', accentColor: values.premiumOnly ? '#be123c' : '#16a34a' }}
+                      />
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Премиум</span>
+                    </label>
+                    <p style={{ margin: '8px 0 0 30px', fontSize: '12px', color: '#6b7280' }}>
+                      {values.premiumOnly 
+                        ? 'Карточка станет бордовой на сайте' 
+                        : (values.premium ? 'В фильтрах будет надбавка для премиум' : 'Нет надбавки для премиума')}
+                    </p>
+                    
+                    {values.premium && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', marginTop: '12px', marginLeft: '30px' }}>
                         <input
                           checked={values.premiumOnly}
                           onChange={(event) => setField("premiumOnly", event.target.checked)}
                           type="checkbox"
+                          style={{ width: '20px', height: '20px', accentColor: '#be123c' }}
                         />
-                        Только для премиум-клиентов (с пометкой «Только премиум»)
+                        <span style={{ fontSize: '13px', color: '#374151', fontWeight: values.premiumOnly ? 600 : 400 }}>Только для премиум-клиентов</span>
                       </label>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
 
-                {/* Эффективная ставка */}
-                <div className="catalog-nested-check-group">
-                  <label className="catalog-checkbox-main">
-                    <input
-                      checked={values.showEffectiveRate}
-                      onChange={(event) => setField("showEffectiveRate", event.target.checked)}
-                      type="checkbox"
-                    />
-                    Показывать эффективную ставку на сайте (с учётом капитализации)
-                  </label>
+                  {/* Эффективная ставка */}
+                  <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '12px', border: '1px solid #eaeaea' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                      <input
+                        checked={values.showEffectiveRate}
+                        onChange={(event) => setField("showEffectiveRate", event.target.checked)}
+                        type="checkbox"
+                        style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
+                      />
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Показать эфф. ставку на сайте (с учетом капитализации)</span>
+                    </label>
+                  </div>
                 </div>
-
               </div>
             </section>
 
             {/* ─────────────────────────────────────
-                РАЗДЕЛ 5: ДОПОЛНИТЕЛЬНЫЕ УСЛОВИЯ
+                РАЗДЕЛ 5: УСЛОВИЯ
             ───────────────────────────────────── */}
-            <section className="catalog-form-section" id="dep-conditions">
-              <div className="catalog-form-section__heading">
-                <span>05</span>
+            <section className="catalog-form-section" id="dep-conditions" style={{ background: '#fff', padding: '32px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', marginBottom: '32px', border: '1px solid #eaeaea' }}>
+              <div className="catalog-form-section__heading" style={{ marginBottom: '24px', borderBottom: '1px solid #eaeaea', paddingBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ background: '#16a34a', color: '#fff', width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>5</span>
                 <div>
-                  <h3>Дополнительные условия</h3>
-                  <p>
-                    Если не добавлять — на сайте в карточке будет «Дополнительные условия не требуются».
-                  </p>
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600, color: '#111' }}>Условия</h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '15px', color: '#666' }}>Настройте дополнительные условия для карточки вклада на сайте.</p>
                 </div>
               </div>
 
-              <label className="catalog-form-textarea">
-                Краткое резюме для карточки
-                <textarea
-                  onChange={(event) => setField("specialConditions", event.target.value)}
-                  placeholder="Например: максимальная ставка — только для новых денег"
-                  rows={3}
-                  value={values.specialConditions}
-                />
-                <small>Если заполнено — показывается в карточке вместо автотекста из условий ниже.</small>
-              </label>
-
-              <div className="catalog-editorial-list">
-                <div className="catalog-editorial-list__heading">
-                  <div>
-                    <strong>Условия ставки</strong>
-                    <small>Каждое условие хранится отдельно и полностью показывается клиенту.</small>
-                  </div>
-                  <button onClick={addCondition} type="button">
-                    ＋ Добавить условие
-                  </button>
-                </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {values.conditions.length === 0 ? (
-                  <p className="catalog-editorial-empty">
-                    Условия не добавлены — на сайте будет «Дополнительные условия не требуются».
-                  </p>
+                  <div style={{ background: '#f9fafb', padding: '24px', borderRadius: '12px', border: '1px dashed #d1d5db', textAlign: 'center' }}>
+                    <p style={{ margin: 0, fontSize: '15px', color: '#6b7280' }}>
+                      Дополнительные условия не добавлены.
+                      <br />
+                      На сайте в карточке будет написано: <strong>«Дополнительные условия не требуются»</strong>.
+                    </p>
+                  </div>
                 ) : (
                   values.conditions.map((condition, index) => (
-                    <div className="catalog-editorial-condition" key={condition.key}>
-                      <div className="catalog-editorial-condition__heading">
-                        <strong>Условие {index + 1}</strong>
-                        <button onClick={() => removeCondition(index)} type="button">
+                    <div key={condition.key} style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', border: '1px solid #eaeaea', position: 'relative' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                        <strong style={{ fontSize: '16px', color: '#111' }}>Условие {index + 1}</strong>
+                        <button
+                          onClick={() => removeCondition(index)}
+                          type="button"
+                          style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '13px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                        >
                           Удалить
                         </button>
                       </div>
-                      <label>
-                        Название условия
-                        <input
-                          maxLength={180}
-                          onChange={(event) => setCondition(index, "title", event.target.value)}
-                          placeholder="Например, новые деньги"
-                          value={condition.title}
-                        />
-                      </label>
-                      <label>
-                        Полное описание
-                        <textarea
-                          maxLength={3000}
-                          onChange={(event) => setCondition(index, "description", event.target.value)}
-                          rows={3}
-                          value={condition.description}
-                        />
-                      </label>
+                      
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                            Название условия
+                          </label>
+                          <input
+                            maxLength={180}
+                            onChange={(event) => setCondition(index, "title", event.target.value)}
+                            placeholder="Например: Для новых денег"
+                            value={condition.title}
+                            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                            Полное описание
+                          </label>
+                          <textarea
+                            maxLength={3000}
+                            onChange={(event) => setCondition(index, "description", event.target.value)}
+                            placeholder="Подробное описание условия..."
+                            rows={3}
+                            value={condition.description}
+                            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', resize: 'vertical' }}
+                          />
+                        </div>
+                      </div>
                     </div>
                   ))
                 )}
-              </div>
 
-              <label className="catalog-form-textarea" style={{ marginTop: '24px' }}>
-                Нюансы и ограничения — по одному на строку
-                <textarea
-                  onChange={(event) => setField("nuances", event.target.value)}
-                  placeholder={"Максимальная ставка действует при…\nПополнение доступно только…"}
-                  rows={5}
-                  value={values.nuances}
-                />
-              </label>
+                <button
+                  onClick={addCondition}
+                  type="button"
+                  style={{ alignSelf: 'flex-start', padding: '10px 16px', background: '#f0fdf4', color: '#16a34a', border: '1px dashed #16a34a', borderRadius: '8px', fontSize: '15px', fontWeight: 600, cursor: 'pointer', marginTop: '8px' }}
+                >
+                  ＋ Добавить условие
+                </button>
+              </div>
             </section>
 
           </div>{/* catalog-editor__main */}
 
           {/* ASIDE: Источник и готовность */}
-          <aside className="catalog-editor__aside">
-            <section id="dep-source">
-              <h3>Источник</h3>
-              <div className="catalog-source-fields">
-                <label>
-                  Дата фактической проверки
-                  <input
-                    max={dateInputValue(null)}
-                    onChange={(event) => setField("sourceCheckedAt", event.target.value)}
-                    type="date"
-                    value={values.sourceCheckedAt}
-                  />
-                </label>
-                <label>
-                  Официальная страница
-                  <input
-                    onChange={(event) => setField("sourceUrl", event.target.value)}
-                    placeholder="https://bank.ru/deposit"
-                    type="url"
-                    value={values.sourceUrl}
-                  />
-                </label>
+          <aside className="catalog-editor__aside" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            <section id="dep-source" style={{ background: '#fff', padding: '24px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', border: '1px solid #eaeaea' }}>
+              <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 600, color: '#111' }}>Источник</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                    Дата фактической проверки
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      max={dateInputValue(null)}
+                      onChange={(event) => setField("sourceCheckedAt", event.target.value)}
+                      type="datetime-local"
+                      value={values.sourceCheckedAt}
+                      style={{ width: '100%', padding: '8px 100px 8px 12px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                    />
+                    <button 
+                      type="button" 
+                      onClick={() => setField("sourceCheckedAt", dateInputValue(null))}
+                      style={{ position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', color: '#16a34a', fontWeight: 500, padding: '4px 8px', zIndex: 2 }}
+                      title="Установить на сейчас"
+                    >
+                      ✏️ Сейчас
+                    </button>
+                  </div>
+                  <p style={{ margin: '6px 0 0 0', fontSize: '12px', color: '#6b7280' }}>Обновляется автоматически по МСК.</p>
+                </div>
+
+                <div>
+                  <h4 style={{ margin: '0 0 8px 0', fontSize: '15px', fontWeight: 500, color: '#374151' }}>Кнопки со ссылками на продукт</h4>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {values.productLinks.map((link, index) => (
+                      <div key={link.key} style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #eaeaea', display: 'flex', flexDirection: 'column', gap: '8px', position: 'relative' }}>
+                        <button 
+                          type="button" 
+                          onClick={() => removeProductLink(index)}
+                          style={{ position: 'absolute', right: '8px', top: '8px', background: 'none', border: 'none', color: '#ef4444', fontSize: '16px', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+                        >
+                          &times;
+                        </button>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Текст кнопки</label>
+                          <input 
+                            value={link.label}
+                            onChange={(e) => setProductLink(index, 'label', e.target.value)}
+                            placeholder="На страницу банка"
+                            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>URL-ссылка</label>
+                          <input 
+                            value={link.url}
+                            onChange={(e) => setProductLink(index, 'url', e.target.value)}
+                            placeholder="https://bank.ru/..."
+                            type="url"
+                            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <button 
+                      onClick={addProductLink}
+                      type="button" 
+                      style={{ padding: '8px', background: '#f0fdf4', color: '#16a34a', border: '1px dashed #16a34a', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      ＋ Добавить ссылку
+                    </button>
+                  </div>
+                </div>
               </div>
-              <small>
-                Источник и дата обязательны для публикации, но не для черновика.
-              </small>
             </section>
 
-            <section>
-              <h3>Готовность</h3>
-              <ul className="catalog-readiness">
+            <section style={{ background: '#fff', padding: '24px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', border: '1px solid #eaeaea' }}>
+              <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 600, color: '#111' }}>Адрес в каталоге</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                    URL-slug (автоматически)
+                  </label>
+                  <input
+                    onChange={(event) => {
+                      setSlugTouched(true);
+                      setField("slug", event.target.value.toLowerCase());
+                    }}
+                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                    required
+                    value={values.slug}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', background: '#f9fafb' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                    SEO-заголовок
+                  </label>
+                  <input
+                    maxLength={250}
+                    onChange={(event) => setField("seoTitle", event.target.value)}
+                    placeholder="Название вклада и банк"
+                    value={values.seoTitle}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
+                    SEO-описание
+                  </label>
+                  <textarea
+                    maxLength={500}
+                    onChange={(event) => setField("seoDescription", event.target.value)}
+                    placeholder="Краткое описание для поисковой выдачи"
+                    rows={3}
+                    value={values.seoDescription}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', resize: 'vertical' }}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section style={{ background: '#fff', padding: '24px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.05)', border: '1px solid #eaeaea' }}>
+              <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 600, color: '#111' }}>Готовность к публикации</h3>
+              <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#6b7280' }}>Для публикации черновика необходимо заполнить следующие пункты:</p>
+              
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {readiness.map((item) => (
-                  <li className={item.ready ? "is-ready" : ""} key={item.label}>
-                    <span>{item.ready ? "✓" : "!"}</span>
-                    {item.label}
+                  <li key={item.label} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                    <div style={{ 
+                      width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold',
+                      background: item.ready ? '#16a34a' : '#ef4444', color: '#fff' 
+                    }}>
+                      {item.ready ? "✓" : "!"}
+                    </div>
+                    <div style={{ flexGrow: 1 }}>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: item.ready ? '#111' : '#ef4444' }}>
+                        {item.label}
+                      </span>
+                      {!item.ready && (
+                        <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
+                          {item.label === 'Название и банк' && 'Укажите название продукта и выберите банк.'}
+                          {item.label === 'Суммы, сроки и ставки корректны' && 'Проверьте заполнение таблицы ставок (сроки и суммы).'}
+                          {item.label === 'Официальный источник' && 'Укажите дату проверки и хотя бы одну корректную ссылку на продукт.'}
+                        </p>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
-            </section>
-
-            <section>
-              <h3>Адрес в каталоге</h3>
-              <label className="catalog-form-field--technical">
-                URL-slug
-                <input
-                  onChange={(event) => {
-                    setSlugTouched(true);
-                    setField("slug", event.target.value.toLowerCase());
-                  }}
-                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                  required
-                  value={values.slug}
-                />
-              </label>
-              <label>
-                SEO-заголовок
-                <input
-                  maxLength={250}
-                  onChange={(event) => setField("seoTitle", event.target.value)}
-                  placeholder="Название вклада и банк"
-                  value={values.seoTitle}
-                />
-              </label>
-              <label className="catalog-form-field--wide">
-                SEO-описание
-                <textarea
-                  maxLength={500}
-                  onChange={(event) => setField("seoDescription", event.target.value)}
-                  placeholder="Краткое описание для поисковой выдачи"
-                  rows={3}
-                  value={values.seoDescription}
-                />
-              </label>
             </section>
           </aside>
 
