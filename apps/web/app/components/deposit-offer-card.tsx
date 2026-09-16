@@ -331,7 +331,7 @@ export function DepositOfferCard({
       </div>
 
       <div className="deposit-feature-grid">
-        {item.offer.presentation.features.map((feature) =>
+        {item.offer.presentation.features.filter(f => ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount"].includes(f.key)).map((feature) =>
           feature.key === "minimum_amount" ? (
             <DepositMinimumFeature
               borderColor={feature.borderColor}
