@@ -2643,27 +2643,10 @@ export function CatalogProductsWorkspace({
     return (
       <div className="crm-content catalog-admin-content catalog-workspace">
         <aside className="catalog-editor-rail" style={{ background: '#f9fafb', borderRight: '1px solid #eaeaea' }}>
-          <div className="catalog-editor-rail__tools" style={{ padding: '24px 20px 16px', display: 'flex', gap: '12px' }}>
-            <label className="catalog-admin-search" style={{ flexGrow: 1, position: 'relative' }}>
-              <span aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '18px' }}>⌕</span>
-              <input
-                aria-label="Поиск вкладов"
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Название или банк"
-                type="search"
-                value={query}
-                style={{ 
-                  width: '100%', padding: '12px 14px 12px 40px', 
-                  borderRadius: '12px', border: '1px solid #e5e7eb', 
-                  fontSize: '15px', outline: 'none', background: '#fff',
-                  boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
-                }}
-              />
-            </label>
+          <div className="catalog-editor-rail__tools" style={{ padding: '24px 20px 16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {canWrite ? (
               <button
-                aria-label="Новый вклад"
-                className="primary-button catalog-editor-rail__add"
+                className="primary-button"
                 onClick={() =>
                   showEditor({
                     offer: null,
@@ -2674,14 +2657,30 @@ export function CatalogProductsWorkspace({
                   })
                 }
                 type="button"
-                style={{ width: '46px', height: '46px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, fontSize: '24px' }}
+                style={{ width: '100%', borderRadius: '12px', padding: '12px', fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               >
-                ＋
+                <span style={{ fontSize: '18px' }}>＋</span> Создать новый
               </button>
             ) : null}
+            <label style={{ flexGrow: 1, position: 'relative' }}>
+              <span aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '18px' }}>⌕</span>
+              <input
+                aria-label="Поиск вкладов"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Название или банк"
+                type="search"
+                value={query}
+                style={{ 
+                  width: '100%', padding: '12px 14px 12px 40px', 
+                  borderRadius: '12px', border: 'none', 
+                  fontSize: '14px', outline: 'none', background: '#f3f4f6',
+                  color: '#111'
+                }}
+              />
+            </label>
           </div>
           <p style={{ margin: '0 20px 16px', fontSize: '13px', color: '#6b7280', fontWeight: 500 }}>Найдено {visibleProducts.length} вкладов</p>
-          <div className="catalog-editor-rail__list" style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div className="catalog-editor-rail__list" style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: '8px', borderTop: 'none' }}>
             {visibleProducts.map((product) => {
               const bank = banks.find((item) => item.publicId === product.bank.publicId);
               const active = editor.product?.publicId === product.publicId;
@@ -2702,7 +2701,7 @@ export function CatalogProductsWorkspace({
                     padding: '16px',
                     borderRadius: '16px',
                     background: active ? '#f0fdf4' : '#fff',
-                    border: active ? '2px solid #16a34a' : '1px solid #eaeaea',
+                    border: active ? '2px solid #16a34a' : '1px solid transparent',
                     boxShadow: active ? '0 4px 12px rgba(22, 163, 74, 0.1)' : '0 2px 6px rgba(0,0,0,0.02)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
