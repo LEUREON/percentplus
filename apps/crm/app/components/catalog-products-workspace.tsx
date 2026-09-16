@@ -1,7 +1,9 @@
 "use client";
 import { DepositOfferCard } from "../../../web/app/components/deposit-offer-card";
 import { DepositOfferModals } from "../../../web/app/components/deposit-offer-modals";
+import "../../../web/app/bank-ui-foundations.css";
 import "../../../web/app/bank-ui-components.css";
+import "../../../web/app/bank-ui-adapter.css";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -636,8 +638,8 @@ function ProductPreview({
           </button>
         </div>
         
-        <div className="deposits-page" style={{ background: '#fff', borderRadius: '16px', padding: '16px', border: '1px solid #eaeaea' }}>
-          <PreviewErrorBoundary><DepositOfferCard amount={500000} featured={false} item={item} /></PreviewErrorBoundary>
+        <div className="deposits-page" style={{ background: '#fff', borderRadius: '16px', padding: '16px', border: '1px solid #eaeaea', fontFamily: '"PT Root UI", sans-serif' }}>
+          <PreviewErrorBoundary><div className="catalog-offers"><DepositOfferCard amount={500000} featured={false} item={item} /></div></PreviewErrorBoundary>
         </div>
       </section>
 
