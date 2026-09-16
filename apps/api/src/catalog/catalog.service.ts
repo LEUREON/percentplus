@@ -104,6 +104,7 @@ interface OfferRow {
   sourceCheckedAt: Date | null;
   sourceNeedsReview: boolean;
   sourceUrl: string | null;
+  productLinks: unknown;
   specialConditions: string | null;
   sortValue: string;
   validFrom: Date | null;
@@ -1080,6 +1081,7 @@ export class CatalogService {
         sourceCheckedAt: depositOfferVersions.sourceCheckedAt,
         sourceNeedsReview: sql<boolean>`${depositOfferVersions.sourceCheckedAt} < statement_timestamp() - interval '30 days'`,
         sourceUrl: depositOfferVersions.sourceUrl,
+        productLinks: depositOfferVersions.productLinks,
         specialConditions: depositOfferVersions.specialConditions,
         sortValue: sortExpression,
         validFrom: depositOfferVersions.validFrom,
@@ -1217,6 +1219,7 @@ export class CatalogService {
         replenishmentAvailable: row.replenishmentAvailable,
         sourceNeedsReview: row.sourceNeedsReview,
         sourceUrl: requirePublishedString(row.sourceUrl, "source_url"),
+        productLinks: Array.isArray(row.productLinks) ? row.productLinks : [],
         specialConditions: row.specialConditions,
         premium: row.premium,
         premiumOnly: row.premiumOnly,

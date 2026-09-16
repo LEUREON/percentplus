@@ -147,6 +147,7 @@ export interface PublicDepositOfferListItem {
     replenishmentAvailable: boolean;
     sourceNeedsReview: boolean;
     sourceUrl: string;
+    productLinks: { label: string; url: string; isPrimary: boolean; }[];
     specialConditions: string | null;
     premium: boolean;
     premiumOnly: boolean;
@@ -270,6 +271,7 @@ export interface PublicInvestmentProduct {
   slug: string;
   sourceCheckedAt: string;
   sourceUrl: string;
+    productLinks: { label: string; url: string; isPrimary: boolean; }[];
   specialConditions: string | null;
   summary: string | null;
 }

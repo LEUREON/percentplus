@@ -434,12 +434,31 @@ function DetailSection({
   );
 }
 
-function PrimaryAction({ href, title, bank }: { href: string; title: string; bank: string }) {
+function PrimaryActions({ links, fallbackUrl, title, bank }: { links?: { label: string; url: string; isPrimary?: boolean }[] | null; fallbackUrl: string; title: string; bank: string }) {
+  if (links && links.length > 0) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', flex: 1 }}>
+        {links.map((link, i) => (
+          <a
+            key={i}
+            aria-label={`Перейти по ссылке «${link.label}» для вклада «${title}» в банк ${bank}`}
+            className="ui-button button-primary deposit-details-primary-action"
+            href={link.url}
+            rel="nofollow noreferrer"
+            target="_blank"
+          >
+            {link.label || "На сайт банка"}
+            <SystemIcon name="chevronRight" size="xs" />
+          </a>
+        ))}
+      </div>
+    );
+  }
   return (
     <a
       aria-label={`Перейти на сайт ${bank} для вклада «${title}»`}
       className="ui-button button-primary deposit-details-primary-action"
-      href={href}
+      href={fallbackUrl}
       rel="nofollow noreferrer"
       target="_blank"
     >
@@ -889,7 +908,7 @@ function DepositDetailsDialog({
               Расчёт ориентировочный
             </p>
             <div className="deposit-details-desktop-action">
-              <PrimaryAction bank={item.bank.name} href={sourceUrl} title={item.product.name} />
+              <PrimaryActions bank={item.bank.name} fallbackUrl={sourceUrl} links={(item.offer as any).productLinks} title={item.product.name} />
               <DepositSecondaryActions
                 bank={item.bank.name}
                 favoriteItem={favoriteItem}
@@ -1156,7 +1175,7 @@ function DepositDetailsDialog({
           </div>
         </div>
         <footer className="deposit-details-mobile-action">
-          <PrimaryAction bank={item.bank.name} href={sourceUrl} title={item.product.name} />
+          <PrimaryActions bank={item.bank.name} fallbackUrl={sourceUrl} links={(item.offer as any).productLinks} title={item.product.name} />
           <DepositSecondaryActions
             bank={item.bank.name}
             favoriteItem={favoriteItem}
@@ -1203,15 +1222,34 @@ export function DepositOfferModals({
       >
         Подробнее
       </Button>
-      <Button
-        className="deposit-bank-link"
-        href={item.offer.sourceUrl}
-        rel="nofollow noreferrer"
-        target="_blank"
-        variant="secondary"
-      >
-        На сайт банка
-      </Button>
+      {(() => {
+        const links = (item.offer as any).productLinks || [];
+        const primaryLink = links.find((l: any) => l.isPrimary) || links[0];
+        if (primaryLink) {
+          return (
+            <Button
+              className="deposit-bank-link"
+              href={primaryLink.url}
+              rel="nofollow noreferrer"
+              target="_blank"
+              variant="secondary"
+            >
+              {primaryLink.label || "На сайт банка"}
+            </Button>
+          );
+        }
+        return (
+          <Button
+            className="deposit-bank-link"
+            href={item.offer.sourceUrl}
+            rel="nofollow noreferrer"
+            target="_blank"
+            variant="secondary"
+          >
+            На сайт банка
+          </Button>
+        );
+      })()}
       {modalOpen ? (
         <DepositDetailsDialog
           amount={amount}

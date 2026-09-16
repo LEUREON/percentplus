@@ -93,7 +93,7 @@ interface ProductFormValues {
   summary: string;
   autoRenewalConditionText: string;
   premiumOnly: boolean;
-  productLinks: { label: string; url: string; key: string }[];
+  productLinks: { label: string; url: string; key: string; isPrimary?: boolean }[];
   capitalizationConditionText: string;
   capitalizationInterval: string;
   includeCapitalizationInRate: boolean;
@@ -817,7 +817,7 @@ function ProductEditor({
         minAmountOffline: values.minAmountOffline.trim().length === 0 ? null : decimal(values.minAmountOffline),
         premium: values.premium,
         premiumOnly: values.premiumOnly,
-        productLinks: values.productLinks.map((link) => ({ label: link.label.trim(), url: link.url.trim() })),
+        productLinks: values.productLinks.map((link, index, arr) => ({ label: link.label.trim(), url: link.url.trim(), isPrimary: link.isPrimary || (index === 0 && !arr.some(l => l.isPrimary)) })),
         showEffectiveRate: values.showEffectiveRate,
         earlyTerminationText: values.earlyTerminationText.trim() || null,
         replenishmentConditionText: values.replenishmentConditionText.trim() || null,
@@ -2219,6 +2219,21 @@ function ProductEditor({
                             style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                           />
                         </div>
+                        {values.productLinks.length > 1 && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', marginTop: '4px' }}>
+                            <input 
+                              type="radio" 
+                              name="primaryButton"
+                              checked={link.isPrimary || (index === 0 && !values.productLinks.some(l => l.isPrimary))}
+                              onChange={() => {
+                                const newLinks = values.productLinks.map((l, i) => ({ ...l, isPrimary: i === index }));
+                                setField("productLinks", newLinks);
+                              }}
+                              style={{ width: '16px', height: '16px', accentColor: '#16a34a', cursor: 'pointer' }}
+                            />
+                            <span style={{ fontSize: '13px', color: '#374151', fontWeight: 500 }}>Отображать на маленькой карточке</span>
+                          </label>
+                        )}
                       </div>
                     ))}
                     
