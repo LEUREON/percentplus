@@ -14,5 +14,6 @@ export function isPremiumDepositOffer(item: PublicDepositOfferListItem): boolean
     .join(" ")
     .toLocaleLowerCase("ru-RU");
 
-  return /преми|premium|привилег|а-клуб/.test(offerText);
+  const hasPremiumRates = item.offer.rates?.some((r) => r.rateKind === "premium") ?? false;
+  return (item.offer as any).premium === true || hasPremiumRates || /преми|premium|привилег|а-клуб/.test(offerText);
 }
