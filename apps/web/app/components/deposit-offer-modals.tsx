@@ -276,7 +276,7 @@ function formatMaxAmount(offer: any): React.ReactNode {
 
     const maxByKind = new Map<string, { hasNull: boolean; max: number; originalKind: string }>();
   for (const rate of (offer.rates || [])) {
-    const kindName = rate.rateKind === "custom" ? (rate.conditionGroup || "Свой вариант") : (kinds[rate.rateKind] || "Базовая");
+    const kindName = rate.rateKind === "custom" ? (rate.conditionGroup ? rate.conditionGroup.split("|#|")[0] : "Свой вариант") : (kinds[rate.rateKind] || "Базовая");
     const current = maxByKind.get(kindName) || { hasNull: false, max: 0, originalKind: rate.rateKind };
     if (rate.amountTo === null) {
       current.hasNull = true;

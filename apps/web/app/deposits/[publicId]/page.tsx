@@ -530,7 +530,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
                             ? ""
                             : ` до ${formatCurrency(band.amountTo, deposit.offer.currencyCode)}`}
                         </td>
-                        <td>{band.conditionGroup ?? rateKindLabel(band.rateKind)}</td>
+                        <td>{band.conditionGroup ? band.conditionGroup.replace("|#|", " — ") : rateKindLabel(band.rateKind)}</td>
                         <td>
                           <strong>{rate(band.nominalRate)}%</strong>
                         </td>
