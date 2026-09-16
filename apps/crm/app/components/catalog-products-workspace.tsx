@@ -1555,15 +1555,6 @@ function ProductEditor({
                                 style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                               />
                             </div>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                              <input
-                                checked={band.pensionAllClients}
-                                onChange={(event) => setRateBand(index, "pensionAllClients", event.target.checked)}
-                                type="checkbox"
-                                style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
-                              />
-                              <span style={{ fontSize: '15px', color: '#374151' }}>Применять ставку для всех пенсионеров (а не только получающих пенсию в банке)</span>
-                            </label>
                           </div>
                         )}
 
