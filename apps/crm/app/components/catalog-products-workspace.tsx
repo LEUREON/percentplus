@@ -288,7 +288,7 @@ function editorialValues(extraConditions: unknown) {
         ...fallback,
         borderColor: textValue(saved?.borderColor) || fallback.borderColor,
         enabled:
-          ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount", "capitalization", "auto_renewal"].includes(
+          ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount"].includes(
             fallback.key
           ),
         icon: (iconOptions.some(({ value }) => value === saved?.icon)
