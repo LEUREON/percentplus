@@ -288,11 +288,9 @@ function editorialValues(extraConditions: unknown) {
         ...fallback,
         borderColor: textValue(saved?.borderColor) || fallback.borderColor,
         enabled:
-          saved !== undefined ||
-          (presentationFeatures.length === 0 &&
-            ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount"].includes(
-              fallback.key
-            )),
+          ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount", "capitalization", "auto_renewal"].includes(
+            fallback.key
+          ),
         icon: (iconOptions.some(({ value }) => value === saved?.icon)
           ? saved?.icon
           : fallback.icon) as DepositCardIcon,
@@ -1784,7 +1782,14 @@ function ProductEditor({
                   <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.replenishmentAvailable}
-                      onChange={(event) => setField("replenishmentAvailable", event.target.checked)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setField("replenishmentAvailable", checked);
+                        if (!checked) {
+                          setField("replenishmentHasAddl", false);
+                          setField("replenishmentConditionText", "");
+                        }
+                      }}
                       type="checkbox"
                       style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
@@ -1821,7 +1826,14 @@ function ProductEditor({
                   <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.partialWithdrawalAvailable}
-                      onChange={(event) => setField("partialWithdrawalAvailable", event.target.checked)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setField("partialWithdrawalAvailable", checked);
+                        if (!checked) {
+                          setField("partialWithdrawalHasAddl", false);
+                          setField("partialWithdrawalConditionText", "");
+                        }
+                      }}
                       type="checkbox"
                       style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
@@ -1931,7 +1943,14 @@ function ProductEditor({
                   <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
                     <input
                       checked={values.autoRenewalAvailable}
-                      onChange={(event) => setField("autoRenewalAvailable", event.target.checked)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setField("autoRenewalAvailable", checked);
+                        if (!checked) {
+                          setField("autoRenewalHasAddl", false);
+                          setField("autoRenewalConditionText", "");
+                        }
+                      }}
                       type="checkbox"
                       style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                     />
