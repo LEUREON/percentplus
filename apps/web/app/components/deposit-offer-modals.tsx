@@ -372,7 +372,7 @@ function DetailCard({ item }: { item: DetailItem }) {
   return (
     <article className={`deposit-detail-card is-${item.tone}`} data-tone={item.tone}>
       <span className="deposit-detail-card-icon">
-        <SystemIcon name={item.icon} size="md" />
+        <SystemIcon name={item.tone === "warning" ? "warning" : item.icon} size="md" />
       </span>
       <div className="deposit-detail-card-copy">
         <span>{item.label}</span>
@@ -705,15 +705,15 @@ function DepositDetailsDialog({
       description: editorial?.replenishmentNote,
       icon: "refresh",
       label: "Пополнение",
-      tone: "info",
-      value: item.offer.replenishmentAvailable ? "Доступно" : "Не предусмотрено"
+      tone: item.offer.replenishmentHasAddl ? "warning" : "info",
+      value: item.offer.replenishmentAvailable ? (item.offer.replenishmentConditionText || "Доступно") : "Не предусмотрено"
     },
     {
       description: editorial?.partialWithdrawalNote,
       icon: "wallet",
       label: "Частичное снятие",
-      tone: "info",
-      value: item.offer.partialWithdrawalAvailable ? "Доступно" : "Не предусмотрено"
+      tone: item.offer.partialWithdrawalHasAddl ? "warning" : "info",
+      value: item.offer.partialWithdrawalAvailable ? (item.offer.partialWithdrawalConditionText || "Доступно") : "Не предусмотрено"
     }
   ];
   const interestItems: DetailItem[] = [
@@ -730,8 +730,8 @@ function DepositDetailsDialog({
         : undefined,
       icon: "chart",
       label: "Капитализация",
-      tone: "info",
-      value: item.offer.capitalizationAvailable ? "Предусмотрена" : "Не предусмотрена"
+      tone: item.offer.capitalizationHasAddl ? "warning" : "info",
+      value: item.offer.capitalizationAvailable ? (item.offer.capitalizationConditionText || "Предусмотрена") : "Не предусмотрена"
     }
   ];
   const lifecycleItems: DetailItem[] = [
