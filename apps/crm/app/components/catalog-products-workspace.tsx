@@ -525,7 +525,7 @@ function ProductEditor({
   currentUser: CrmAuthenticatedUser;
   onCancel: () => void;
   onDelete: (product: CrmDepositProduct) => Promise<void>;
-  onSaved: (message: string) => Promise<void>;
+  onSaved: (message: string, newContext?: EditorContext) => Promise<void>;
   onTemplateSelect: (productPublicId: string) => Promise<void>;
   products: CrmDepositProduct[];
   csrfToken: string;
@@ -534,6 +534,13 @@ function ProductEditor({
     initialValues(banks, context.product, context.version, context.templateProduct)
   );
   const values = { ...formValues, ...rateBounds(formValues.rateBands) };
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const showToast = (message: string, type: "success" | "error" = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 5000);
+  };
+
   const progress = useRef({
     product: context.product,
     offer: context.offer,
@@ -740,9 +747,13 @@ function ProductEditor({
         );
         progress.current.version = version;
       }
-      await onSaved("Вклад сохранён и опубликован в каталоге.");
+      const newCtx = { offer: progress.current.offer, product: progress.current.product, publishedVersion: context.publishedVersion, templateProduct: null, version: progress.current.version };
+      showToast("Вклад сохранён и опубликован в каталоге.");
+      await onSaved("Вклад сохранён и опубликован в каталоге.", newCtx);
     } else {
-      await onSaved("Изменения сохранены и отправлены на проверку.");
+      const newCtx = { offer: progress.current.offer, product: progress.current.product, publishedVersion: context.publishedVersion, templateProduct: null, version: progress.current.version };
+      showToast("Изменения сохранены и отправлены на проверку.");
+      await onSaved("Изменения сохранены и отправлены на проверку.", newCtx);
     }
   }
 
@@ -1040,15 +1051,15 @@ function ProductEditor({
       }
 
       if (draftOnly) {
-        await onSaved(
-          "Черновик условий сохранён. Для публикации откройте его снова и проверьте источник. Название и описание карточки сохраняются сразу."
-        );
+        const newCtx = { offer: progress.current.offer, product: progress.current.product, publishedVersion: context.publishedVersion, templateProduct: null, version: progress.current.version };
+        showToast("Черновик условий сохранён.");
+        await onSaved("Черновик условий сохранён.", newCtx);
         return;
       }
       setPublicationPending(true);
       await finishPublication(offer, version);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось сохранить вклад.");
+      setError(reason instanceof Error ? reason.message : "Не удалось сохранить вклад."); showToast(reason instanceof Error ? reason.message : "Не удалось сохранить вклад.", "error");
     } finally {
       setPending(false);
     }
@@ -1104,7 +1115,19 @@ function ProductEditor({
     currentUser.permissions.includes("catalog.version.archive");
 
   return (
-    <form className="catalog-editor" onInvalidCapture={revealInvalidField} onSubmit={save}>
+    <form
+      className="catalog-editor"
+      onInvalidCapture={revealInvalidField}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          const target = e.target as HTMLElement;
+          if (target.tagName !== 'TEXTAREA' && target.tagName !== 'BUTTON') {
+            e.preventDefault();
+          }
+        }
+      }}
+      onSubmit={save}
+    >
       <header className="catalog-editor__header">
         <div>
           <button className="catalog-editor__back" onClick={onCancel} type="button">
@@ -1197,6 +1220,28 @@ function ProductEditor({
       {error === null ? null : (
         <div className="form-error" role="alert">
           {error}
+        </div>
+      )}
+
+      {toast && (
+        <div style={{
+          position: 'fixed',
+          top: '32px',
+          right: '32px',
+          zIndex: 9999,
+          background: toast.type === "success" ? '#f0fdf4' : '#fef2f2',
+          border: `1px solid ${toast.type === "success" ? '#bbf7d0' : '#fecaca'}`,
+          padding: '16px 24px',
+          borderRadius: '12px',
+          boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <span style={{ fontSize: '20px' }}>{toast.type === "success" ? '✅' : '❌'}</span>
+          <span style={{ fontSize: '15px', fontWeight: 500, color: toast.type === "success" ? '#166534' : '#991b1b' }}>
+            {toast.message}
+          </span>
         </div>
       )}
 
@@ -2570,9 +2615,10 @@ export function CatalogProductsWorkspace({
             key={editor.product?.publicId ?? editor.templateProduct?.publicId ?? "new-product"}
             onCancel={() => setEditor(null)}
             onDelete={deleteProduct}
-            onSaved={async (message) => {
-              setEditor(null);
-              setNotice(message);
+            onSaved={async (message, newContext) => {
+              if (newContext) {
+                setEditor(newContext);
+              }
               await loadCatalog();
             }}
             onTemplateSelect={createFromTemplate}
