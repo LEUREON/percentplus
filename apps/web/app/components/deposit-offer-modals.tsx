@@ -728,12 +728,12 @@ function DepositDetailsDialog({
     },
     {
       description: item.offer.capitalizationAvailable
-        ? "Начисленные проценты добавляются к сумме вклада."
+        ? (item.offer.capitalizationConditionText || "Начисленные проценты добавляются к сумме вклада.")
         : undefined,
       icon: "chart",
       label: "Капитализация",
       tone: item.offer.capitalizationHasAddl ? "warning" : "info",
-      value: item.offer.capitalizationAvailable ? (item.offer.capitalizationConditionText || "Предусмотрена") : "Не предусмотрена"
+      value: item.offer.capitalizationAvailable ? "Предусмотрена" : "Не предусмотрена"
     }
   ];
   const lifecycleItems: DetailItem[] = [
