@@ -177,7 +177,8 @@ export function DepositOfferCard({
   const income = calculateNominalIncome({
     amount: calculationAmount,
     nominalRate: rate,
-    termDays: selectedTerm
+    termDays: selectedTerm,
+    includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate
   });
   const hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
   const availableTerm =

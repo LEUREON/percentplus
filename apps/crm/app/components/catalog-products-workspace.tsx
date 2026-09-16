@@ -352,7 +352,7 @@ function automaticEffectiveRate(
 ): string {
   return (
     effectiveDepositRateDecimal({
-      capitalizationAvailable: values.capitalizationAvailable,
+      capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
       interestPaymentFrequency: values.interestPaymentFrequency,
       nominalRate: band.nominalRate.replace(",", "."),
       termDays: Number(band.termToDays)
@@ -1488,7 +1488,7 @@ function ProductEditor({
                       </div>
                       <div>
                         <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
-                          <span>Эфф. ставка, %</span>
+                          <span>Факт. процент, %</span>
                           <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 400 }} title="Оставьте пустым для авторасчёта">Авторасчёт</span>
                         </label>
                         <input
@@ -1899,7 +1899,7 @@ function ProductEditor({
                           type="checkbox"
                           style={{ width: '20px', height: '20px', accentColor: '#16a34a', cursor: 'pointer' }}
                         />
-                        <span style={{ fontSize: '15px', color: '#374151' }}>Учитывать в эффективной ставке</span>
+                        <span style={{ fontSize: '15px', color: '#374151' }}>Учитывать в фактическом проценте</span>
                       </label>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                         <input
@@ -2044,7 +2044,7 @@ function ProductEditor({
                         type="checkbox"
                         style={{ width: '20px', height: '20px', accentColor: '#16a34a' }}
                       />
-                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Показать эфф. ставку на сайте (с учетом капитализации)</span>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: '#111' }}>Показывать фактический процент на сайте (с учетом капитализации)</span>
                     </label>
                   </div>
                 </div>

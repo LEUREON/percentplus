@@ -641,7 +641,7 @@ function DepositDetailsDialog({
     amount,
     nominalRate: rate,
     termDays: calculationTermDays,
-    includeCapitalization: item.offer.includeCapitalizationInRate,
+    includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
     effectiveRate: effectiveRate
   });
   const tax = calculateDepositTaxEstimate({
@@ -848,14 +848,14 @@ function DepositDetailsDialog({
                   icon="spark"
                   label={
                     <span className="deposit-effective-rate-tooltip-wrap">
-                      Эффективная ставка <SystemIcon name="info" size="xs" />
+                      Фактический доход <SystemIcon name="info" size="xs" />
                       <div className="deposit-effective-rate-tooltip" role="tooltip">
                         Рассчитана {item.offer.capitalizationAvailable ? "с учётом" : "без учёта"} капитализации процентов. Отражает реальный доход по вкладу.
                       </div>
                     </span>
                   }
                 >
-                  {RATE_FORMATTER.format(effectiveRate)}% <small>годовых</small>
+                  {RATE_FORMATTER.format(effectiveRate)}%
                 </SummaryItem>
               )}
               <SummaryItem icon="calendar" label="Срок">
