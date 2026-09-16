@@ -757,8 +757,8 @@ function DepositDetailsDialog({
       description: editorial?.autoRenewalNote,
       icon: "refresh",
       label: "Автопродление",
-      tone: "info",
-      value: item.offer.autoRenewalAvailable ? "Доступно" : "Не предусмотрено"
+      tone: item.offer.autoRenewalHasAddl ? "warning" : "info",
+      value: item.offer.autoRenewalAvailable ? (item.offer.autoRenewalConditionText || "Доступно") : "Не предусмотрено"
     },
     {
       description: editorial?.earlyTerminationNote,
