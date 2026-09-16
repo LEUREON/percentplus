@@ -2642,16 +2642,22 @@ export function CatalogProductsWorkspace({
   if (editor !== null) {
     return (
       <div className="crm-content catalog-admin-content catalog-workspace">
-        <aside className="catalog-editor-rail">
-          <div className="catalog-editor-rail__tools">
-            <label className="catalog-admin-search">
-              <span aria-hidden="true">⌕</span>
+        <aside className="catalog-editor-rail" style={{ background: '#f9fafb', borderRight: '1px solid #eaeaea' }}>
+          <div className="catalog-editor-rail__tools" style={{ padding: '24px 20px 16px', display: 'flex', gap: '12px' }}>
+            <label className="catalog-admin-search" style={{ flexGrow: 1, position: 'relative' }}>
+              <span aria-hidden="true" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '18px' }}>⌕</span>
               <input
                 aria-label="Поиск вкладов"
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Название или банк"
                 type="search"
                 value={query}
+                style={{ 
+                  width: '100%', padding: '12px 14px 12px 40px', 
+                  borderRadius: '12px', border: '1px solid #e5e7eb', 
+                  fontSize: '15px', outline: 'none', background: '#fff',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
+                }}
               />
             </label>
             {canWrite ? (
@@ -2668,13 +2674,14 @@ export function CatalogProductsWorkspace({
                   })
                 }
                 type="button"
+                style={{ width: '46px', height: '46px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, fontSize: '24px' }}
               >
                 ＋
               </button>
             ) : null}
           </div>
-          <p>Найдено {visibleProducts.length} вкладов</p>
-          <div className="catalog-editor-rail__list">
+          <p style={{ margin: '0 20px 16px', fontSize: '13px', color: '#6b7280', fontWeight: 500 }}>Найдено {visibleProducts.length} вкладов</p>
+          <div className="catalog-editor-rail__list" style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {visibleProducts.map((product) => {
               const bank = banks.find((item) => item.publicId === product.bank.publicId);
               const active = editor.product?.publicId === product.publicId;
@@ -2682,18 +2689,42 @@ export function CatalogProductsWorkspace({
               return (
                 <button
                   aria-current={active ? "true" : undefined}
-                  className="catalog-editor-rail__row"
                   disabled={openingId === product.publicId}
                   key={product.publicId}
                   onClick={() => void editProduct(product)}
                   type="button"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px',
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '16px',
+                    borderRadius: '16px',
+                    background: active ? '#f0fdf4' : '#fff',
+                    border: active ? '2px solid #16a34a' : '1px solid #eaeaea',
+                    boxShadow: active ? '0 4px 12px rgba(22, 163, 74, 0.1)' : '0 2px 6px rgba(0,0,0,0.02)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    position: 'relative'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!active) e.currentTarget.style.boxShadow = '0 6px 12px rgba(0,0,0,0.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!active) e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.02)';
+                  }}
                 >
-                  <CatalogBankMark bank={bank} />
-                  <span>
-                    <small>{product.bank.name}</small>
-                    <strong>{product.name}</strong>
+                  <div style={{ flexShrink: 0 }}>
+                    <CatalogBankMark bank={bank} />
+                  </div>
+                  <span style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: '4px', overflow: 'hidden' }}>
+                    <small style={{ fontSize: '13px', color: '#6b7280', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{product.bank.name}</small>
+                    <strong style={{ fontSize: '15px', color: '#111', fontWeight: 600, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{product.name}</strong>
                   </span>
-                  <ProductStatus status={productStatus(product)} />
+                  <div style={{ flexShrink: 0 }}>
+                    <ProductStatus status={productStatus(product)} />
+                  </div>
                 </button>
               );
             })}
@@ -2886,7 +2917,7 @@ export function CatalogProductsWorkspace({
       )}
 
       {/* Cards grid */}
-      <section aria-busy={loading} className="catalog-cards-grid">
+      <section aria-busy={loading} className="catalog-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '24px' }}>
         {loading && products.length === 0 ? (
           <div className="catalog-cards-empty">Загружаем продукты…</div>
         ) : visibleProducts.length === 0 ? (
@@ -2903,18 +2934,36 @@ export function CatalogProductsWorkspace({
             const isOpening = openingId === product.publicId;
 
             return (
-              <article className={`deposit-card${isOpening ? " deposit-card--opening" : ""}`} key={product.publicId}>
+              <article 
+                className={`deposit-card${isOpening ? " deposit-card--opening" : ""}`} 
+                key={product.publicId}
+                style={{
+                  background: '#fff',
+                  borderRadius: '16px',
+                  border: '1px solid #eaeaea',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+                  padding: '24px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '20px',
+                  position: 'relative',
+                  overflow: 'hidden',
+                  transition: 'transform 0.2s ease, box-shadow 0.2s ease'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 16px rgba(0,0,0,0.08)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.05)'; }}
+              >
                 {/* Card header */}
-                <div className="deposit-card__header">
-                  <CatalogBankMark bank={bank} />
-                  <div className="deposit-card__identity">
-                    <small className="deposit-card__bank">{product.bank.name}</small>
-                    <strong className="deposit-card__name">{product.name}</strong>
-                    <span className="deposit-card__type">
+                <div className="deposit-card__header" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
+                  <div style={{ flexShrink: 0 }}><CatalogBankMark bank={bank} /></div>
+                  <div className="deposit-card__identity" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <small className="deposit-card__bank" style={{ fontSize: '13px', color: '#6b7280' }}>{product.bank.name}</small>
+                    <strong className="deposit-card__name" style={{ fontSize: '18px', color: '#111', fontWeight: 600, lineHeight: 1.2 }}>{product.name}</strong>
+                    <span className="deposit-card__type" style={{ display: 'inline-block', fontSize: '12px', padding: '2px 8px', background: '#f3f4f6', color: '#4b5563', borderRadius: '4px', width: 'fit-content', marginTop: '4px' }}>
                       {product.productType === "savings_account" ? "Накопительный счёт" : "Вклад"}
                     </span>
                   </div>
-                  <ProductStatus status={status} />
+                  <div style={{ flexShrink: 0 }}><ProductStatus status={status} /></div>
                 </div>
 
                 {/* Description */}
