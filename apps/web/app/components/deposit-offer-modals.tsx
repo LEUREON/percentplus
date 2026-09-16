@@ -342,14 +342,20 @@ function openingMethod(primary: string, channels: string[]): string {
   return "Онлайн";
 }
 
-function earlyTermination(value: string): string {
-  return (
+function earlyTermination(value: string, rate?: string | null): string {
+  const baseText = (
     {
       custom: "Особые условия",
       demand_rate: "По ставке до востребования",
-      preferential: "Льготное расторжение"
+      preferential: "Льготное расторжение",
+      special_conditions: "На специальных условиях",
+      not_allowed: "Не предусмотрено"
     }[value] ?? value
   );
+  if (rate && value !== "not_allowed") {
+    return `${baseText} (${Number(rate)}%)`;
+  }
+  return baseText;
 }
 
 function SummaryItem({
@@ -759,7 +765,7 @@ function DepositDetailsDialog({
       icon: "warning",
       label: "Досрочное закрытие",
       tone: "info",
-      value: earlyTermination(item.offer.earlyTerminationRule)
+      value: earlyTermination(item.offer.earlyTerminationRule, (deposit?.offer as any)?.earlyTerminationRate)
     },
     {
       description:
