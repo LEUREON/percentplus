@@ -548,6 +548,26 @@ function ProductEditor({
   const [pending, setPending] = useState(false);
   const [publicationPending, setPublicationPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(context.product === null);
+
+  async function handleDelete() {
+    setPending(true);
+    try {
+      await onDelete(context.product!);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function handleCancelEdit() {
+    if (context.product === null) {
+      onCancel();
+    } else {
+      setValues(initialValues(banks, context.product, context.version, context.templateProduct));
+      setIsEditing(false);
+      setError(null);
+    }
+  }
   const canApprove = currentUser.permissions.includes("catalog.version.approve");
   const canPublish = currentUser.permissions.includes("catalog.version.publish");
   const selectedBank = banks.find((bank) => bank.publicId === values.bankPublicId);
@@ -1165,7 +1185,7 @@ function ProductEditor({
           </p>
         </div>
         <div className="catalog-editor__actions">
-          {context.product === null ? (
+          {context.product === null && isEditing ? (
             <label className="catalog-template-select">
               Взять за основу
               <select
@@ -1182,8 +1202,8 @@ function ProductEditor({
               </select>
             </label>
           ) : null}
-          {context.publishedVersion !== null &&
-            currentUser.permissions.includes("catalog.version.archive") ? (
+
+          {!isEditing && context.publishedVersion !== null && currentUser.permissions.includes("catalog.version.archive") ? (
             <button
               className="secondary-button danger-button"
               disabled={pending}
@@ -1193,36 +1213,57 @@ function ProductEditor({
               Снять с публикации
             </button>
           ) : null}
-          {context.product === null ? null : (
+
+          {!isEditing && context.product !== null ? (
             <button
               className="secondary-button danger-button"
               disabled={pending}
-              onClick={() => void onDelete(context.product!)}
+              onClick={() => void handleDelete()}
               type="button"
             >
               Удалить навсегда
             </button>
-          )}
-          <button className="secondary-button" disabled={pending} onClick={onCancel} type="button">
-            Отмена
-          </button>
-          <button
-            className="secondary-button"
-            data-intent="draft"
-            disabled={pending || publicationPending}
-            type="submit"
-          >
-            Сохранить черновик
-          </button>
-          <button className="primary-button" disabled={pending} type="submit">
-            {pending
-              ? "Сохраняем…"
-              : publicationPending
-                ? "Завершить публикацию"
-                : canApprove && canPublish
-                  ? "Сохранить и опубликовать"
-                  : "Отправить на проверку"}
-          </button>
+          ) : null}
+
+          {!isEditing ? (
+            <button 
+              className="primary-button" 
+              disabled={pending} 
+              onClick={() => setIsEditing(true)} 
+              type="button"
+            >
+              Редактировать
+            </button>
+          ) : null}
+
+          {isEditing ? (
+            <button className="secondary-button" disabled={pending} onClick={handleCancelEdit} type="button">
+              Отмена
+            </button>
+          ) : null}
+
+          {isEditing ? (
+            <button
+              className="secondary-button"
+              data-intent="draft"
+              disabled={pending || publicationPending}
+              type="submit"
+            >
+              Сохранить черновик
+            </button>
+          ) : null}
+
+          {isEditing ? (
+            <button className="primary-button" disabled={pending} type="submit">
+              {pending
+                ? "Сохраняем…"
+                : publicationPending
+                  ? "Завершить публикацию"
+                  : canApprove && canPublish
+                    ? "Сохранить и опубликовать"
+                    : "Отправить на проверку"}
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -1265,7 +1306,7 @@ function ProductEditor({
 
       
 
-      <fieldset className="catalog-editor-fields" disabled={pending || publicationPending}>
+      <fieldset className="catalog-editor-fields" disabled={pending || publicationPending || !isEditing}>
         <div className="catalog-editor__grid">
           <div className="catalog-editor__main">
 
