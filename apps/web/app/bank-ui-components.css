@@ -7886,3 +7886,7 @@ button {
     animation: none;
   }
 }
+
+.deposit-rate-choice[data-brand="premium"].is-selected {
+  background: color-mix(in srgb, var(--color-ref-premium-tint) 48%, white);
+}

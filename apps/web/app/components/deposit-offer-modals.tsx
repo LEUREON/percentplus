@@ -865,7 +865,7 @@ function DepositDetailsDialog({
                             type="checkbox"
                             checked={isPremium}
                             onChange={(e) => setIsPremium(e.target.checked)}
-                            style={{ width: "20px", height: "20px", accentColor: "#16a34a", cursor: "pointer" }}
+                            style={{ width: "20px", height: "20px", accentColor: "var(--color-ref-premium-action, #a41461)", cursor: "pointer" }}
                           />
                           <span style={{ fontSize: "15px", fontWeight: 500 }}>{premiumConditionText}</span>
                         </label>
@@ -922,7 +922,8 @@ function DepositDetailsDialog({
                         return (
                           <button
                             aria-pressed={selected}
-                            className={`deposit-rate-choice${selected ? " is-selected" : ""}`}
+                            className={`ui-theme deposit-rate-choice${selected ? " is-selected" : ""}`}
+                            data-brand={band.rateKind === "premium" ? "premium" : undefined}
                             disabled={!available}
                             key={bandKey}
                             onClick={() => handleRateBandSelect(band)}
