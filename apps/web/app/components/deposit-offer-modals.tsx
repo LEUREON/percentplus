@@ -251,16 +251,10 @@ function formatOpeningAmount(offer: any): React.ReactNode {
   const branchMin = hasBranch ? formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode) : "Недоступно";
 
   return (
-    <div className="deposit-minimum-values">
-      <span >
-        <span>Онлайн</span>
-        <strong>{onlineMin}</strong>
-      </span>
-      <span >
-        <span>Отделение</span>
-        <strong>{branchMin}</strong>
-      </span>
-    </div>
+    <span style={{ display: "flex", flexDirection: "column", gap: "6px", fontWeight: "normal", marginTop: "4px" }}>
+      <span style={{ fontSize: "14px" }}>Онлайн <strong style={{ fontWeight: 600 }}>{hasOnline ? `от ${formatCurrency(Number(offer.minAmount), offer.currencyCode)}` : "Недоступно"}</strong></span>
+      <span style={{ fontSize: "14px" }}>Отделение <strong style={{ fontWeight: 600 }}>{hasBranch ? `от ${formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode)}` : "Недоступно"}</strong></span>
+    </span>
   );
 }
 
