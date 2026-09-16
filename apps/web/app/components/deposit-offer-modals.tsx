@@ -252,10 +252,10 @@ function formatMaxAmount(offer: any): React.ReactNode {
     new_client: "Новым клиентам"
   };
 
-  const maxByKind = new Map<string, { hasNull: boolean; max: number }>();
+    const maxByKind = new Map<string, { hasNull: boolean; max: number; originalKind: string }>();
   for (const rate of (offer.rates || [])) {
     const kindName = rate.rateKind === "custom" ? (rate.conditionGroup || "Свой вариант") : (kinds[rate.rateKind] || "Базовая");
-    const current = maxByKind.get(kindName) || { hasNull: false, max: 0 };
+    const current = maxByKind.get(kindName) || { hasNull: false, max: 0, originalKind: rate.rateKind };
     if (rate.amountTo === null) {
       current.hasNull = true;
     } else {
@@ -267,9 +267,24 @@ function formatMaxAmount(offer: any): React.ReactNode {
     maxByKind.set(kindName, current);
   }
 
+  const orderPriority: Record<string, number> = {
+    base: 1,
+    conditional: 2,
+    premium: 3,
+    salary: 4,
+    pensioner: 5,
+    custom: 6
+  };
+
+  const sortedEntries = Array.from(maxByKind.entries()).sort((a, b) => {
+    const pA = orderPriority[a[1].originalKind] || 99;
+    const pB = orderPriority[b[1].originalKind] || 99;
+    return pA - pB;
+  });
+
   return (
     <span style={{ display: "flex", flexDirection: "column", gap: "6px", fontWeight: "normal", marginTop: "4px" }}>
-      {Array.from(maxByKind.entries()).map(([kind, data], i) => (
+      {sortedEntries.map(([kind, data], i) => (
         <span key={i} style={{ fontSize: "14px" }}>
           {kind}: <strong style={{ fontWeight: 600 }}>{data.hasNull ? "Без ограничений" : `до ${formatCurrency(data.max, offer.currencyCode)}`}</strong>
         </span>
