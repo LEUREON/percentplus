@@ -1181,10 +1181,14 @@ export class CatalogService {
         slug: row.bankSlug
       },
       offer: {
-        audiences: details.audiences,
+        audiences: {
+          pension: row.pensionersAllowed ?? details.audiences.pension,
+          premium: row.premium ?? details.audiences.premium,
+          salary: row.salaryClientsAllowed ?? details.audiences.salary,
+        },
         showEffectiveRate: details.showEffectiveRate,
         autoRenewalAvailable: row.autoRenewalAvailable,
-        branchMinAmount: details.opening.branchMinAmount,
+        branchMinAmount: row.minAmountOffline ?? details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,
         checkedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
         conditionTitle:
