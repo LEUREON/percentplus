@@ -614,9 +614,9 @@ function DepositDetailsDialog({
       value: openingMethod(item.offer.openingChannel, item.offer.openingChannels)
     },
     {
-      description: "Минимальная сумма для выбранного варианта.",
+      description: null,
       icon: "wallet",
-      label: "Сумма открытия",
+      label: "Минимальная сумма открытия",
       tone: "info",
       value: formatOpeningAmount(item.offer)
     },
