@@ -171,7 +171,7 @@ export function ConsultationRequestForm({
         if (el.validity.valueMissing) {
           newErrors[el.name] = "Обязательное поле";
         } else if (el.validity.tooShort) {
-          newErrors[el.name] = `Минимальная длина: ${el.minLength} символов`;
+          newErrors[el.name] = el.name === "phone" ? "Укажите номер полностью" : `Минимальная длина: ${el.minLength} символов`;
         } else {
           newErrors[el.name] = "Некорректное значение";
         }
@@ -316,6 +316,7 @@ export function ConsultationRequestForm({
           autoComplete="tel"
           inputMode="tel"
           maxLength={18}
+          minLength={18}
           name="phone"
           onChange={(event) => {
             const raw = event.target.value;
