@@ -346,7 +346,7 @@ function CustomFlagsEditor({
   }
 
   return (
-    <section className="flags-editor-section" style={{ marginTop: "32px", padding: "20px", background: "var(--surface-color, #f9fafb)", borderRadius: "12px" }}>
+    <section className="flags-editor-section" style={{ marginTop: "32px", padding: "20px", background: "#ffffff", border: "1px solid var(--border-color, #e5e7eb)", borderRadius: "12px" }}>
       <div style={{ fontWeight: 600, fontSize: "15px", marginBottom: "16px" }}>Пометки</div>
       
       {(detail.flags || []).length > 0 && (
