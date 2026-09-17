@@ -25,8 +25,8 @@ async function main() {
   const pool = new Pool({ connectionString });
   
   try {
-    console.log("Adding flags column to consultation_request...");
-    await pool.query(`ALTER TABLE consultation_request ADD COLUMN IF NOT EXISTS flags text[] DEFAULT '{}' NOT NULL;`);
+    console.log("Adding flags column to consultations.consultation_request...");
+    await pool.query(`ALTER TABLE consultations.consultation_request ADD COLUMN IF NOT EXISTS flags text[] DEFAULT '{}' NOT NULL;`);
     console.log("Success! Database is now in sync.");
   } catch (err) {
     console.error("Migration error:", err);
