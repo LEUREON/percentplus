@@ -16,11 +16,11 @@ CREATE TABLE IF NOT EXISTS "content"."bank_logo_file" (
 --> statement-breakpoint
 ALTER TABLE "content"."bank_logo_file" ADD CONSTRAINT "bank_logo_file_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;
 --> statement-breakpoint
-CREATE UNIQUE INDEX "bank_logo_file_public_id_uidx" ON "content"."bank_logo_file" USING btree ("public_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_logo_file_public_id_uidx" ON "content"."bank_logo_file" USING btree ("public_id");
 --> statement-breakpoint
-CREATE INDEX "bank_logo_file_created_by_idx" ON "content"."bank_logo_file" USING btree ("created_by");
+CREATE INDEX IF NOT EXISTS "bank_logo_file_created_by_idx" ON "content"."bank_logo_file" USING btree ("created_by");
 --> statement-breakpoint
-ALTER TABLE "audit"."audit_log" DROP CONSTRAINT "audit_log_actor_user_id_crm_user_id_fk";
+ALTER TABLE "audit"."audit_log" DROP CONSTRAINT IF EXISTS "audit_log_actor_user_id_crm_user_id_fk";
 --> statement-breakpoint
 ALTER TABLE "audit"."audit_log" ADD CONSTRAINT "audit_log_actor_user_id_crm_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;
 --> statement-breakpoint

@@ -49,15 +49,15 @@ CREATE TABLE IF NOT EXISTS "catalog"."investment_product" (
 ALTER TABLE "catalog"."investment_product" ADD CONSTRAINT "investment_product_bank_id_bank_id_fk" FOREIGN KEY ("bank_id") REFERENCES "catalog"."bank"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product" ADD CONSTRAINT "investment_product_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product" ADD CONSTRAINT "investment_product_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "investment_product_public_id_uidx" ON "catalog"."investment_product" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "investment_product_active_bank_slug_uidx" ON "catalog"."investment_product" USING btree ("bank_id","slug") WHERE "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "investment_product_bank_external_code_uidx" ON "catalog"."investment_product" USING btree ("bank_id","external_code") WHERE "catalog"."investment_product"."external_code" is not null and "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX "investment_product_public_active_cursor_idx" ON "catalog"."investment_product" USING btree ("public_id") WHERE "catalog"."investment_product"."status" = 'active' and "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX "investment_product_public_filter_idx" ON "catalog"."investment_product" USING btree ("risk_level","liquidity","horizon_from_months","min_amount");--> statement-breakpoint
-CREATE INDEX "investment_product_bank_id_idx" ON "catalog"."investment_product" USING btree ("bank_id");--> statement-breakpoint
-CREATE INDEX "investment_product_status_updated_at_idx" ON "catalog"."investment_product" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "investment_product_created_by_idx" ON "catalog"."investment_product" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "investment_product_updated_by_idx" ON "catalog"."investment_product" USING btree ("updated_by");
+CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_public_id_uidx" ON "catalog"."investment_product" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_active_bank_slug_uidx" ON "catalog"."investment_product" USING btree ("bank_id","slug") WHERE "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_bank_external_code_uidx" ON "catalog"."investment_product" USING btree ("bank_id","external_code") WHERE "catalog"."investment_product"."external_code" is not null and "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_public_active_cursor_idx" ON "catalog"."investment_product" USING btree ("public_id") WHERE "catalog"."investment_product"."status" = 'active' and "catalog"."investment_product"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_public_filter_idx" ON "catalog"."investment_product" USING btree ("risk_level","liquidity","horizon_from_months","min_amount");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_bank_id_idx" ON "catalog"."investment_product" USING btree ("bank_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_status_updated_at_idx" ON "catalog"."investment_product" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_created_by_idx" ON "catalog"."investment_product" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "investment_product_updated_by_idx" ON "catalog"."investment_product" USING btree ("updated_by");
 --> statement-breakpoint
 DO $$
 DECLARE

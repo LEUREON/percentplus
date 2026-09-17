@@ -74,54 +74,54 @@ CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_data_issue" (
 	CONSTRAINT "deposit_offer_data_issue_message_length_chk" CHECK (char_length(btrim("catalog"."deposit_offer_data_issue"."message")) between 10 and 2000)
 );
 --> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" DROP CONSTRAINT "deposit_offer_version_early_termination_rule_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."interest_rate_band" DROP CONSTRAINT "interest_rate_band_rate_kind_chk";--> statement-breakpoint
-ALTER TABLE "audit"."audit_log" DROP CONSTRAINT "audit_log_actor_user_id_crm_user_id_fk";
+ALTER TABLE "catalog"."deposit_offer_version" DROP CONSTRAINT IF EXISTS "deposit_offer_version_early_termination_rule_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."interest_rate_band" DROP CONSTRAINT IF EXISTS "interest_rate_band_rate_kind_chk";--> statement-breakpoint
+ALTER TABLE "audit"."audit_log" DROP CONSTRAINT IF EXISTS "audit_log_actor_user_id_crm_user_id_fk";
 --> statement-breakpoint
-ALTER TABLE "consultations"."consultation_comment" DROP CONSTRAINT "consultation_comment_author_user_id_crm_user_id_fk";
+ALTER TABLE "consultations"."consultation_comment" DROP CONSTRAINT IF EXISTS "consultation_comment_author_user_id_crm_user_id_fk";
 --> statement-breakpoint
 ALTER TABLE "consultations"."consultation_comment" ALTER COLUMN "author_user_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ALTER COLUMN "rating" SET DATA TYPE numeric(3, 2);--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "early_termination_text" text;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "min_amount_offline" numeric(18, 2);--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "premium" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "premium_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "show_effective_rate" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "replenishment_condition_text" text;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "partial_withdrawal_condition_text" text;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "capitalization_condition_text" text;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "auto_renewal_condition_text" text;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "replenishment_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "partial_withdrawal_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "capitalization_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "auto_renewal_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "capitalization_interval" integer DEFAULT 1;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "include_capitalization_in_rate" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "salary_clients_allowed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "pensioners_allowed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "opening_rating" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "product_rating" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "service_rating" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "digital_rating" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "transparency_rating" integer NOT NULL;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "pros" text;--> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN "cons" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "early_termination_text" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "min_amount_offline" numeric(18, 2);--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "premium" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "premium_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "show_effective_rate" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "replenishment_condition_text" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "partial_withdrawal_condition_text" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "capitalization_condition_text" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "auto_renewal_condition_text" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "replenishment_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "partial_withdrawal_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "capitalization_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "auto_renewal_has_addl" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "capitalization_interval" integer DEFAULT 1;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "include_capitalization_in_rate" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "salary_clients_allowed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "pensioners_allowed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "opening_rating" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "product_rating" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "service_rating" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "digital_rating" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "transparency_rating" integer NOT NULL;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "pros" text;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "cons" text;--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_condition" ADD CONSTRAINT "deposit_offer_condition_offer_version_id_deposit_offer_version_id_fk" FOREIGN KEY ("offer_version_id") REFERENCES "catalog"."deposit_offer_version"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content"."bank_logo_file" ADD CONSTRAINT "bank_logo_file_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content"."customer_avatar_file" ADD CONSTRAINT "customer_avatar_file_customer_id_customer_account_id_fk" FOREIGN KEY ("customer_id") REFERENCES "identity"."customer_account"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content"."site_setting" ADD CONSTRAINT "site_setting_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_data_issue" ADD CONSTRAINT "deposit_offer_data_issue_deposit_offer_id_deposit_offer_id_fk" FOREIGN KEY ("deposit_offer_id") REFERENCES "catalog"."deposit_offer"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_condition_public_id_uidx" ON "catalog"."deposit_offer_condition" USING btree ("public_id");--> statement-breakpoint
-CREATE INDEX "deposit_offer_condition_offer_version_id_idx" ON "catalog"."deposit_offer_condition" USING btree ("offer_version_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_logo_file_public_id_uidx" ON "content"."bank_logo_file" USING btree ("public_id");--> statement-breakpoint
-CREATE INDEX "bank_logo_file_created_by_idx" ON "content"."bank_logo_file" USING btree ("created_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "customer_avatar_file_public_id_uidx" ON "content"."customer_avatar_file" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "customer_avatar_file_customer_id_uidx" ON "content"."customer_avatar_file" USING btree ("customer_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "site_setting_public_id_uidx" ON "content"."site_setting" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "site_setting_key_uidx" ON "content"."site_setting" USING btree ("key");--> statement-breakpoint
-CREATE INDEX "site_setting_updated_by_idx" ON "content"."site_setting" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_data_issue_public_id_uidx" ON "catalog"."deposit_offer_data_issue" USING btree ("public_id");--> statement-breakpoint
-CREATE INDEX "deposit_offer_data_issue_offer_status_created_idx" ON "catalog"."deposit_offer_data_issue" USING btree ("deposit_offer_id","status","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_condition_public_id_uidx" ON "catalog"."deposit_offer_condition" USING btree ("public_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_condition_offer_version_id_idx" ON "catalog"."deposit_offer_condition" USING btree ("offer_version_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_logo_file_public_id_uidx" ON "content"."bank_logo_file" USING btree ("public_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "bank_logo_file_created_by_idx" ON "content"."bank_logo_file" USING btree ("created_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "customer_avatar_file_public_id_uidx" ON "content"."customer_avatar_file" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "customer_avatar_file_customer_id_uidx" ON "content"."customer_avatar_file" USING btree ("customer_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "site_setting_public_id_uidx" ON "content"."site_setting" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "site_setting_key_uidx" ON "content"."site_setting" USING btree ("key");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "site_setting_updated_by_idx" ON "content"."site_setting" USING btree ("updated_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_data_issue_public_id_uidx" ON "catalog"."deposit_offer_data_issue" USING btree ("public_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_data_issue_offer_status_created_idx" ON "catalog"."deposit_offer_data_issue" USING btree ("deposit_offer_id","status","created_at" DESC NULLS LAST);--> statement-breakpoint
 ALTER TABLE "audit"."audit_log" ADD CONSTRAINT "audit_log_actor_user_id_crm_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "consultations"."consultation_comment" ADD CONSTRAINT "consultation_comment_author_user_id_crm_user_id_fk" FOREIGN KEY ("author_user_id") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_version" ADD CONSTRAINT "deposit_offer_version_early_termination_rule_chk" CHECK ("catalog"."deposit_offer_version"."early_termination_rule" in ('demand_rate', 'preferential', 'custom', 'special_conditions', 'not_allowed'));--> statement-breakpoint

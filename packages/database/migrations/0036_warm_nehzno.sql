@@ -4,11 +4,11 @@ ALTER TABLE "identity"."customer_investment_favorite" DISABLE ROW LEVEL SECURITY
 DROP TABLE IF EXISTS "catalog"."investment_product_version" CASCADE;--> statement-breakpoint
 DROP TABLE IF EXISTS "catalog"."investment_product" CASCADE;--> statement-breakpoint
 DROP TABLE IF EXISTS "identity"."customer_investment_favorite" CASCADE;--> statement-breakpoint
-ALTER TABLE "catalog"."bank" DROP CONSTRAINT "bank_bic_format_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."bank" DROP CONSTRAINT "bank_inn_format_chk";--> statement-breakpoint
-DROP INDEX "catalog"."bank_active_license_number_uidx";--> statement-breakpoint
-DROP INDEX "catalog"."bank_active_bic_uidx";--> statement-breakpoint
-DROP INDEX "catalog"."bank_active_inn_uidx";--> statement-breakpoint
-ALTER TABLE "catalog"."bank" DROP COLUMN "license_number";--> statement-breakpoint
-ALTER TABLE "catalog"."bank" DROP COLUMN "bic";--> statement-breakpoint
-ALTER TABLE "catalog"."bank" DROP COLUMN "inn";
+ALTER TABLE "catalog"."bank" DROP CONSTRAINT IF EXISTS "bank_bic_format_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."bank" DROP CONSTRAINT IF EXISTS "bank_inn_format_chk";--> statement-breakpoint
+DROP INDEX IF EXISTS "catalog"."bank_active_license_number_uidx";--> statement-breakpoint
+DROP INDEX IF EXISTS "catalog"."bank_active_bic_uidx";--> statement-breakpoint
+DROP INDEX IF EXISTS "catalog"."bank_active_inn_uidx";--> statement-breakpoint
+ALTER TABLE "catalog"."bank" DROP COLUMN IF EXISTS "license_number";--> statement-breakpoint
+ALTER TABLE "catalog"."bank" DROP COLUMN IF EXISTS "bic";--> statement-breakpoint
+ALTER TABLE "catalog"."bank" DROP COLUMN IF EXISTS "inn";

@@ -257,58 +257,58 @@ ALTER TABLE "identity"."crm_user" ADD CONSTRAINT "crm_user_created_by_crm_user_i
 ALTER TABLE "identity"."crm_user" ADD CONSTRAINT "crm_user_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "identity"."role_permission" ADD CONSTRAINT "role_permission_role_id_role_id_fk" FOREIGN KEY ("role_id") REFERENCES "identity"."role"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "identity"."role_permission" ADD CONSTRAINT "role_permission_permission_id_permission_id_fk" FOREIGN KEY ("permission_id") REFERENCES "identity"."permission"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "audit_log_actor_user_created_at_idx" ON "audit"."audit_log" USING btree ("actor_user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "audit_log_entity_created_at_idx" ON "audit"."audit_log" USING btree ("entity_type","entity_id","created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "audit_log_request_id_idx" ON "audit"."audit_log" USING btree ("request_id");--> statement-breakpoint
-CREATE INDEX "audit_log_created_at_idx" ON "audit"."audit_log" USING btree ("created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_public_id_uidx" ON "catalog"."bank" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_active_slug_uidx" ON "catalog"."bank" USING btree ("slug") WHERE "catalog"."bank"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_active_license_number_uidx" ON "catalog"."bank" USING btree ("license_number") WHERE "catalog"."bank"."license_number" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_active_bic_uidx" ON "catalog"."bank" USING btree ("bic") WHERE "catalog"."bank"."bic" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "bank_active_inn_uidx" ON "catalog"."bank" USING btree ("inn") WHERE "catalog"."bank"."inn" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX "bank_status_updated_at_idx" ON "catalog"."bank" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "bank_created_by_idx" ON "catalog"."bank" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "bank_updated_by_idx" ON "catalog"."bank" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_version_offer_number_uidx" ON "catalog"."deposit_offer_version" USING btree ("deposit_offer_id","version_number");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_version_id_offer_uidx" ON "catalog"."deposit_offer_version" USING btree ("id","deposit_offer_id");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_status_updated_at_idx" ON "catalog"."deposit_offer_version" USING btree ("publication_status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_version_current_published_uidx" ON "catalog"."deposit_offer_version" USING btree ("deposit_offer_id","valid_from" DESC NULLS LAST) WHERE "catalog"."deposit_offer_version"."publication_status" = 'published' and "catalog"."deposit_offer_version"."valid_to" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_version_id_currency_uidx" ON "catalog"."deposit_offer_version" USING btree ("id","currency_code");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_submitted_by_idx" ON "catalog"."deposit_offer_version" USING btree ("submitted_by");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_reviewed_by_idx" ON "catalog"."deposit_offer_version" USING btree ("reviewed_by");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_published_by_idx" ON "catalog"."deposit_offer_version" USING btree ("published_by");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_created_by_idx" ON "catalog"."deposit_offer_version" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "deposit_offer_version_updated_by_idx" ON "catalog"."deposit_offer_version" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_public_id_uidx" ON "catalog"."deposit_offer" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_active_product_slug_uidx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id","slug") WHERE "catalog"."deposit_offer"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_offer_product_external_code_uidx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id","external_code") WHERE "catalog"."deposit_offer"."external_code" is not null;--> statement-breakpoint
-CREATE INDEX "deposit_offer_deposit_product_id_idx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id");--> statement-breakpoint
-CREATE INDEX "deposit_offer_current_published_version_id_idx" ON "catalog"."deposit_offer" USING btree ("current_published_version_id");--> statement-breakpoint
-CREATE INDEX "deposit_offer_status_updated_at_idx" ON "catalog"."deposit_offer" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "deposit_offer_created_by_idx" ON "catalog"."deposit_offer" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "deposit_offer_updated_by_idx" ON "catalog"."deposit_offer" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_product_public_id_uidx" ON "catalog"."deposit_product" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_product_active_bank_slug_uidx" ON "catalog"."deposit_product" USING btree ("bank_id","slug") WHERE "catalog"."deposit_product"."archived_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "deposit_product_bank_external_code_uidx" ON "catalog"."deposit_product" USING btree ("bank_id","external_code") WHERE "catalog"."deposit_product"."external_code" is not null;--> statement-breakpoint
-CREATE INDEX "deposit_product_bank_id_idx" ON "catalog"."deposit_product" USING btree ("bank_id");--> statement-breakpoint
-CREATE INDEX "deposit_product_status_updated_at_idx" ON "catalog"."deposit_product" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "deposit_product_created_by_idx" ON "catalog"."deposit_product" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "deposit_product_updated_by_idx" ON "catalog"."deposit_product" USING btree ("updated_by");--> statement-breakpoint
-CREATE INDEX "interest_rate_band_offer_version_id_idx" ON "catalog"."interest_rate_band" USING btree ("offer_version_id");--> statement-breakpoint
-CREATE INDEX "interest_rate_band_currency_nominal_rate_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","nominal_rate" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "interest_rate_band_currency_term_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","term_from_days","term_to_days");--> statement-breakpoint
-CREATE INDEX "interest_rate_band_currency_amount_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","amount_from","amount_to");--> statement-breakpoint
-CREATE UNIQUE INDEX "interest_rate_band_exact_range_uidx" ON "catalog"."interest_rate_band" USING btree ("offer_version_id","currency_code","amount_from","amount_to","term_from_days","term_to_days","rate_kind","condition_group") NULLS NOT DISTINCT;--> statement-breakpoint
-CREATE INDEX "crm_user_role_role_id_idx" ON "identity"."crm_user_role" USING btree ("role_id");--> statement-breakpoint
-CREATE INDEX "crm_user_role_granted_by_idx" ON "identity"."crm_user_role" USING btree ("granted_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "crm_user_public_id_uidx" ON "identity"."crm_user" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "crm_user_active_email_uidx" ON "identity"."crm_user" USING btree (lower("email")) WHERE "identity"."crm_user"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX "crm_user_status_updated_at_idx" ON "identity"."crm_user" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "crm_user_created_by_idx" ON "identity"."crm_user" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "crm_user_updated_by_idx" ON "identity"."crm_user" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "permission_code_uidx" ON "identity"."permission" USING btree ("code");--> statement-breakpoint
-CREATE INDEX "role_permission_permission_id_idx" ON "identity"."role_permission" USING btree ("permission_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "role_code_uidx" ON "identity"."role" USING btree ("code");
+CREATE INDEX IF NOT EXISTS "audit_log_actor_user_created_at_idx" ON "audit"."audit_log" USING btree ("actor_user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "audit_log_entity_created_at_idx" ON "audit"."audit_log" USING btree ("entity_type","entity_id","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "audit_log_request_id_idx" ON "audit"."audit_log" USING btree ("request_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "audit_log_created_at_idx" ON "audit"."audit_log" USING btree ("created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_public_id_uidx" ON "catalog"."bank" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_active_slug_uidx" ON "catalog"."bank" USING btree ("slug") WHERE "catalog"."bank"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_active_license_number_uidx" ON "catalog"."bank" USING btree ("license_number") WHERE "catalog"."bank"."license_number" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_active_bic_uidx" ON "catalog"."bank" USING btree ("bic") WHERE "catalog"."bank"."bic" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "bank_active_inn_uidx" ON "catalog"."bank" USING btree ("inn") WHERE "catalog"."bank"."inn" is not null and "catalog"."bank"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "bank_status_updated_at_idx" ON "catalog"."bank" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "bank_created_by_idx" ON "catalog"."bank" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "bank_updated_by_idx" ON "catalog"."bank" USING btree ("updated_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_version_offer_number_uidx" ON "catalog"."deposit_offer_version" USING btree ("deposit_offer_id","version_number");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_version_id_offer_uidx" ON "catalog"."deposit_offer_version" USING btree ("id","deposit_offer_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_status_updated_at_idx" ON "catalog"."deposit_offer_version" USING btree ("publication_status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_version_current_published_uidx" ON "catalog"."deposit_offer_version" USING btree ("deposit_offer_id","valid_from" DESC NULLS LAST) WHERE "catalog"."deposit_offer_version"."publication_status" = 'published' and "catalog"."deposit_offer_version"."valid_to" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_version_id_currency_uidx" ON "catalog"."deposit_offer_version" USING btree ("id","currency_code");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_submitted_by_idx" ON "catalog"."deposit_offer_version" USING btree ("submitted_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_reviewed_by_idx" ON "catalog"."deposit_offer_version" USING btree ("reviewed_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_published_by_idx" ON "catalog"."deposit_offer_version" USING btree ("published_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_created_by_idx" ON "catalog"."deposit_offer_version" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_version_updated_by_idx" ON "catalog"."deposit_offer_version" USING btree ("updated_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_public_id_uidx" ON "catalog"."deposit_offer" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_active_product_slug_uidx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id","slug") WHERE "catalog"."deposit_offer"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_product_external_code_uidx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id","external_code") WHERE "catalog"."deposit_offer"."external_code" is not null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_deposit_product_id_idx" ON "catalog"."deposit_offer" USING btree ("deposit_product_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_current_published_version_id_idx" ON "catalog"."deposit_offer" USING btree ("current_published_version_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_status_updated_at_idx" ON "catalog"."deposit_offer" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_created_by_idx" ON "catalog"."deposit_offer" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_offer_updated_by_idx" ON "catalog"."deposit_offer" USING btree ("updated_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_product_public_id_uidx" ON "catalog"."deposit_product" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_product_active_bank_slug_uidx" ON "catalog"."deposit_product" USING btree ("bank_id","slug") WHERE "catalog"."deposit_product"."archived_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "deposit_product_bank_external_code_uidx" ON "catalog"."deposit_product" USING btree ("bank_id","external_code") WHERE "catalog"."deposit_product"."external_code" is not null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_product_bank_id_idx" ON "catalog"."deposit_product" USING btree ("bank_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_product_status_updated_at_idx" ON "catalog"."deposit_product" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_product_created_by_idx" ON "catalog"."deposit_product" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "deposit_product_updated_by_idx" ON "catalog"."deposit_product" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "interest_rate_band_offer_version_id_idx" ON "catalog"."interest_rate_band" USING btree ("offer_version_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "interest_rate_band_currency_nominal_rate_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","nominal_rate" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "interest_rate_band_currency_term_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","term_from_days","term_to_days");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "interest_rate_band_currency_amount_idx" ON "catalog"."interest_rate_band" USING btree ("currency_code","amount_from","amount_to");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "interest_rate_band_exact_range_uidx" ON "catalog"."interest_rate_band" USING btree ("offer_version_id","currency_code","amount_from","amount_to","term_from_days","term_to_days","rate_kind","condition_group") NULLS NOT DISTINCT;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "crm_user_role_role_id_idx" ON "identity"."crm_user_role" USING btree ("role_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "crm_user_role_granted_by_idx" ON "identity"."crm_user_role" USING btree ("granted_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "crm_user_public_id_uidx" ON "identity"."crm_user" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "crm_user_active_email_uidx" ON "identity"."crm_user" USING btree (lower("email")) WHERE "identity"."crm_user"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "crm_user_status_updated_at_idx" ON "identity"."crm_user" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "crm_user_created_by_idx" ON "identity"."crm_user" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "crm_user_updated_by_idx" ON "identity"."crm_user" USING btree ("updated_by");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "permission_code_uidx" ON "identity"."permission" USING btree ("code");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "role_permission_permission_id_idx" ON "identity"."role_permission" USING btree ("permission_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "role_code_uidx" ON "identity"."role" USING btree ("code");
 --> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer"
 ADD CONSTRAINT "deposit_offer_current_version_same_offer_fk"

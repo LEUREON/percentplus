@@ -1,1 +1,1 @@
-CREATE INDEX "crm_user_updated_cursor_idx" ON "identity"."crm_user" USING btree ("updated_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS "crm_user_updated_cursor_idx" ON "identity"."crm_user" USING btree ("updated_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);

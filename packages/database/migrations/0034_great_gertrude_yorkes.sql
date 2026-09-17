@@ -1,1 +1,1 @@
-ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN "product_links" jsonb DEFAULT '[]'::jsonb NOT NULL;
+ALTER TABLE "catalog"."deposit_offer_version" ADD COLUMN IF NOT EXISTS "product_links" jsonb DEFAULT '[]'::jsonb NOT NULL;

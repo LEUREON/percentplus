@@ -1,2 +1,2 @@
-ALTER TABLE "consultations"."consultation_request" ADD COLUMN "next_contact_at" timestamp with time zone;--> statement-breakpoint
-CREATE INDEX "consultation_request_assigned_next_contact_idx" ON "consultations"."consultation_request" USING btree ("assigned_to","next_contact_at") WHERE "consultations"."consultation_request"."next_contact_at" is not null and "consultations"."consultation_request"."status" in ('assigned', 'contacted', 'scheduled');
+ALTER TABLE "consultations"."consultation_request" ADD COLUMN IF NOT EXISTS "next_contact_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "consultation_request_assigned_next_contact_idx" ON "consultations"."consultation_request" USING btree ("assigned_to","next_contact_at") WHERE "consultations"."consultation_request"."next_contact_at" is not null and "consultations"."consultation_request"."status" in ('assigned', 'contacted', 'scheduled');

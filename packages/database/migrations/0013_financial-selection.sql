@@ -1,5 +1,5 @@
-ALTER TABLE "consultations"."consultation_request_topic" DROP CONSTRAINT "consultation_request_topic_code_chk";--> statement-breakpoint
-ALTER TABLE "consultations"."consultation_request" DROP CONSTRAINT "consultation_request_kind_chk";--> statement-breakpoint
+ALTER TABLE "consultations"."consultation_request_topic" DROP CONSTRAINT IF EXISTS "consultation_request_topic_code_chk";--> statement-breakpoint
+ALTER TABLE "consultations"."consultation_request" DROP CONSTRAINT IF EXISTS "consultation_request_kind_chk";--> statement-breakpoint
 ALTER TABLE "consultations"."consultation_request" ALTER COLUMN "request_kind" SET DEFAULT 'financial_selection';--> statement-breakpoint
 UPDATE "consultations"."consultation_request"
 SET "request_kind" = 'financial_selection'

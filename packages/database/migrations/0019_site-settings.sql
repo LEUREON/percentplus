@@ -16,11 +16,11 @@ CREATE TABLE IF NOT EXISTS "content"."site_setting" (
 --> statement-breakpoint
 ALTER TABLE "content"."site_setting" ADD CONSTRAINT "site_setting_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;
 --> statement-breakpoint
-CREATE UNIQUE INDEX "site_setting_public_id_uidx" ON "content"."site_setting" USING btree ("public_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "site_setting_public_id_uidx" ON "content"."site_setting" USING btree ("public_id");
 --> statement-breakpoint
-CREATE UNIQUE INDEX "site_setting_key_uidx" ON "content"."site_setting" USING btree ("key");
+CREATE UNIQUE INDEX IF NOT EXISTS "site_setting_key_uidx" ON "content"."site_setting" USING btree ("key");
 --> statement-breakpoint
-CREATE INDEX "site_setting_updated_by_idx" ON "content"."site_setting" USING btree ("updated_by");
+CREATE INDEX IF NOT EXISTS "site_setting_updated_by_idx" ON "content"."site_setting" USING btree ("updated_by");
 --> statement-breakpoint
 INSERT INTO "content"."site_setting" ("key", "seo", "ai_access", "advertising", "analytics")
 VALUES (

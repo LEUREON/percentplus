@@ -16,11 +16,11 @@ CREATE TABLE IF NOT EXISTS "identity"."auth_session" (
 );
 --> statement-breakpoint
 ALTER TABLE "identity"."auth_session" ADD CONSTRAINT "auth_session_user_id_crm_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "identity"."crm_user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "auth_session_public_id_uidx" ON "identity"."auth_session" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "auth_session_token_hash_uidx" ON "identity"."auth_session" USING btree ("token_hash");--> statement-breakpoint
-CREATE INDEX "auth_session_user_id_idx" ON "identity"."auth_session" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "auth_session_active_user_expires_idx" ON "identity"."auth_session" USING btree ("user_id","expires_at") WHERE "identity"."auth_session"."revoked_at" is null;--> statement-breakpoint
-CREATE INDEX "auth_session_active_expires_idx" ON "identity"."auth_session" USING btree ("expires_at") WHERE "identity"."auth_session"."revoked_at" is null;
+CREATE UNIQUE INDEX IF NOT EXISTS "auth_session_public_id_uidx" ON "identity"."auth_session" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "auth_session_token_hash_uidx" ON "identity"."auth_session" USING btree ("token_hash");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "auth_session_user_id_idx" ON "identity"."auth_session" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "auth_session_active_user_expires_idx" ON "identity"."auth_session" USING btree ("user_id","expires_at") WHERE "identity"."auth_session"."revoked_at" is null;--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "auth_session_active_expires_idx" ON "identity"."auth_session" USING btree ("expires_at") WHERE "identity"."auth_session"."revoked_at" is null;
 --> statement-breakpoint
 DO $$
 DECLARE
