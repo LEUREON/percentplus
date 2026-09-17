@@ -1,4 +1,4 @@
-CREATE SCHEMA "content";
+CREATE SCHEMA IF NOT EXISTS "content";
 --> statement-breakpoint
 CREATE TABLE "catalog"."deposit_offer_condition" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_offer_condition_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
