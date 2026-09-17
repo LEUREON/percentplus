@@ -1,0 +1,1 @@
+ALTER TABLE "consultations"."consultation_request" ADD COLUMN "archived_at" timestamp with time zone;
