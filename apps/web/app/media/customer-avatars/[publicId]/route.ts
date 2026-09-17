@@ -7,7 +7,7 @@ export async function GET(
   const { publicId } = await context.params;
   const response = await fetch(
     `${apiBaseUrl}/media/customer-avatars/${encodeURIComponent(publicId)}`,
-    { cache: "force-cache" }
+    { cache: "no-store" }
   );
   if (!response.ok) return new Response(null, { status: response.status });
   return new Response(await response.arrayBuffer(), {
