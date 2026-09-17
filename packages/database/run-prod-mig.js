@@ -14,7 +14,11 @@ async function run() {
   const db = drizzle(pool);
   
   try {
-    await migrate(db, { migrationsFolder: './packages/database/migrations' });
+    await migrate(db, { 
+      migrationsFolder: './packages/database/migrations',
+      migrationsSchema: 'migrations',
+      migrationsTable: '__drizzle_migrations'
+    });
     console.log("Migration successful!");
   } catch (err) {
     console.error("MIGRATION ERROR:");
