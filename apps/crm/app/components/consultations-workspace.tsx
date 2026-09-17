@@ -99,12 +99,13 @@ function RequestRow({
         {item.flags && item.flags.length > 0 && (
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
             {item.flags.map(f => {
-               const flag = AVAILABLE_FLAGS.find(fl => fl.id === f);
-               if (!flag) return null;
+               const parts = f.split('|');
+               const icon = parts[0];
+               const text = parts.slice(1).join('|');
                return (
                  <span key={f} style={{ fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--primary-100, #e8f5ec)', color: 'var(--primary-600, #00a843)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--primary-600, #00a843)' }}>
-                   <span>{flag.icon}</span>
-                   <span>{flag.label}</span>
+                   <span>{icon}</span>
+                   <span>{text}</span>
                  </span>
                );
             })}
@@ -149,12 +150,7 @@ function RequestRow({
 }
 
 
-const AVAILABLE_FLAGS = [
-  { id: "call_back", label: "Перезвонить", icon: "📞" },
-  { id: "send_file", label: "Отправить файл", icon: "📎" },
-  { id: "need_info", label: "Узнать инфу", icon: "❓" },
-  { id: "urgent", label: "Срочно", icon: "🔥" }
-];
+
 
 function RequestDrawer({
   assignees,
@@ -177,26 +173,7 @@ function RequestDrawer({
   const [error, setError] = useState<string | null>(null);
   const displayedContact = detail.contact;
 
-  async function toggleFlag(flagId: string) {
-    const currentFlags = detail.flags || [];
-    const newFlags = currentFlags.includes(flagId)
-      ? currentFlags.filter(f => f !== flagId)
-      : [...currentFlags, flagId];
-
-    try {
-      const updated = await apiRequest<CrmConsultationDetail>(
-        `/crm/consultation-requests/${detail.publicId}/flags`,
-        {
-          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
-          headers: { "x-csrf-token": csrfToken },
-          method: "PATCH"
-        }
-      );
-      onUpdated(updated);
-    } catch (reason) {
-      alert(reason instanceof Error ? reason.message : "Не удалось обновить метки.");
-    }
-  }
+  
 
 
   return (
@@ -219,30 +196,6 @@ function RequestDrawer({
             {detail.anonymizedAt === null ? null : <span>Данные обезличены</span>}
           </div>
           
-          <div className="consultation-detail__flags" style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "24px" }}>
-            {AVAILABLE_FLAGS.map((flag) => {
-              const active = (detail.flags || []).includes(flag.id);
-              return (
-                <button
-                  key={flag.id}
-                  onClick={() => toggleFlag(flag.id)}
-                  type="button"
-                  style={{
-                    display: "flex", alignItems: "center", gap: "6px", padding: "4px 12px",
-                    borderRadius: "16px",
-                    border: active ? "1px solid var(--primary-600, #00a843)" : "1px solid var(--border-color, #ccc)",
-                    background: active ? "var(--primary-100, #e8f5ec)" : "transparent",
-                    color: active ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #555)",
-                    fontSize: "13px",
-                    cursor: "pointer",
-                    transition: "all 0.2s"
-                  }}
-                >
-                  <span>{flag.icon}</span><span>{flag.label}</span>
-                </button>
-              );
-            })}
-          </div>
 
 
           <section className="questionnaire-section">
@@ -310,6 +263,8 @@ function RequestDrawer({
             </dl>
           </section>
 
+          <CustomFlagsEditor detail={detail} csrfToken={csrfToken} onUpdated={onUpdated} />
+
           <ConsultationWorkflow
             assignees={assignees}
             csrfToken={csrfToken}
@@ -329,6 +284,117 @@ function RequestDrawer({
     </aside>
   );
 }
+
+
+function CustomFlagsEditor({
+  detail,
+  csrfToken,
+  onUpdated
+}: {
+  detail: CrmConsultationDetail;
+  csrfToken: string;
+  onUpdated: (detail: CrmConsultationDetail) => void;
+}) {
+  const FLAG_ICONS = ["📞", "📎", "❓", "🔥", "⚠️", "⏳", "✅"];
+  const [selectedIcon, setSelectedIcon] = useState(FLAG_ICONS[0]);
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function addFlag(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    const newFlag = `${selectedIcon}|${text.trim()}`;
+    const newFlags = [...(detail.flags || []), newFlag];
+    
+    setLoading(true);
+    try {
+      const updated = await apiRequest<CrmConsultationDetail>(
+        `/crm/consultation-requests/${detail.publicId}/flags`,
+        {
+          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
+          headers: { "x-csrf-token": csrfToken },
+          method: "PATCH"
+        }
+      );
+      onUpdated(updated);
+      setText("");
+    } catch (reason) {
+      alert(reason instanceof Error ? reason.message : "Не удалось добавить пометку.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function removeFlag(flagToRemove: string) {
+    const newFlags = (detail.flags || []).filter(f => f !== flagToRemove);
+    setLoading(true);
+    try {
+      const updated = await apiRequest<CrmConsultationDetail>(
+        `/crm/consultation-requests/${detail.publicId}/flags`,
+        {
+          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
+          headers: { "x-csrf-token": csrfToken },
+          method: "PATCH"
+        }
+      );
+      onUpdated(updated);
+    } catch (reason) {
+      alert(reason instanceof Error ? reason.message : "Не удалось удалить пометку.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="flags-editor-section" style={{ marginTop: "24px", padding: "16px", background: "var(--surface-color)", borderRadius: "12px", border: "1px solid var(--border-color)" }}>
+      <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--foreground-muted)" }}>Пометки</h3>
+      
+      {(detail.flags || []).length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
+          {detail.flags.map(flag => {
+            const parts = flag.split("|");
+            const icon = parts[0];
+            const content = parts.slice(1).join("|");
+            return (
+              <div key={flag} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--background-color)", padding: "8px 12px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "18px" }}>{icon}</span>
+                  <span style={{ fontSize: "14px", fontWeight: "500" }}>{content}</span>
+                </div>
+                <button onClick={() => removeFlag(flag)} disabled={loading} style={{ background: "none", border: "none", color: "var(--color-danger, #ef4444)", cursor: "pointer", fontSize: "20px", lineHeight: "1" }}>×</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <form onSubmit={addFlag} style={{ display: "flex", gap: "8px" }}>
+        <select 
+          value={selectedIcon} 
+          onChange={e => setSelectedIcon(e.target.value)}
+          className="ui-input"
+          style={{ padding: "0 8px", width: "50px", fontSize: "18px", textAlign: "center" }}
+          disabled={loading}
+        >
+          {FLAG_ICONS.map(i => <option key={i} value={i}>{i}</option>)}
+        </select>
+        <input 
+          type="text" 
+          value={text} 
+          onChange={e => setText(e.target.value)} 
+          placeholder="Текст пометки..."
+          className="ui-input"
+          style={{ flex: 1, padding: "0 12px" }}
+          disabled={loading}
+        />
+        <button type="submit" disabled={loading || !text.trim()} className="secondary-button" style={{ padding: "0 16px" }}>
+          Добавить
+        </button>
+      </form>
+    </section>
+  );
+}
+
 
 export function ConsultationsWorkspace({
   csrfToken,
