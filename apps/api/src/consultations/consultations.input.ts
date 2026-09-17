@@ -381,7 +381,15 @@ export function parseListQuery(value: Record<string, unknown>): ConsultationList
     }
   }
 
-  return { cursor, kind, limit, status };
+  let archived: boolean | undefined;
+  if (value.archived !== undefined) {
+    if (value.archived !== "true" && value.archived !== "false") {
+      return invalid('Query "archived" must be "true" or "false".');
+    }
+    archived = value.archived === "true";
+  }
+
+  return { archived, cursor, kind, limit, status };
 }
 
 export function parseAssign(bodyValue: unknown): AssignInput {
