@@ -295,7 +295,7 @@ function CustomFlagsEditor({
   csrfToken: string;
   onUpdated: (detail: CrmConsultationDetail) => void;
 }) {
-  const FLAG_ICONS = ["📞", "📎", "❓", "🔥", "⚠️", "⏳", "✅"];
+  const FLAG_ICONS = ["📞", "📎", "❓", "🔥", "⚠️", "⏳", "✅", "❌", "💬", "📅", "📝", "💸", "💳", "🏦", "👍", "👎", "⭐", "🎉"];
   const [selectedIcon, setSelectedIcon] = useState(FLAG_ICONS[0]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -346,34 +346,33 @@ function CustomFlagsEditor({
   }
 
   return (
-    <section className="flags-editor-section" style={{ marginTop: "24px", padding: "16px", background: "var(--surface-color)", borderRadius: "12px", border: "1px solid var(--border-color)" }}>
-      <h3 style={{ fontSize: "14px", fontWeight: "600", marginBottom: "12px", color: "var(--foreground-muted)" }}>Пометки</h3>
+    <section className="flags-editor-section" style={{ marginTop: "32px", padding: "20px", background: "var(--surface-color, #f9fafb)", borderRadius: "12px" }}>
+      <div style={{ fontWeight: 600, fontSize: "15px", marginBottom: "16px" }}>Пометки</div>
       
       {(detail.flags || []).length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "20px" }}>
           {detail.flags.map(flag => {
             const parts = flag.split("|");
             const icon = parts[0];
             const content = parts.slice(1).join("|");
             return (
-              <div key={flag} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--background-color)", padding: "8px 12px", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div key={flag} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                   <span style={{ fontSize: "18px" }}>{icon}</span>
-                  <span style={{ fontSize: "14px", fontWeight: "500" }}>{content}</span>
+                  <span style={{ fontSize: "14px", fontWeight: "500", color: "var(--foreground-color)" }}>{content}</span>
                 </div>
-                <button onClick={() => removeFlag(flag)} disabled={loading} style={{ background: "none", border: "none", color: "var(--color-danger, #ef4444)", cursor: "pointer", fontSize: "20px", lineHeight: "1" }}>×</button>
+                <button onClick={() => removeFlag(flag)} disabled={loading} style={{ background: "none", border: "none", color: "var(--color-danger, #ef4444)", cursor: "pointer", fontSize: "18px", fontWeight: "700" }}>×</button>
               </div>
             );
           })}
         </div>
       )}
 
-      <form onSubmit={addFlag} style={{ display: "flex", gap: "8px" }}>
+      <form onSubmit={addFlag} style={{ display: "flex", gap: "8px", alignItems: "stretch" }}>
         <select 
           value={selectedIcon} 
           onChange={e => setSelectedIcon(e.target.value)}
-          className="ui-input"
-          style={{ padding: "0 8px", width: "50px", fontSize: "18px", textAlign: "center" }}
+          style={{ width: "52px", height: "40px", padding: "0", textAlign: "center", borderRadius: "6px", border: "1px solid var(--border-color, #d1d5db)", fontSize: "18px", background: "#fff", cursor: "pointer" }}
           disabled={loading}
         >
           {FLAG_ICONS.map(i => <option key={i} value={i}>{i}</option>)}
@@ -383,11 +382,10 @@ function CustomFlagsEditor({
           value={text} 
           onChange={e => setText(e.target.value)} 
           placeholder="Текст пометки..."
-          className="ui-input"
-          style={{ flex: 1, padding: "0 12px" }}
+          style={{ flex: 1, padding: "0 12px", borderRadius: "6px", border: "1px solid var(--border-color, #d1d5db)", fontSize: "14px" }}
           disabled={loading}
         />
-        <button type="submit" disabled={loading || !text.trim()} className="secondary-button" style={{ padding: "0 16px" }}>
+        <button type="submit" disabled={loading || !text.trim()} className="secondary-button" style={{ padding: "0 16px", borderRadius: "6px" }}>
           Добавить
         </button>
       </form>
