@@ -203,6 +203,14 @@ export class CrmOffersSyncService {
               bank = bankRows[0] ?? null;
             }
             if (!bank && item.bankName) {
+              // Try by name or slug
+              let bankRows = await tx.select().from(banks).where(eq(banks.name, item.bankName)).limit(1);
+              if (bankRows.length === 0) {
+                 bankRows = await tx.select().from(banks).where(eq(banks.slug, item.bankName)).limit(1);
+              }
+              bank = bankRows[0] ?? null;
+            }
+            if (false) {
               const bankRows = await tx.select().from(banks).where(eq(banks.name, item.bankName)).limit(1);
               bank = bankRows[0] ?? null;
             }

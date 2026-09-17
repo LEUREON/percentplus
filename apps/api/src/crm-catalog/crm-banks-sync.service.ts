@@ -54,6 +54,14 @@ export class CrmBanksSyncService {
               .limit(1);
             existingBank = rows[0];
           }
+          if (!existingBank && item.slug) {
+            const rows = await tx
+              .select()
+              .from(banks)
+              .where(eq(banks.slug, item.slug))
+              .limit(1);
+            existingBank = rows[0];
+          }
 
           if (existingBank) {
             // Update
