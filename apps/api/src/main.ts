@@ -88,6 +88,6 @@ async function bootstrap(): Promise<void> {
 
 void bootstrap().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "Unknown bootstrap error";
-  Logger.error(message, undefined, "Bootstrap");
+  Logger.error(message, undefined, "Bootstrap"); console.error(error);
   process.exitCode = 1;
 });

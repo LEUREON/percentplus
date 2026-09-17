@@ -1,6 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import type { OnModuleInit } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import type {
   CrmBank,
   CrmBankLogoUpload,
@@ -121,22 +120,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 @Injectable()
-export class CrmCatalogService implements OnModuleInit {
-  async onModuleInit() {
-    await this.connection.database.execute(sql`
-      CREATE TABLE IF NOT EXISTS "content"."common_file" (
-        "id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-        "public_id" uuid NOT NULL DEFAULT gen_random_uuid(),
-        "original_name" text NOT NULL,
-        "mime_type" text NOT NULL,
-        "byte_size" bigint NOT NULL,
-        "content" bytea NOT NULL,
-        "created_at" timestamp with time zone NOT NULL DEFAULT now(),
-        "created_by" bigint REFERENCES "identity"."crm_user"("id") ON DELETE SET NULL
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS "common_file_public_id_uidx" ON "content"."common_file"("public_id");
-    `);
-  }
+export class CrmCatalogService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly connection: DatabaseConnection
@@ -211,7 +195,7 @@ export class CrmCatalogService implements OnModuleInit {
     let baseQuery = db.select().from(bankLogoFiles);
     
     if (query) {
-      baseQuery = baseQuery.where(sql`"original_name" ILIKE ${'%' + query + '%'}`) as any;
+      baseQuery = baseQuery.where(ilike(commonFiles.originalName, '%' + query + '%')) as any;
     }
     
     const rows = await baseQuery.orderBy(desc(bankLogoFiles.createdAt)).limit(500);
@@ -322,7 +306,7 @@ export class CrmCatalogService implements OnModuleInit {
     const db = this.connection.database;
     let baseQuery = db.select().from(commonFiles);
     if (query) {
-      baseQuery = baseQuery.where(sql`"original_name" ILIKE ${'%' + query + '%'}`) as any;
+      baseQuery = baseQuery.where(ilike(bankLogoFiles.originalName, '%' + query + '%')) as any;
     }
     const rows = await baseQuery.orderBy(desc(commonFiles.createdAt)).limit(500);
     return {

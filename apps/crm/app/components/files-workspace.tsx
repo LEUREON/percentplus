@@ -10,7 +10,7 @@ function formatBytes(bytes: number) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 }
 
-export function FilesWorkspace() {
+export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
   const [files, setFiles] = useState<any[]>([]);
   const [tab, setTab] = useState<"logos" | "common">("logos");
   const [loading, setLoading] = useState(true);
@@ -39,7 +39,6 @@ export function FilesWorkspace() {
     if (!file) return;
     try {
       setLoading(true);
-      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
       const buffer = await file.arrayBuffer();
       const base64 = Buffer.from(buffer).toString("base64");
       await apiRequest(
@@ -52,7 +51,7 @@ export function FilesWorkspace() {
           }),
           method: "POST"
         },
-        res.csrfToken
+        csrfToken
       );
       await loadFiles();
     } catch (err: any) {
@@ -64,11 +63,10 @@ export function FilesWorkspace() {
   const handleDelete = async (publicId: string) => {
     if (!confirm("Удалить этот файл навсегда?")) return;
     try {
-      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
       await apiRequest(
         tab === "logos" ? `/crm/bank-logos/${publicId}` : `/crm/common-files/${publicId}`,
         { method: "DELETE" },
-        res.csrfToken
+        csrfToken
       );
       await loadFiles();
     } catch (err: any) {
@@ -80,14 +78,13 @@ export function FilesWorkspace() {
     const newName = prompt("Новое имя файла:", currentName);
     if (!newName || newName === currentName) return;
     try {
-      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
       await apiRequest(
         `/crm/bank-logos/${publicId}`,
         {
           body: JSON.stringify({ originalName: newName }),
           method: "PATCH"
         },
-        res.csrfToken
+        csrfToken
       );
       await loadFiles();
     } catch (err: any) {

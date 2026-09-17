@@ -1074,7 +1074,7 @@ export function CrmApplication() {
         ) : activeSection === "settings" ? (
           <SettingsWorkspace csrfToken={csrfToken!} />
         ) : activeSection === "files" ? (
-          <FilesWorkspace />
+          <FilesWorkspace csrfToken={csrfToken!} />
         ) : activeSection === "audit" ? (
           <AuditWorkspace csrfToken={csrfToken!} />
         ) : (
