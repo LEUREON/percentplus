@@ -185,11 +185,11 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
       </div>
 
       {deleteModal && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal" style={{ maxWidth: 400 }}>
-            <h3>Удалить файл?</h3>
-            <p>Это действие нельзя отменить.</p>
-            <div className="crm-modal-actions">
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '28px', maxWidth: '400px', width: '100%', boxShadow: '0 10px 30px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '20px', color: '#111' }}>Удалить файл?</h3>
+            <p style={{ margin: '0', color: '#666', fontSize: '15px' }}>Это действие нельзя отменить.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
               <button type="button" className="secondary-button" onClick={() => setDeleteModal(null)}>Отмена</button>
               <button type="button" className="danger-button" onClick={() => handleDelete(deleteModal)}>Удалить</button>
             </div>
@@ -198,17 +198,18 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
       )}
 
       {renameModal && (
-        <div className="crm-modal-overlay">
-          <div className="crm-modal" style={{ maxWidth: 400 }}>
-            <h3>Переименовать файл</h3>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ backgroundColor: '#fff', borderRadius: '16px', padding: '28px', maxWidth: '400px', width: '100%', boxShadow: '0 10px 30px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ margin: '0 0 16px 0', fontSize: '20px', color: '#111' }}>Переименовать файл</h3>
             <input 
               type="text" 
               className="form-control" 
+              style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #ddd', fontSize: '15px' }}
               value={renameInput} 
               onChange={e => setRenameInput(e.target.value)} 
               autoFocus
             />
-            <div className="crm-modal-actions">
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
               <button type="button" className="secondary-button" onClick={() => setRenameModal(null)}>Отмена</button>
               <button type="button" className="primary-button" onClick={handleRename}>Сохранить</button>
             </div>

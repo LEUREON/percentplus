@@ -10,12 +10,15 @@ const filesMenu = `
           >
             <NavIcon name="file" />
             <span>Файлы</span>
-          </button>
-`;
+          </button>`;
+
+code = code.replace(filesMenu, '');
+
+const managementLabel = `<p className="sidebar__section-label">Управление</p>`;
 
 code = code.replace(
-  `            <NavIcon name="bank" />\n            <span>Банки</span>\n          </button>`,
-  `            <NavIcon name="bank" />\n            <span>Банки</span>\n          </button>\n` + filesMenu
+  managementLabel,
+  managementLabel + filesMenu
 );
 
 fs.writeFileSync('apps/crm/app/components/crm-application.tsx', code);

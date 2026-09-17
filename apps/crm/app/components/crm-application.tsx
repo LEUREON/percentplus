@@ -1062,6 +1062,8 @@ export function CrmApplication() {
                   ? "Заявки на консультацию"
                   : activeSection === "settings"
                     ? "Настройки"
+                    : activeSection === "files"
+                      ? "Файлы"
                     : activeSection === "audit"
                       ? "Журнал действий"
                       : "Редакторы"}
