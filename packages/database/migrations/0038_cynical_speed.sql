@@ -13,7 +13,7 @@ ALTER TABLE "content"."common_file" ADD CONSTRAINT "common_file_created_by_crm_u
 CREATE UNIQUE INDEX "common_file_public_id_uidx" ON "content"."common_file" USING btree ("public_id");--> statement-breakpoint
 CREATE INDEX "common_file_created_by_idx" ON "content"."common_file" USING btree ("created_by");
 --> statement-breakpoint
-DO $
+DO $$
 DECLARE
   application_role name;
 BEGIN
@@ -32,9 +32,9 @@ BEGIN
     application_role
   );
 END;
-$;
+$$;
 --> statement-breakpoint
-DO $
+DO $$
 DECLARE
   application_role name;
 BEGIN
