@@ -530,32 +530,34 @@ export function ConsultationsWorkspace({
   return (
     <>
       <div className="crm-content consultations-content">
-        <div style={{ display: "flex", gap: "24px", borderBottom: "1px solid var(--border-color, #e5e7eb)", marginBottom: "20px" }}>
+        <div style={{ display: "inline-flex", background: "var(--surface-color, #f3f4f6)", padding: "4px", borderRadius: "10px", marginBottom: "24px", border: "1px solid var(--border-color, #e5e7eb)" }}>
           <button
             onClick={() => { setArchivedMode(false); setKind("all"); setStatus("all"); setSearch(""); }}
             type="button"
             style={{ 
-              background: "none", border: "none", padding: "0 0 12px 0", cursor: "pointer", 
-              fontSize: "15px", fontWeight: "600", 
+              background: !archivedMode ? "#ffffff" : "transparent", 
+              border: "none", padding: "8px 20px", cursor: "pointer", 
+              fontSize: "15px", fontWeight: "600", borderRadius: "8px",
               color: !archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
-              borderBottom: !archivedMode ? "2px solid var(--primary-600, #00a843)" : "2px solid transparent",
-              transition: "all 0.2s"
+              boxShadow: !archivedMode ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+              transition: "all 0.2s", display: "flex", alignItems: "center", gap: "8px"
             }}
           >
-            Активные заявки {!archivedMode && <span style={{ marginLeft: "6px", background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px" }}>{visibleItems.length}</span>}
+            Активные заявки {!archivedMode && <span style={{ background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "700" }}>{visibleItems.length}</span>}
           </button>
           <button
             onClick={() => { setArchivedMode(true); setKind("all"); setStatus("all"); setSearch(""); }}
             type="button"
             style={{ 
-              background: "none", border: "none", padding: "0 0 12px 0", cursor: "pointer", 
-              fontSize: "15px", fontWeight: "600", 
+              background: archivedMode ? "#ffffff" : "transparent", 
+              border: "none", padding: "8px 20px", cursor: "pointer", 
+              fontSize: "15px", fontWeight: "600", borderRadius: "8px",
               color: archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
-              borderBottom: archivedMode ? "2px solid var(--primary-600, #00a843)" : "2px solid transparent",
-              transition: "all 0.2s"
+              boxShadow: archivedMode ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+              transition: "all 0.2s", display: "flex", alignItems: "center", gap: "8px"
             }}
           >
-            Архив {archivedMode && <span style={{ marginLeft: "6px", background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px" }}>{visibleItems.length}</span>}
+            Архив {archivedMode && <span style={{ background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "700" }}>{visibleItems.length}</span>}
           </button>
         </div>
 
