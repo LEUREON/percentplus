@@ -32,6 +32,7 @@ import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import {
   parseAssign,
   parseComment,
+  parseFlags,
   parseIdempotencyKey,
   parseListQuery,
   parsePublicConsultation,
