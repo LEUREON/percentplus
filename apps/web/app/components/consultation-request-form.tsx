@@ -272,11 +272,13 @@ export function ConsultationRequestForm({
           <SystemIcon name="check" size="lg" />
         </div>
         <h2>Заявка принята</h2>
-        <p>
-          Номер вашей заявки: <strong>{accepted.requestNumber}</strong>
-          <br />
+        <p className="consultation-success__text">
           Специалист свяжется с вами в ближайшее рабочее время
         </p>
+        <div className="consultation-success__request-info">
+          <span className="consultation-success__request-label">Номер заявки</span>
+          <strong className="consultation-success__request-number">{accepted.requestNumber}</strong>
+        </div>
         <Button onClick={() => setAccepted(null)} type="button" size="lg">
           Отправить ещё
         </Button>

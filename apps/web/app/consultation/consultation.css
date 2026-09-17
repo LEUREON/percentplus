@@ -776,3 +776,32 @@
   outline: 2px solid var(--critical, #e53935) !important;
   outline-offset: 2px;
 }
+
+.consultation-success__text {
+  margin: 0 0 28px;
+  color: var(--consultation-body);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.consultation-success__request-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+  padding: 24px;
+  background: #f4f7f5;
+  border-radius: 12px;
+}
+.consultation-success__request-label {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--consultation-ink);
+}
+.consultation-success__request-number {
+  font-size: 48px;
+  font-family: var(--font-family-display);
+  font-weight: 700;
+  color: var(--consultation-green);
+  line-height: 1;
+}
