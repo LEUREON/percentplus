@@ -1,6 +1,7 @@
-const { drizzle } = require('drizzle-orm/node-postgres');
-const { migrate } = require('drizzle-orm/node-postgres/migrator');
-const { Pool } = require('pg');
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pkg from 'pg';
+const { Pool } = pkg;
 
 async function run() {
   console.log("Starting manual migration...");
@@ -13,7 +14,7 @@ async function run() {
   const db = drizzle(pool);
   
   try {
-    await migrate(db, { migrationsFolder: './migrations' });
+    await migrate(db, { migrationsFolder: './packages/database/migrations' });
     console.log("Migration successful!");
   } catch (err) {
     console.error("MIGRATION ERROR:");
