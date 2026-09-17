@@ -101,7 +101,7 @@ function optionalValue(data: FormData, key: string): string | undefined {
 
 function errorMessage(reason: unknown): string {
   if (reason instanceof PublicApiError) {
-    if (reason.status === 429) return "Слишком много заявок. Попробуйте отправить позже.";
+    if (reason.status === 429) return "Вы отправили слишком много заявок, повторно можно будет отправить через 10 минут.";
     if (reason.status === 503) return "Приём заявок временно недоступен.";
   }
   return reason instanceof Error ? reason.message : "Не удалось отправить заявку.";
