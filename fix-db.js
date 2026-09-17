@@ -1,4 +1,19 @@
-const { Pool } = require('pg');
+const fs = require('fs');
+let Pool;
+try {
+  Pool = require('pg').Pool;
+} catch (e) {
+  try {
+    Pool = require(process.cwd() + '/node_modules/pg').Pool;
+  } catch (e2) {
+    try {
+      Pool = require('/api-runtime/node_modules/pg').Pool;
+    } catch (e3) {
+       console.error("Could not find pg module.");
+       process.exit(1);
+    }
+  }
+}
 
 async function main() {
   const connectionString = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
