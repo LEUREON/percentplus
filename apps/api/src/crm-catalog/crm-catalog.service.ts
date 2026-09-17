@@ -316,7 +316,7 @@ export class CrmCatalogService {
     }
 
     const { revision, ...changes } = input;
-    const counts = await this.countBankProducts(before.id);
+    const counts = await this.countBankProducts(before.id, true);
 
     try {
       const updated = await this.connection.database.transaction(async (transaction) => {
@@ -501,7 +501,7 @@ export class CrmCatalogService {
       throw new NotFoundException("Bank was not found.");
     }
 
-    const counts = await this.countBankProducts(before.id);
+    const counts = await this.countBankProducts(before.id, true);
     if (counts.depositProductCount > 0) {
       throw new ConflictException(
         "Сначала удалите все связанные продукты банка."
@@ -762,7 +762,7 @@ export class CrmCatalogService {
     auth: CrmAuthContext,
     metadata: MutationMetadata
   ): Promise<void> {
-    const before = await this.findProduct(publicId);
+    const before = await this.findProduct(publicId, true);
     if (before === undefined) throw new NotFoundException("Deposit product was not found.");
     if (before.product.revision !== revision) {
       throw new ConflictException("The deposit product was changed by another user.");
@@ -827,11 +827,11 @@ export class CrmCatalogService {
     return rows[0];
   }
 
-  private async countBankProducts(bankId: bigint): Promise<BankProductCounts> {
+  private async countBankProducts(bankId: bigint, includeArchived = false): Promise<BankProductCounts> {
     const depositRows = await this.connection.database
         .select({ count: sql<number>`count(*)::integer` })
         .from(depositProducts)
-        .where(and(eq(depositProducts.bankId, bankId), isNull(depositProducts.archivedAt)));
+        .where(and(eq(depositProducts.bankId, bankId), includeArchived ? undefined : isNull(depositProducts.archivedAt)));
 
     return {
       depositProductCount: depositRows[0]?.count ?? 0,
@@ -839,7 +839,7 @@ export class CrmCatalogService {
     };
   }
 
-  private async findProduct(publicId: string): Promise<
+  private async findProduct(publicId: string, includeArchived = false): Promise<
     | {
         bank: { name: string; publicId: string };
         product: typeof depositProducts.$inferSelect;
