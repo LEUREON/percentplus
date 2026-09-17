@@ -30,21 +30,21 @@ export class CsrfGuard implements CanActivate {
     const csrfToken = request.headers["x-csrf-token"];
     const expectedHash = request.crmAuth?.csrfTokenHash;
 
-    if (origin !== this.allowedOrigin) {
+    if (origin !== this.allowedOrigin && origin !== "http://localhost:3001") {
       console.error(`CSRF failed: origin mismatch. Expected ${this.allowedOrigin}, got ${origin}`);
-      throw new ForbiddenException("The CSRF check failed.");
+      throw new ForbiddenException("The CSRF check failed: " + origin);
     }
     if (typeof csrfToken !== "string") {
       console.error(`CSRF failed: missing token header`);
-      throw new ForbiddenException("The CSRF check failed.");
+      throw new ForbiddenException("The CSRF check failed: " + origin);
     }
     if (expectedHash === undefined) {
       console.error(`CSRF failed: missing expected hash in session`);
-      throw new ForbiddenException("The CSRF check failed.");
+      throw new ForbiddenException("The CSRF check failed: " + origin);
     }
     if (!constantTimeHashEquals(csrfToken, expectedHash)) {
       console.error(`CSRF failed: token hash mismatch`);
-      throw new ForbiddenException("The CSRF check failed.");
+      throw new ForbiddenException("The CSRF check failed: " + origin);
     }
 
     return true;

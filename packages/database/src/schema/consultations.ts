@@ -64,6 +64,7 @@ export const consultationRequests = consultationsSchema.table(
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     closedAt: timestamp("closed_at", { mode: "date", withTimezone: true }),
+    archivedAt: timestamp("archived_at", { mode: "date", withTimezone: true }),
     anonymizedAt: timestamp("anonymized_at", { mode: "date", withTimezone: true }),
     anonymizedBy: bigint("anonymized_by", { mode: "bigint" }).references(() => crmUsers.id, {
       onDelete: "set null"

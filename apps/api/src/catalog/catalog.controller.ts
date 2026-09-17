@@ -6,7 +6,6 @@ import type {
   PublicDepositOfferDetails,
   PublicDepositOfferListItem,
   PublicDepositProductDetails,
-  PublicInvestmentProduct
 } from "@bank-scanner/contracts/catalog";
 
 import {
@@ -91,21 +90,5 @@ export class CatalogController {
     return offer;
   }
 
-  @Get("investments")
-  listInvestments(
-    @Query() query: Record<string, unknown>
-  ): Promise<CursorPage<PublicInvestmentProduct>> {
-    return this.catalogService.listInvestmentProducts(parseInvestmentListQuery(query));
-  }
-
-  @Get("investments/:publicId")
-  async getInvestment(@Param("publicId") publicId: string): Promise<PublicInvestmentProduct> {
-    const product = await this.catalogService.getInvestmentProduct(parsePublicId(publicId));
-
-    if (product === undefined) {
-      throw new NotFoundException("Investment product was not found.");
-    }
-
-    return product;
-  }
 }
+

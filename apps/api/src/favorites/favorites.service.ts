@@ -10,11 +10,8 @@ import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   banks,
   customerDepositFavorites,
-  customerInvestmentFavorites,
   depositOffers,
   depositProducts,
-  investmentProducts,
-  investmentProductVersions
 } from "@bank-scanner/database/schema";
 
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
@@ -27,54 +24,27 @@ export class FavoritesService {
   ) {}
 
   async list(customerId: bigint): Promise<CustomerFavoritesResponse> {
-    const [depositRows, investmentRows] = await Promise.all([
-      this.connection.database
-        .select({
-          bankName: banks.name,
-          createdAt: customerDepositFavorites.createdAt,
-          name: depositProducts.name,
-          publicId: depositOffers.publicId
-        })
-        .from(customerDepositFavorites)
-        .innerJoin(depositOffers, eq(depositOffers.id, customerDepositFavorites.depositOfferId))
-        .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
-        .innerJoin(banks, eq(banks.id, depositProducts.bankId))
-        .where(
-          and(
-            eq(customerDepositFavorites.customerId, customerId),
-            eq(depositOffers.status, "active"),
-            isNull(depositOffers.archivedAt),
-            eq(depositProducts.status, "active"),
-            isNull(depositProducts.archivedAt)
-          )
+    const depositRows = await this.connection.database
+      .select({
+        bankName: banks.name,
+        createdAt: customerDepositFavorites.createdAt,
+        name: depositProducts.name,
+        publicId: depositOffers.publicId
+      })
+      .from(customerDepositFavorites)
+      .innerJoin(depositOffers, eq(depositOffers.id, customerDepositFavorites.depositOfferId))
+      .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
+      .innerJoin(banks, eq(banks.id, depositProducts.bankId))
+      .where(
+        and(
+          eq(customerDepositFavorites.customerId, customerId),
+          eq(depositOffers.status, "active"),
+          isNull(depositOffers.archivedAt),
+          eq(depositProducts.status, "active"),
+          isNull(depositProducts.archivedAt)
         )
-        .orderBy(desc(customerDepositFavorites.createdAt)),
-      this.connection.database
-        .select({
-          bankName: banks.name,
-          createdAt: customerInvestmentFavorites.createdAt,
-          name: investmentProductVersions.name,
-          publicId: investmentProducts.publicId
-        })
-        .from(customerInvestmentFavorites)
-        .innerJoin(
-          investmentProducts,
-          eq(investmentProducts.id, customerInvestmentFavorites.investmentProductId)
-        )
-        .innerJoin(
-          investmentProductVersions,
-          eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
-        )
-        .innerJoin(banks, eq(banks.id, investmentProducts.bankId))
-        .where(
-          and(
-            eq(customerInvestmentFavorites.customerId, customerId),
-            eq(investmentProducts.status, "active"),
-            isNull(investmentProducts.archivedAt)
-          )
-        )
-        .orderBy(desc(customerInvestmentFavorites.createdAt))
-    ]);
+      )
+      .orderBy(desc(customerDepositFavorites.createdAt));
 
     const favorites: Array<FavoriteItem & { createdAt: Date }> = [
       ...depositRows.map((row) => ({
@@ -82,14 +52,6 @@ export class FavoritesService {
         createdAt: row.createdAt,
         href: `/deposits/${row.publicId}`,
         kind: "deposit" as const,
-        name: row.name,
-        publicId: row.publicId
-      })),
-      ...investmentRows.map((row) => ({
-        bankName: row.bankName,
-        createdAt: row.createdAt,
-        href: `/investments/${row.publicId}`,
-        kind: "investment" as const,
         name: row.name,
         publicId: row.publicId
       }))
@@ -113,60 +75,28 @@ export class FavoritesService {
     kind: FavoriteKind,
     publicId: string
   ): Promise<CustomerFavoritesResponse> {
-    if (kind === "deposit") {
-      const offerId = await this.depositId(publicId);
-      await this.connection.database
-        .insert(customerDepositFavorites)
-        .values({ customerId, depositOfferId: offerId })
-        .onConflictDoNothing();
-    } else {
-      const productId = await this.investmentId(publicId);
-      await this.connection.database
-        .insert(customerInvestmentFavorites)
-        .values({ customerId, investmentProductId: productId })
-        .onConflictDoNothing();
-    }
+    const offerId = await this.depositId(publicId);
+    await this.connection.database
+      .insert(customerDepositFavorites)
+      .values({ customerId, depositOfferId: offerId })
+      .onConflictDoNothing();
     return this.list(customerId);
   }
-
+  
   async remove(
     customerId: bigint,
     kind: FavoriteKind,
     publicId: string
   ): Promise<CustomerFavoritesResponse> {
-    if (kind === "deposit") {
-      const rows = await this.connection.database
-        .select({ id: depositOffers.id })
-        .from(depositOffers)
-        .where(eq(depositOffers.publicId, publicId))
-        .limit(1);
-      if (rows[0] !== undefined) {
-        await this.connection.database
-          .delete(customerDepositFavorites)
-          .where(
-            and(
-              eq(customerDepositFavorites.customerId, customerId),
-              eq(customerDepositFavorites.depositOfferId, rows[0].id)
-            )
-          );
-      }
-    } else {
-      const rows = await this.connection.database
-        .select({ id: investmentProducts.id })
-        .from(investmentProducts)
-        .where(eq(investmentProducts.publicId, publicId))
-        .limit(1);
-      if (rows[0] !== undefined) {
-        await this.connection.database
-          .delete(customerInvestmentFavorites)
-          .where(
-            and(
-              eq(customerInvestmentFavorites.customerId, customerId),
-              eq(customerInvestmentFavorites.investmentProductId, rows[0].id)
-            )
-          );
-      }
-    }
+    const offerId = await this.depositId(publicId);
+    await this.connection.database
+      .delete(customerDepositFavorites)
+      .where(
+        and(
+          eq(customerDepositFavorites.customerId, customerId),
+          eq(customerDepositFavorites.depositOfferId, offerId)
+        )
+      );
     return this.list(customerId);
   }
 
@@ -176,12 +106,7 @@ export class FavoritesService {
   ): Promise<CustomerFavoritesResponse> {
     const depositIds = [
       ...new Set(
-        references.filter(({ kind }) => kind === "deposit").map(({ publicId }) => publicId)
-      )
-    ];
-    const investmentIds = [
-      ...new Set(
-        references.filter(({ kind }) => kind === "investment").map(({ publicId }) => publicId)
+        references.map(({ publicId }) => publicId)
       )
     ];
 
@@ -204,26 +129,18 @@ export class FavoritesService {
             .onConflictDoNothing();
         }
       }
-      if (investmentIds.length > 0) {
-        const rows = await transaction
-          .select({ id: investmentProducts.id })
-          .from(investmentProducts)
-          .where(
-            and(
-              inArray(investmentProducts.publicId, investmentIds),
-              eq(investmentProducts.status, "active"),
-              isNull(investmentProducts.archivedAt)
-            )
-          );
-        if (rows.length > 0) {
-          await transaction
-            .insert(customerInvestmentFavorites)
-            .values(rows.map(({ id }) => ({ customerId, investmentProductId: id })))
-            .onConflictDoNothing();
-        }
-      }
     });
     return this.list(customerId);
+  }
+  
+  async getFavoritesIds(customerId: bigint): Promise<{ depositOfferIds: string[] }> {
+    const rows = await this.connection.database
+      .select({ id: customerDepositFavorites.depositOfferId })
+      .from(customerDepositFavorites)
+      .where(eq(customerDepositFavorites.customerId, customerId));
+    return {
+      depositOfferIds: rows.map(r => r.id.toString())
+    };
   }
 
   private async depositId(publicId: string): Promise<bigint> {
@@ -239,22 +156,6 @@ export class FavoritesService {
       )
       .limit(1);
     if (rows[0] === undefined) throw new NotFoundException("Deposit offer was not found.");
-    return rows[0].id;
-  }
-
-  private async investmentId(publicId: string): Promise<bigint> {
-    const rows = await this.connection.database
-      .select({ id: investmentProducts.id })
-      .from(investmentProducts)
-      .where(
-        and(
-          eq(investmentProducts.publicId, publicId),
-          eq(investmentProducts.status, "active"),
-          isNull(investmentProducts.archivedAt)
-        )
-      )
-      .limit(1);
-    if (rows[0] === undefined) throw new NotFoundException("Investment product was not found.");
     return rows[0].id;
   }
 }

@@ -25,8 +25,6 @@ import type {
   PublicDepositRateHistoryPoint,
   PublicDepositOfferListItem,
   PublicDepositProductDetails,
-  PublicInvestmentListQuery,
-  PublicInvestmentProduct,
   PublicRateBand
 } from "@bank-scanner/contracts/catalog";
 import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
@@ -37,9 +35,7 @@ import {
   depositOfferVersions,
   depositProducts,
   interestRateBands,
-  investmentProducts,
-  investmentProductVersions
-} from "@bank-scanner/database/schema";
+  } from "@bank-scanner/database/schema";
 
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
 import { findMatchingBankSlugs } from "./bank-aliases.js";
@@ -409,21 +405,9 @@ export class CatalogService {
             and version.publication_status = 'published'
             and version.valid_to is null
         )`,
-        hasActiveInvestments: sql<boolean>`exists (
-          select 1
-          from catalog.investment_product investment
-          join catalog.investment_product_version version
-            on version.id = investment.current_published_version_id
-          where investment.bank_id = "catalog"."bank"."id"
-            and investment.status = 'active'
-            and investment.archived_at is null
-            and version.publication_status = 'published'
-            and version.valid_to is null
-        )`,
         isDepositInsuranceMember: banks.isDepositInsuranceMember,
         legalName: banks.legalName,
-        licenseNumber: banks.licenseNumber,
-        logoUrl: banks.logoUrl,
+                logoUrl: banks.logoUrl,
         name: banks.name,
         publicId: banks.publicId,
         productCount: sql<number>`(
@@ -502,21 +486,9 @@ export class CatalogService {
             and offer.archived_at is null
             and offer.current_published_version_id is not null
         )`,
-        hasActiveInvestments: sql<boolean>`exists (
-          select 1
-          from catalog.investment_product investment
-          join catalog.investment_product_version version
-            on version.id = investment.current_published_version_id
-          where investment.bank_id = "catalog"."bank"."id"
-            and investment.status = 'active'
-            and investment.archived_at is null
-            and version.publication_status = 'published'
-            and version.valid_to is null
-        )`,
         isDepositInsuranceMember: banks.isDepositInsuranceMember,
         legalName: banks.legalName,
-        licenseNumber: banks.licenseNumber,
-        logoUrl: banks.logoUrl,
+                logoUrl: banks.logoUrl,
         name: banks.name,
         publicId: banks.publicId,
         rating: publishedReviewAverageRating(),
@@ -620,152 +592,6 @@ export class CatalogService {
     return this.toDetails(row, rates.get(row.versionId.toString()) ?? [], rateHistory);
   }
 
-  async listInvestmentProducts(
-    query: PublicInvestmentListQuery
-  ): Promise<CursorPage<PublicInvestmentProduct>> {
-    const cursor = decodeCatalogSortCursor(query.cursor, "investments", query.sort);
-    const yieldSortValue = sql<string>`coalesce(${investmentProductVersions.expectedYieldTo}, ${investmentProductVersions.expectedYieldFrom}, 0)`;
-    const sortExpression =
-      query.sort === "amount_asc"
-        ? sql<string>`${investmentProductVersions.minAmount}`
-        : query.sort === "horizon_asc"
-          ? sql<string>`${investmentProductVersions.horizonFromMonths}`
-          : yieldSortValue;
-    const descending = query.sort === "yield_desc";
-    const conditions: SQL[] = [
-      eq(investmentProducts.status, "active"),
-      isNull(investmentProducts.archivedAt),
-      eq(investmentProductVersions.publicationStatus, "published"),
-      isNull(investmentProductVersions.validTo),
-      eq(banks.status, "active"),
-      isNull(banks.archivedAt)
-    ];
-
-    if (cursor !== undefined) {
-      conditions.push(
-        afterSortCursor(sortExpression, sql`${investmentProducts.publicId}`, cursor, descending)
-      );
-    }
-    if (query.amount !== undefined)
-      conditions.push(lte(investmentProductVersions.minAmount, query.amount));
-    if (query.horizonMonths !== undefined) {
-      conditions.push(lte(investmentProductVersions.horizonFromMonths, query.horizonMonths));
-      conditions.push(gte(investmentProductVersions.horizonToMonths, query.horizonMonths));
-    }
-    if (query.bankSlugs !== undefined) conditions.push(inArray(banks.slug, query.bankSlugs));
-    if (query.riskLevel !== undefined) {
-      conditions.push(eq(investmentProductVersions.riskLevel, query.riskLevel));
-    }
-    if (query.liquidity !== undefined) {
-      conditions.push(eq(investmentProductVersions.liquidity, query.liquidity));
-    }
-    if (query.productType !== undefined) {
-      conditions.push(eq(investmentProductVersions.productType, query.productType));
-    }
-    if (query.capitalProtection !== undefined) {
-      conditions.push(eq(investmentProductVersions.capitalProtection, query.capitalProtection));
-    }
-    if (query.qualifiedInvestor !== undefined) {
-      conditions.push(
-        eq(investmentProductVersions.qualifiedInvestorRequired, query.qualifiedInvestor)
-      );
-    }
-    if (query.yieldFrom !== undefined) {
-      conditions.push(gte(yieldSortValue, query.yieldFrom));
-    }
-
-    const rows = await this.connection.database
-      .select({
-        bankLogoUrl: banks.logoUrl,
-        bankName: banks.name,
-        bankRating: publishedReviewAverageRating(),
-        bankSlug: banks.slug,
-        investment: investmentProducts,
-        sortValue: sortExpression,
-        version: investmentProductVersions
-      })
-      .from(investmentProducts)
-      .innerJoin(
-        investmentProductVersions,
-        eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
-      )
-      .innerJoin(banks, eq(banks.id, investmentProducts.bankId))
-      .where(and(...conditions))
-      .orderBy(
-        descending ? desc(sortExpression) : asc(sortExpression),
-        asc(investmentProducts.publicId)
-      )
-      .limit(query.limit + 1);
-    const hasNextPage = rows.length > query.limit;
-    const pageRows = rows.slice(0, query.limit);
-    const items = pageRows.map(
-      ({ bankLogoUrl, bankName, bankRating, bankSlug, investment, version }) =>
-        this.toInvestmentProduct(investment, version, {
-          logoUrl: bankLogoUrl,
-          name: bankName,
-          rating: bankRating,
-          slug: bankSlug
-        })
-    );
-    const lastRow = pageRows.at(-1);
-
-    return {
-      items,
-      pageInfo: {
-        hasNextPage,
-        nextCursor:
-          hasNextPage && lastRow !== undefined
-            ? encodeCatalogSortCursor(
-                "investments",
-                query.sort,
-                String(lastRow.sortValue),
-                lastRow.investment.publicId
-              )
-            : null
-      }
-    };
-  }
-
-  async getInvestmentProduct(publicId: string): Promise<PublicInvestmentProduct | undefined> {
-    const rows = await this.connection.database
-      .select({
-        bankLogoUrl: banks.logoUrl,
-        bankName: banks.name,
-        bankRating: publishedReviewAverageRating(),
-        bankSlug: banks.slug,
-        investment: investmentProducts,
-        version: investmentProductVersions
-      })
-      .from(investmentProducts)
-      .innerJoin(
-        investmentProductVersions,
-        eq(investmentProductVersions.id, investmentProducts.currentPublishedVersionId)
-      )
-      .innerJoin(banks, eq(banks.id, investmentProducts.bankId))
-      .where(
-        and(
-          eq(investmentProducts.publicId, publicId),
-          eq(investmentProducts.status, "active"),
-          isNull(investmentProducts.archivedAt),
-          eq(investmentProductVersions.publicationStatus, "published"),
-          isNull(investmentProductVersions.validTo),
-          eq(banks.status, "active"),
-          isNull(banks.archivedAt)
-        )
-      )
-      .limit(1);
-    const row = rows[0];
-
-    return row === undefined
-      ? undefined
-      : this.toInvestmentProduct(row.investment, row.version, {
-          logoUrl: row.bankLogoUrl,
-          name: row.bankName,
-          rating: row.bankRating,
-          slug: row.bankSlug
-        });
-  }
-
   async getDepositProduct(
     bankSlug: string,
     productSlug: string
@@ -780,13 +606,6 @@ export class CatalogService {
         bankShortName: banks.shortName,
         bankSlug: banks.slug,
         description: depositProducts.description,
-        hasActiveInvestments: sql<boolean>`exists (
-          select 1
-          from catalog.investment_product investment
-          where investment.bank_id = "catalog"."bank"."id"
-            and investment.status = 'active'
-            and investment.archived_at is null
-        )`,
         name: depositProducts.name,
         productId: depositProducts.id,
         publicId: depositProducts.publicId,
@@ -825,7 +644,6 @@ export class CatalogService {
     return {
       bank: {
         hasActiveDeposits: offerRows.length > 0,
-        hasActiveInvestments: product.hasActiveInvestments,
         isDepositInsuranceMember: product.bankInsuranceMember,
         logoUrl: product.bankLogoUrl,
         name: product.bankName,
@@ -1316,33 +1134,5 @@ export class CatalogService {
     }));
   }
 
-  private toInvestmentProduct(
-    product: typeof investmentProducts.$inferSelect,
-    row: typeof investmentProductVersions.$inferSelect,
-    bank: { logoUrl: string | null; name: string; rating: string | null; slug: string }
-  ): PublicInvestmentProduct {
-    return {
-      bank,
-      capitalProtection: row.capitalProtection as PublicInvestmentProduct["capitalProtection"],
-      currencyCode: row.currencyCode,
-      description: row.description,
-      expectedYieldFrom: row.expectedYieldFrom,
-      expectedYieldTo: row.expectedYieldTo,
-      horizonFromMonths: row.horizonFromMonths,
-      horizonToMonths: row.horizonToMonths,
-      liquidity: row.liquidity as PublicInvestmentProduct["liquidity"],
-      managementFee: row.managementFee,
-      minAmount: row.minAmount,
-      name: row.name,
-      productType: row.productType as PublicInvestmentProduct["productType"],
-      publicId: product.publicId,
-      qualifiedInvestorRequired: row.qualifiedInvestorRequired,
-      riskLevel: row.riskLevel as PublicInvestmentProduct["riskLevel"],
-      slug: product.slug,
-      sourceCheckedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
-      sourceUrl: row.sourceUrl,
-      specialConditions: row.specialConditions,
-      seoDescription: null
-    };
-  }
 }
+

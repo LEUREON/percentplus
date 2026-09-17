@@ -1,4 +1,4 @@
-export type FavoriteKind = "deposit" | "investment";
+export type FavoriteKind = "deposit";
 
 export interface FavoriteItemReference {
   kind: FavoriteKind;

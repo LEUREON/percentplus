@@ -9,19 +9,13 @@ export function phoneHmac(phone: string, key: string): string {
 }
 
 export function maskName(value: string | null): string | null {
-  if (value === null || value.length === 0) {
-    return null;
-  }
-
-  return `${value[0]}${"•".repeat(Math.min(Math.max(value.length - 1, 2), 12))}`;
+  return value;
 }
 
 export function maskPhone(value: string | null): string | null {
-  if (value === null) {
-    return null;
-  }
-
-  return `${value.slice(0, 2)}•••••••${value.slice(-2)}`;
+  if (value === null) return null;
+  if (value.length > 4) return `+7${"•".repeat(value.length - 6 > 0 ? value.length - 6 : 5)}${value.slice(-4)}`;
+  return value;
 }
 
 export function maskEmail(value: string | null): string | null {

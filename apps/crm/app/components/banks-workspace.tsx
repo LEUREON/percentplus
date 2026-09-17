@@ -13,13 +13,10 @@ import { apiRequest } from "../lib/api";
 import { revealInvalidField } from "../lib/catalog-editor";
 
 interface BankFormValues {
-  bic: string;
   checkedAt: string;
   description: string;
-  inn: string;
   insuranceMembership: "no" | "unknown" | "yes";
   legalName: string;
-  licenseNumber: string;
   logoUrl: string;
   name: string;
   rating: string;
@@ -91,10 +88,8 @@ function dateInputValue(value: string | null): string {
 
 function initialValues(bank: CrmBank | null): BankFormValues {
   return {
-    bic: bank?.bic ?? "",
     checkedAt: dateInputValue(bank?.checkedAt ?? null),
     description: bank?.description ?? "",
-    inn: bank?.inn ?? "",
     insuranceMembership:
       bank?.isDepositInsuranceMember === true
         ? "yes"
@@ -102,7 +97,6 @@ function initialValues(bank: CrmBank | null): BankFormValues {
           ? "no"
           : "unknown",
     legalName: bank?.legalName ?? "",
-    licenseNumber: bank?.licenseNumber ?? "",
     logoUrl: bank?.logoUrl ?? "",
     name: bank?.name ?? "",
     rating: bank?.rating ?? "",
@@ -234,17 +228,14 @@ function BankEditor({
 
     const optional = (value: string) => value.trim() || null;
     const payload = {
-      bic: optional(values.bic),
       checkedAt:
         values.checkedAt.length === 0
           ? null
           : new Date(`${values.checkedAt}T00:00:00+03:00`).toISOString(),
       description: optional(values.description),
-      inn: optional(values.inn),
       isDepositInsuranceMember:
         values.insuranceMembership === "unknown" ? null : values.insuranceMembership === "yes",
       legalName: optional(values.legalName),
-      licenseNumber: optional(values.licenseNumber),
       logoUrl: optional(values.logoUrl),
       name: values.name.trim(),
       shortName: optional(values.shortName),
@@ -434,34 +425,9 @@ function BankEditor({
                     value={values.legalName}
                   />
                 </label>
-                <label>
-                  Лицензия ЦБ
-                  <input
-                    maxLength={100}
-                    onChange={(event) => setField("licenseNumber", event.target.value)}
-                    value={values.licenseNumber}
-                  />
-                </label>
-                <label>
-                  БИК
-                  <input
-                    inputMode="numeric"
-                    maxLength={9}
-                    onChange={(event) => setField("bic", event.target.value.replace(/\D/g, ""))}
-                    pattern="[0-9]{9}"
-                    value={values.bic}
-                  />
-                </label>
-                <label>
-                  ИНН
-                  <input
-                    inputMode="numeric"
-                    maxLength={12}
-                    onChange={(event) => setField("inn", event.target.value.replace(/\D/g, ""))}
-                    pattern="(?:[0-9]{10}|[0-9]{12})"
-                    value={values.inn}
-                  />
-                </label>
+                
+                
+                
                 <label>
                   Участник страхования вкладов
                   <select
@@ -534,16 +500,7 @@ function BankEditor({
                       {pluralForm(bank.depositProductCount, ["вклад", "вклада", "вкладов"])}
                     </small>
                   </span>
-                  <span>
-                    <strong>{bank.investmentProductCount}</strong>
-                    <small>
-                      {pluralForm(bank.investmentProductCount, [
-                        "инвестпродукт",
-                        "инвестпродукта",
-                        "инвестпродуктов"
-                      ])}
-                    </small>
-                  </span>
+                  
                 </div>
               </section>
             )}
@@ -608,7 +565,7 @@ export function BanksWorkspace({
     if (normalized.length === 0) return banks;
 
     return banks.filter((bank) =>
-      [bank.name, bank.shortName, bank.legalName, bank.licenseNumber, bank.bic, bank.inn]
+      [bank.name, bank.shortName, bank.legalName]
         .filter((value): value is string => value !== null)
         .some((value) => value.toLocaleLowerCase("ru-RU").includes(normalized))
     );
@@ -629,7 +586,7 @@ export function BanksWorkspace({
   }
 
   async function archiveBank(bank: CrmBank) {
-    const productCount = bank.depositProductCount + bank.investmentProductCount;
+    const productCount = bank.depositProductCount;
     if (productCount > 0) {
       setError("Сначала архивируйте все вклады и инвестиционные продукты этого банка.");
       return;
@@ -683,7 +640,7 @@ export function BanksWorkspace({
             <input
               aria-label="Поиск банков"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Название, лицензия, БИК или ИНН"
+              placeholder="Название"
               type="search"
               value={query}
             />
@@ -727,8 +684,7 @@ export function BanksWorkspace({
       <section aria-busy={loading} className="catalog-admin-table bank-admin-table">
         <div aria-hidden="true" className="catalog-admin-table__head bank-admin-table__head">
           <span>Банк</span>
-          <span>Реквизиты</span>
-          <span>Продукты</span>
+                    <span>Продукты</span>
           <span>Статус</span>
           <span>Обновлён</span>
           <span />
@@ -741,7 +697,7 @@ export function BanksWorkspace({
           </div>
         ) : (
           filteredBanks.map((bank) => {
-            const productCount = bank.depositProductCount + bank.investmentProductCount;
+            const productCount = bank.depositProductCount;
             return (
               <article className="catalog-admin-row bank-admin-row" key={bank.publicId}>
                 <div className="catalog-admin-product" data-label="Банк">
@@ -756,20 +712,10 @@ export function BanksWorkspace({
                     </i>
                   </span>
                 </div>
-                <div className="bank-admin-requisites" data-label="Реквизиты">
-                  <span>Лицензия: {bank.licenseNumber ?? "—"}</span>
-                  <span>БИК: {bank.bic ?? "—"}</span>
-                </div>
+                
                 <div className="bank-admin-products" data-label="Продукты">
                   <strong>{productCount}</strong>
-                  <small>
-                    {pluralizeCount(bank.depositProductCount, ["вклад", "вклада", "вкладов"])} ·{" "}
-                    {pluralizeCount(bank.investmentProductCount, [
-                      "инвестпродукт",
-                      "инвестпродукта",
-                      "инвестпродуктов"
-                    ])}
-                  </small>
+                  <small>продуктов</small>
                 </div>
                 <div data-label="Статус">
                   <span className={`catalog-admin-status catalog-admin-status--${bank.status}`}>

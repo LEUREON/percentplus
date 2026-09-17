@@ -196,6 +196,25 @@ export function ConsultationWorkflow({
     }
   }
 
+  async function archiveRequest() {
+    if (!isAdministrator) return;
+    if (!window.confirm("Перенести заявку в архив?")) return;
+    setPending(true);
+    setError(null);
+    try {
+      await apiRequest(
+        `/crm/consultation-requests/${detail.publicId}/archive`,
+        { body: JSON.stringify({ revision: detail.revision }), method: "POST" },
+        csrfToken
+      );
+      onDeleted(); // Just close it or remove from active list
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось переместить в архив.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function deleteRequest() {
     if (!isAdministrator) return;
     if (
@@ -267,16 +286,7 @@ export function ConsultationWorkflow({
         {!canAssign && detail.assignedTo !== null ? (
           <small className="processing-note">Консультирует: {detail.assignedTo.displayName}</small>
         ) : null}
-        {isAdministrator ? (
-          <button
-            className="danger-button"
-            disabled={pending}
-            onClick={() => void deleteRequest()}
-            type="button"
-          >
-            Удалить заявку
-          </button>
-        ) : null}
+
       </section>
 
       <section className="comments-section">
@@ -319,6 +329,31 @@ export function ConsultationWorkflow({
           )}
         </div>
       </section>
+
+
+      {isAdministrator ? (
+        <section className="workflow-section" style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #dce4df' }}>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <button
+              className="secondary-button"
+              disabled={pending}
+              onClick={() => void archiveRequest()}
+              type="button"
+            >
+              В архив
+            </button>
+            <button
+              className="secondary-button"
+              style={{ color: '#a32430' }}
+              disabled={pending}
+              onClick={() => void deleteRequest()}
+              type="button"
+            >
+              Удалить безвозвратно
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {feedback === null ? null : (
         <div className="inline-feedback" role="status">

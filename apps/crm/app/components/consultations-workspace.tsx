@@ -146,29 +146,9 @@ function RequestDrawer({
   onDeleted: () => void;
   onUpdated: (detail: CrmConsultationDetail) => void;
 }) {
-  const [revealedContact, setRevealedContact] = useState<RevealedConsultationContact | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canReveal = currentUser.permissions.includes("consultations.contact.reveal");
-
-  async function revealContact() {
-    setPending(true);
-    setError(null);
-    try {
-      const contact = await apiRequest<RevealedConsultationContact>(
-        `/crm/consultation-requests/${detail.publicId}/reveal-contact`,
-        { method: "POST" },
-        csrfToken
-      );
-      setRevealedContact(contact);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось раскрыть контакт.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  const displayedContact = revealedContact ?? detail.contact;
+  const displayedContact = detail.contact;
 
   return (
     <aside aria-label="Карточка заявки" className="employee-drawer consultation-drawer">
@@ -192,11 +172,7 @@ function RequestDrawer({
           <section className="questionnaire-section">
             <div className="detail-section-heading">
               <h3>Анкета клиента</h3>
-              {canReveal && detail.anonymizedAt === null && revealedContact === null ? (
-                <button disabled={pending} onClick={() => void revealContact()} type="button">
-                  Раскрыть контакт
-                </button>
-              ) : null}
+
             </div>
             <dl className="detail-list">
               <div>
@@ -286,6 +262,7 @@ export function ConsultationsWorkspace({
   currentUser: CrmAuthenticatedUser;
 }) {
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [archivedMode, setArchivedMode] = useState(false);
   const [kind, setKind] = useState<KindFilter>("all");
   const [search, setSearch] = useState("");
   const [items, setItems] = useState<CrmConsultationListItem[]>([]);
@@ -295,10 +272,11 @@ export function ConsultationsWorkspace({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const requestPath = useCallback((nextKind: KindFilter, cursor?: string) => {
+  const requestPath = useCallback((nextKind: KindFilter, isArchived: boolean, cursor?: string) => {
     const query = new URLSearchParams({ limit: "50" });
     if (nextKind !== "all") query.set("kind", nextKind);
     if (cursor !== undefined) query.set("cursor", cursor);
+    query.set("archived", isArchived ? "true" : "false");
     return `/crm/consultation-requests?${query.toString()}`;
   }, []);
 
@@ -306,7 +284,7 @@ export function ConsultationsWorkspace({
     let cancelled = false;
     const canManage = currentUser.permissions.includes("consultations.manage");
     void Promise.all([
-      apiRequest<CrmConsultationPage>(requestPath("all")),
+      apiRequest<CrmConsultationPage>(requestPath("all", archivedMode)),
       canManage
         ? apiRequest<ConsultationAssigneeOption[]>("/crm/consultation-requests/assignees")
         : Promise.resolve([])
@@ -329,7 +307,7 @@ export function ConsultationsWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [currentUser.permissions, requestPath]);
+  }, [currentUser.permissions, requestPath, archivedMode]);
 
   function loadStatus(nextStatus: StatusFilter) {
     setStatus(nextStatus);
@@ -340,7 +318,7 @@ export function ConsultationsWorkspace({
     setLoading(true);
     setError(null);
     try {
-      const page = await apiRequest<CrmConsultationPage>(requestPath(nextKind));
+      const page = await apiRequest<CrmConsultationPage>(requestPath(nextKind, archivedMode));
       setItems(page.items);
       setNextCursor(page.nextCursor);
     } catch (reason) {
@@ -354,7 +332,7 @@ export function ConsultationsWorkspace({
     if (nextCursor === null) return;
     setLoading(true);
     try {
-      const page = await apiRequest<CrmConsultationPage>(requestPath(kind, nextCursor));
+      const page = await apiRequest<CrmConsultationPage>(requestPath(kind, archivedMode, nextCursor));
       setItems((current) => [...current, ...page.items]);
       setNextCursor(page.nextCursor);
     } catch (reason) {
@@ -455,6 +433,18 @@ export function ConsultationsWorkspace({
               <option value="declined">Отказ</option>
             </select>
           </label>
+          <button
+            className={archivedMode ? "primary-button" : "secondary-button"}
+            onClick={() => {
+              setArchivedMode(!archivedMode);
+              setKind("all");
+              setStatus("all");
+              setSearch("");
+            }}
+            type="button"
+          >
+            {archivedMode ? "Активные" : "Архив"}
+          </button>
           <p>
             Без консультанта: <strong>{visibleSummary.unassigned}</strong>
           </p>

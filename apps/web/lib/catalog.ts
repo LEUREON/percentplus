@@ -10,7 +10,6 @@ import type {
   PublicBankDetails,
   PublicDepositOfferDetails,
   PublicDepositOfferListItem,
-  PublicInvestmentProduct
 } from "@bank-scanner/contracts/catalog";
 import type { BankReviewsResponse } from "@bank-scanner/contracts/reviews";
 import { cache } from "react";
@@ -36,19 +35,6 @@ export interface DepositFilters {
   termDays: string;
   termFromDays: string;
   termToDays: string;
-}
-
-export interface InvestmentFilters {
-  amount: string;
-  availableWithoutQualification: boolean;
-  bankSlugs: string[];
-  capitalProtection: InvestmentCapitalProtection | "";
-  horizonMonths: string;
-  liquidity: string;
-  productType: string;
-  riskLevel: string;
-  sort: InvestmentSort;
-  yieldFrom: string;
 }
 
 export async function getDeposits(
@@ -178,55 +164,3 @@ export const getDeposit = cache(async function getDeposit(
   }
 });
 
-export async function getInvestments(
-  filters: InvestmentFilters,
-  cursor?: string
-): Promise<CursorPage<PublicInvestmentProduct> | null> {
-  const query = new URLSearchParams({ limit: "100", sort: filters.sort });
-  if (/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(filters.amount)) {
-    query.set("amount", filters.amount);
-  }
-  if (/^[1-9][0-9]*$/.test(filters.horizonMonths)) {
-    query.set("horizonMonths", filters.horizonMonths);
-  }
-  if (filters.bankSlugs.length > 0) query.set("bank", filters.bankSlugs.join(","));
-  if (filters.capitalProtection !== "") {
-    query.set("capitalProtection", filters.capitalProtection);
-  }
-  if (["low", "medium", "high"].includes(filters.riskLevel)) {
-    query.set("riskLevel", filters.riskLevel);
-  }
-  if (["high", "medium", "low", "locked"].includes(filters.liquidity)) {
-    query.set("liquidity", filters.liquidity);
-  }
-  if (
-    ["bond", "mutual_fund", "brokerage_strategy", "structured_product", "other"].includes(
-      filters.productType
-    )
-  ) {
-    query.set("productType", filters.productType);
-  }
-  if (filters.availableWithoutQualification) query.set("qualifiedInvestor", "false");
-  if (/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,4})?$/.test(filters.yieldFrom)) {
-    query.set("yieldFrom", filters.yieldFrom);
-  }
-  if (cursor !== undefined) query.set("cursor", cursor);
-
-  try {
-    const response = await fetch(`${apiBaseUrl}/investments?${query}`, { cache: "no-store" });
-    if (!response.ok) return null;
-    return (await response.json()) as CursorPage<PublicInvestmentProduct>;
-  } catch {
-    return null;
-  }
-}
-
-export async function getInvestment(publicId: string): Promise<PublicInvestmentProduct | null> {
-  try {
-    const response = await fetch(`${apiBaseUrl}/investments/${publicId}`, { cache: "no-store" });
-    if (!response.ok) return null;
-    return (await response.json()) as PublicInvestmentProduct;
-  } catch {
-    return null;
-  }
-}

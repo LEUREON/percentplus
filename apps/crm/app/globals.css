@@ -100,8 +100,9 @@ textarea:focus-visible {
   width: 100%;
   height: 44px;
   padding: 0 12px;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   font-size: 14px;
 }
@@ -375,8 +376,8 @@ textarea:focus-visible {
 .crm-topbar {
   height: 72px;
   padding: 0 28px;
-  border-bottom: 1px solid var(--border);
-  background: #fff;
+  background: var(--app-bg);
+  border: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -685,17 +686,20 @@ button.current-user:hover {
 .assignment-panel select {
   height: 40px;
   padding: 0 34px 0 11px;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font: inherit;
 }
 .request-table {
   margin-top: 18px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fff;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .request-table__head,
 .request-row {
@@ -707,17 +711,29 @@ button.current-user:hover {
   gap: 14px;
 }
 .request-table__head {
-  min-height: 52px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--border);
+  min-height: 44px;
+  padding: 0 24px;
+  border: none;
+  background: transparent;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 .request-row {
-  min-height: 92px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
+  min-height: 86px;
+  padding: 16px 24px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.request-row:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.06);
+  background: #fff;
 }
 .request-row:last-child {
   border-bottom: 0;
@@ -822,8 +838,11 @@ button.current-user:hover {
 }
 .consultation-detail section {
   margin-top: 28px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
+  padding: 24px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.03);
 }
 .consultation-detail h3 {
   margin: 0 0 14px;
@@ -949,8 +968,9 @@ button.current-user:hover {
 .schedule-form input,
 .comment-form textarea {
   width: 100%;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
 }
@@ -1022,10 +1042,10 @@ button.current-user:hover {
   gap: 10px;
 }
 .comment-list article {
-  padding: 12px 13px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: #fbfcfd;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 12px;
+  background: #f1f5f3;
 }
 .comment-list article > div {
   display: flex;
@@ -1120,7 +1140,7 @@ button.current-user:hover {
 .drawer-header {
   min-height: 76px;
   padding: 20px 24px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1307,11 +1327,17 @@ button.current-user:hover {
   max-width: 1500px;
 }
 .catalog-admin-toolbar {
-  min-height: 52px;
+  min-height: 72px;
+  padding: 16px 24px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
+  margin-bottom: 24px;
 }
 .catalog-admin-toolbar p {
   margin: 0;
@@ -1749,8 +1775,9 @@ button.current-user:hover {
 .catalog-rate-band input,
 .catalog-rate-band select {
   width: 100%;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font-size: 13px;
@@ -2056,8 +2083,9 @@ button.current-user:hover {
 .catalog-editorial-condition textarea {
   width: 100%;
   padding: 10px 11px;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font-size: 13px;
@@ -2190,8 +2218,9 @@ button.current-user:hover {
 }
 .catalog-workflow-actions textarea {
   width: 100%;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -2565,11 +2594,12 @@ button.current-user:hover {
     display: none;
   }
   .request-row {
-    margin-bottom: 10px;
-    padding: 16px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    margin-bottom: 12px;
+    padding: 16px 20px;
+    border: none;
+    border-radius: 16px;
     background: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
     grid-template-columns: 1fr auto;
     gap: 14px;
   }
@@ -2653,21 +2683,27 @@ button.current-user:hover {
 }
 
 .consultation-toolbar {
-  min-height: 52px;
-  margin-top: 10px;
+  min-height: 72px;
+  margin-top: 0;
+  padding: 16px 24px;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .consultation-toolbar .consultation-search {
   width: min(390px, 100%);
   height: 44px;
   padding: 0 13px;
-  border: 1px solid #c7d1ca;
-  border-radius: 8px;
-  background: #fff;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -2706,9 +2742,10 @@ button.current-user:hover {
 .consultation-toolbar .consultation-filter select {
   min-width: 178px;
   height: 44px;
-  border-color: #c7d1ca;
-  border-radius: 8px;
-  color: #26302a;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
+  color: var(--text);
   font-size: 13px;
   font-weight: 550;
 }
@@ -2723,31 +2760,13 @@ button.current-user:hover {
   color: var(--text);
 }
 
-.request-table {
-  margin-top: 12px;
-  overflow: hidden;
-  border-color: var(--border);
-  border-radius: 11px;
-}
 
-.request-table__head {
-  min-height: 44px;
-  padding-inline: 14px;
-  background: #f5f7f6;
-}
 
-.request-row {
-  min-height: 78px;
-  padding: 12px 14px;
-  transition:
-    background-color 160ms ease,
-    box-shadow 160ms ease;
-}
 
-.request-row:hover {
-  background: #fff;
-  box-shadow: inset 3px 0 var(--accent);
-}
+
+
+
+
 
 .request-cell--topics .request-kind {
   color: var(--accent);
@@ -2810,13 +2829,7 @@ button.current-user:hover {
   box-shadow: -18px 0 56px rgba(15, 45, 25, 0.12);
 }
 
-.consultation-detail section {
-  margin-top: 20px;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fff;
-}
+
 
 .consultation-detail blockquote {
   border-left-color: #70b47f;
@@ -2979,7 +2992,7 @@ textarea:focus-visible {
   top: 0;
   height: 64px;
   padding: 0 20px;
-  border-color: var(--border);
+  border-color: transparent;
 }
 
 .crm-topbar h1 {
@@ -3006,12 +3019,7 @@ textarea:focus-visible {
 }
 
 .catalog-admin-toolbar {
-  min-height: 72px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: #fff;
-  align-items: flex-start;
+  /* desktop overrides if any */
 }
 
 .catalog-admin-toolbar > div:first-child {
@@ -3031,9 +3039,9 @@ textarea:focus-visible {
   width: min(460px, 100%);
   min-height: 44px;
   padding: 0 13px;
-  border: 1px solid #c7d1ca;
-  border-radius: 8px;
-  background: #fff;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -3057,7 +3065,7 @@ textarea:focus-visible {
 .catalog-admin-table,
 .employee-table {
   margin-top: 12px;
-  border-color: var(--border);
+  border-color: transparent;
   border-radius: 11px;
 }
 
@@ -3166,7 +3174,7 @@ textarea:focus-visible {
 .catalog-form-section,
 .catalog-editor__aside section,
 .catalog-editor__note {
-  border-color: var(--border);
+  border-color: transparent;
   border-radius: 11px;
   box-shadow: 0 1px 0 rgba(26, 57, 35, 0.02);
 }
@@ -3897,8 +3905,9 @@ textarea:focus-visible {
 .settings-field input,
 .settings-field textarea {
   width: 100%;
-  border: 1px solid #bec6d1;
-  border-radius: 6px;
+  border: none;
+  background: #f1f5f3;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font-size: 13px;
@@ -4357,18 +4366,14 @@ textarea:focus-visible {
 
 .consultation-drawer {
   width: min(520px, 100vw);
+  background: var(--app-bg);
 }
 
 .consultation-detail {
   padding: 16px 20px 28px;
 }
 
-.consultation-detail section {
-  margin-top: 14px;
-  padding: 17px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
+
 
 .consultation-detail__lead {
   margin-bottom: 2px;
@@ -4419,7 +4424,8 @@ textarea:focus-visible {
   width: 100%;
   height: 42px;
   padding: 0 34px 0 11px;
-  border: 1px solid #c7d1ca;
+  border: none;
+  background: #f3f4f6;
   border-radius: 7px;
   background: #fff;
   color: var(--text);
@@ -4676,7 +4682,7 @@ textarea:focus-visible {
 }
 
 .catalog-filter-reset {
-  background: transparent;
+  background: var(--app-bg);
   border: none;
   color: #64748b;
   font-size: 12px;

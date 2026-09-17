@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException
 } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type {
   ConsultationAssignee,
@@ -88,7 +88,7 @@ function activityStatus(value: unknown): ConsultationStatus | null {
 }
 
 const transitions: Record<ConsultationStatus, ConsultationStatus[]> = {
-  assigned: ["contacted", "declined", "new", "spam"],
+  assigned: ["completed", "contacted", "declined", "new", "spam"],
   completed: ["assigned", "declined", "new"],
   contacted: ["assigned", "completed", "declined", "new", "scheduled", "spam"],
   declined: ["assigned", "new"],
@@ -106,6 +106,9 @@ export class CrmConsultationsService {
 
   async list(auth: CrmAuthContext, query: ConsultationListQuery): Promise<CrmConsultationPage> {
     const conditions: SQL[] = [];
+    if (query.archived !== undefined) {
+      conditions.push(query.archived ? isNotNull(consultationRequests.archivedAt) : isNull(consultationRequests.archivedAt));
+    }
     if (query.status !== undefined) {
       conditions.push(eq(consultationRequests.status, query.status));
     }
@@ -479,6 +482,56 @@ export class CrmConsultationsService {
     return this.detailView(updated);
   }
 
+
+  async archive(
+    publicId: string,
+    input: RevisionInput,
+    auth: CrmAuthContext,
+    metadata: PublicRequestMetadata
+  ): Promise<CrmConsultationDetail> {
+    const row = await this.requireRequest(publicId);
+    this.assertManageable(row, auth);
+    this.assertNotAnonymized(row);
+    if (row.archivedAt !== null) {
+      return this.detailView(row);
+    }
+    const updated = await this.connection.database.transaction(async (transaction) => {
+      const rows = await transaction
+        .update(consultationRequests)
+        .set({
+          archivedAt: new Date(),
+          revision: sql`${consultationRequests.revision} + 1`,
+          updatedAt: new Date()
+        })
+        .where(
+          and(
+            eq(consultationRequests.publicId, publicId),
+            eq(consultationRequests.revision, input.revision)
+          )
+        )
+        .returning();
+      const updatedRow = rows[0];
+      if (updatedRow === undefined) return undefined;
+      await transaction.insert(auditLogs).values({
+        action: "consultation.request.updated",
+        actorUserId: auth.user.id,
+        afterState: { archivedAt: updatedRow.archivedAt },
+        beforeState: { archivedAt: row.archivedAt },
+        entityId: row.id,
+        entityPublicId: row.publicId,
+        entityType: "consultation.request",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+      return updatedRow;
+    });
+    if (updated === undefined) {
+      throw new ConflictException("The request was changed by another user. Reload and try again.");
+    }
+    return this.detailView(updated);
+  }
+
   async delete(
     publicId: string,
     input: RevisionInput,
@@ -508,6 +561,9 @@ export class CrmConsultationsService {
       await transaction
         .delete(consultationComments)
         .where(eq(consultationComments.consultationRequestId, row.id));
+      await transaction
+        .delete(consultationRequestTopics)
+        .where(eq(consultationRequestTopics.consultationRequestId, row.id));
       const deleted = await transaction
         .delete(consultationRequests)
         .where(
@@ -609,6 +665,7 @@ export class CrmConsultationsService {
   ): CrmConsultationListItem {
     return {
       anonymizedAt: row.anonymizedAt?.toISOString() ?? null,
+      archivedAt: row.archivedAt?.toISOString() ?? null,
       assignedTo: row.assignedTo === null ? null : (context.assignees.get(row.assignedTo) ?? null),
       contact: {
         email: maskEmail(row.email),
@@ -685,6 +742,11 @@ export class CrmConsultationsService {
     ].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     return {
       ...this.listView(row, context),
+      contact: {
+        email: row.email,
+        name: row.name,
+        phone: row.phone
+      },
       activity,
       closedAt: row.closedAt?.toISOString() ?? null,
       comments: commentRows.map(({ comment, user }) => ({

@@ -178,11 +178,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                     ) : null}
                   </div>
                   <div className="bank-profile-hero__meta">
-                    {bank.licenseNumber ? (
-                      <span className="bank-profile-hero__license">
-                        Лицензия ЦБ РФ № {bank.licenseNumber}
-                      </span>
-                    ) : null}
+                    
                     {bank.websiteUrl ? (
                       <a
                         className="bank-profile-hero__website"

@@ -1,15 +1,11 @@
 export type CrmCatalogStatus = "active" | "draft";
 
 export interface CrmBank {
-  bic: string | null;
   checkedAt: string | null;
   depositProductCount: number;
   description: string | null;
-  inn: string | null;
-  investmentProductCount: number;
   isDepositInsuranceMember: boolean | null;
   legalName: string | null;
-  licenseNumber: string | null;
   logoUrl: string | null;
   name: string;
   publicId: string;
@@ -46,55 +42,6 @@ export interface CrmDepositProduct {
   slug: string;
   status: string;
   updatedAt: string;
-}
-
-export interface CrmInvestmentProduct {
-  bank: {
-    name: string;
-    publicId: string;
-  };
-  currentPublishedVersionNumber: number | null;
-  externalCode: string | null;
-  latestVersion: CrmInvestmentProductVersion;
-  publicId: string;
-  revision: string;
-  slug: string;
-  status: string;
-  updatedAt: string;
-}
-
-export interface CrmInvestmentProductVersion {
-  capitalProtection: "full" | "none" | "partial";
-  currencyCode: string;
-  description: string | null;
-  expectedYieldFrom: string | null;
-  expectedYieldTo: string | null;
-  horizonFromMonths: number;
-  horizonToMonths: number;
-  liquidity: "high" | "locked" | "low" | "medium";
-  managementFee: string | null;
-  minAmount: string;
-  name: string;
-  productType: "bond" | "brokerage_strategy" | "mutual_fund" | "other" | "structured_product";
-  product: {
-    publicId: string;
-    slug: string;
-  };
-  publicationStatus: string;
-  publishedAt: string | null;
-  qualifiedInvestorRequired: boolean;
-  reviewComment: string | null;
-  reviewedAt: string | null;
-  revision: string;
-  riskLevel: "high" | "low" | "medium";
-  sourceCheckedAt: string | null;
-  sourceUrl: string;
-  specialConditions: string | null;
-  submittedAt: string | null;
-  updatedAt: string;
-  validFrom: string | null;
-  validTo: string | null;
-  versionNumber: number;
 }
 
 export interface CrmListResponse<T> {

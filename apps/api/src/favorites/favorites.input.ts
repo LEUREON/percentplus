@@ -9,7 +9,7 @@ const publicIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function parseFavoriteKind(value: string): FavoriteKind {
-  if (value !== "deposit" && value !== "investment") {
+  if (value !== "deposit") {
     throw new BadRequestException("Unsupported favorite type.");
   }
   return value;
@@ -26,7 +26,7 @@ function parseReference(value: unknown): FavoriteItemReference | null {
     return null;
   }
   if (
-    (value.kind !== "deposit" && value.kind !== "investment") ||
+    (value.kind !== "deposit") ||
     typeof value.publicId !== "string" ||
     !publicIdPattern.test(value.publicId)
   ) {

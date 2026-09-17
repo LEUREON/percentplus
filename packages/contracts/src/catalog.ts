@@ -10,7 +10,6 @@ export interface CursorPage<TItem> {
 
 export interface PublicBankSummary {
   hasActiveDeposits: boolean;
-  hasActiveInvestments: boolean;
   isDepositInsuranceMember: boolean | null;
   logoUrl: string | null;
   name: string;
@@ -23,7 +22,6 @@ export interface PublicBankSummary {
 export interface PublicBankDirectoryItem extends PublicBankSummary {
   description: string | null;
   legalName: string | null;
-  licenseNumber: string | null;
   productCount: number;
   reviewAverageRating: string | null;
   reviewCount: number;
@@ -33,7 +31,6 @@ export interface PublicBankDirectoryItem extends PublicBankSummary {
 export interface PublicBankDetails extends PublicBankSummary {
   description: string | null;
   legalName: string | null;
-  licenseNumber: string | null;
   websiteUrl: string | null;
 }
 
@@ -244,35 +241,6 @@ export type InvestmentRiskLevel = "high" | "low" | "medium";
 export type InvestmentLiquidity = "high" | "locked" | "low" | "medium";
 export type InvestmentCapitalProtection = "full" | "none" | "partial";
 export type InvestmentSort = "amount_asc" | "horizon_asc" | "yield_desc";
-
-export interface PublicInvestmentProduct {
-  bank: {
-    logoUrl: string | null;
-    name: string;
-    rating: string | null;
-    slug: string;
-  };
-  capitalProtection: InvestmentCapitalProtection;
-  currencyCode: string;
-  description: string | null;
-  expectedYieldFrom: string | null;
-  expectedYieldTo: string | null;
-  horizonFromMonths: number;
-  horizonToMonths: number;
-  liquidity: InvestmentLiquidity;
-  managementFee: string | null;
-  minAmount: string;
-  name: string;
-  productType: InvestmentProductType;
-  publicId: string;
-  qualifiedInvestorRequired: boolean;
-  riskLevel: InvestmentRiskLevel;
-  slug: string;
-  sourceCheckedAt: string;
-  sourceUrl: string;
-  specialConditions: string | null;
-  seoDescription: string | null;
-}
 
 export interface PublicInvestmentListQuery {
   amount?: string;

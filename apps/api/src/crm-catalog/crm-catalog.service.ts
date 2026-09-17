@@ -16,7 +16,6 @@ import {
   depositOffers,
   depositOfferVersions,
   depositProducts,
-  investmentProducts
 } from "@bank-scanner/database/schema";
 
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
@@ -36,8 +35,7 @@ interface MutationMetadata {
 
 interface BankProductCounts {
   depositProductCount: number;
-  investmentProductCount: number;
-}
+  }
 
 function logoDimensions(
   content: Buffer,
@@ -73,18 +71,14 @@ function logoDimensions(
 
 function bankView(
   row: typeof banks.$inferSelect,
-  counts: BankProductCounts = { depositProductCount: 0, investmentProductCount: 0 }
+  counts: BankProductCounts = { depositProductCount: 0 }
 ): CrmBank {
   return {
-    bic: row.bic,
     checkedAt: row.checkedAt?.toISOString() ?? null,
     depositProductCount: counts.depositProductCount,
     description: row.description,
-    inn: row.inn,
-    investmentProductCount: counts.investmentProductCount,
     isDepositInsuranceMember: row.isDepositInsuranceMember,
     legalName: row.legalName,
-    licenseNumber: row.licenseNumber,
     logoUrl: row.logoUrl,
     name: row.name,
     publicId: row.publicId,
@@ -204,32 +198,20 @@ export class CrmCatalogService {
     if (rows.length === 0) return { items: [] };
 
     const bankIds = rows.map(({ id }) => id);
-    const [depositCounts, investmentCounts] = await Promise.all([
-      this.connection.database
+    const depositCounts = await this.connection.database
         .select({ bankId: depositProducts.bankId, count: sql<number>`count(*)::integer` })
         .from(depositProducts)
         .where(and(inArray(depositProducts.bankId, bankIds), isNull(depositProducts.archivedAt)))
-        .groupBy(depositProducts.bankId),
-      this.connection.database
-        .select({ bankId: investmentProducts.bankId, count: sql<number>`count(*)::integer` })
-        .from(investmentProducts)
-        .where(
-          and(inArray(investmentProducts.bankId, bankIds), isNull(investmentProducts.archivedAt))
-        )
-        .groupBy(investmentProducts.bankId)
-    ]);
+        .groupBy(depositProducts.bankId);
     const depositsByBank = new Map(
       depositCounts.map(({ bankId, count }) => [bankId.toString(), count])
     );
-    const investmentsByBank = new Map(
-      investmentCounts.map(({ bankId, count }) => [bankId.toString(), count])
-    );
-
+    
     return {
       items: rows.map((bank) =>
         bankView(bank, {
           depositProductCount: depositsByBank.get(bank.id.toString()) ?? 0,
-          investmentProductCount: investmentsByBank.get(bank.id.toString()) ?? 0
+          
         })
       )
     };
@@ -373,7 +355,7 @@ export class CrmCatalogService {
     }
 
     const counts = await this.countBankProducts(before.id);
-    if (counts.depositProductCount > 0 || counts.investmentProductCount > 0) {
+    if (counts.depositProductCount > 0) {
       throw new ConflictException(
         "Archive the bank's deposit and investment products before archiving the bank."
       );
@@ -717,20 +699,14 @@ export class CrmCatalogService {
   }
 
   private async countBankProducts(bankId: bigint): Promise<BankProductCounts> {
-    const [depositRows, investmentRows] = await Promise.all([
-      this.connection.database
+    const depositRows = await this.connection.database
         .select({ count: sql<number>`count(*)::integer` })
         .from(depositProducts)
-        .where(and(eq(depositProducts.bankId, bankId), isNull(depositProducts.archivedAt))),
-      this.connection.database
-        .select({ count: sql<number>`count(*)::integer` })
-        .from(investmentProducts)
-        .where(and(eq(investmentProducts.bankId, bankId), isNull(investmentProducts.archivedAt)))
-    ]);
+        .where(and(eq(depositProducts.bankId, bankId), isNull(depositProducts.archivedAt)));
 
     return {
       depositProductCount: depositRows[0]?.count ?? 0,
-      investmentProductCount: investmentRows[0]?.count ?? 0
+      
     };
   }
 

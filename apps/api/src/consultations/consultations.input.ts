@@ -37,6 +37,7 @@ export interface PublicConsultationInput {
 }
 
 export interface ConsultationListQuery {
+  archived?: boolean | undefined;
   cursor?: { createdAt: Date; publicId: string } | undefined;
   kind?: ConsultationKind | undefined;
   limit: number;
@@ -329,7 +330,7 @@ export function parseIdempotencyKey(value: string | undefined): string {
 }
 
 export function parseListQuery(value: Record<string, unknown>): ConsultationListQuery {
-  exactKeys(value, ["cursor", "kind", "limit", "status"], "query");
+  exactKeys(value, ["archived", "cursor", "kind", "limit", "status"], "query");
   const rawLimit = value.limit;
   let limit = 50;
   if (rawLimit !== undefined) {

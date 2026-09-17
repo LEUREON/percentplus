@@ -204,6 +204,23 @@ export class CrmConsultationsController {
     );
   }
 
+
+  @Post(":publicId/archive")
+  @RequirePermissions("consultations.manage")
+  @UseGuards(CsrfGuard)
+  async archive(
+    @Param("publicId") publicId: string,
+    @Body() body: unknown,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<CrmConsultationDetail> {
+    return this.service.archive(
+      parsePublicId(publicId),
+      parseRevision(body),
+      request.crmAuth!,
+      metadata(request)
+    );
+  }
+
   @Delete(":publicId")
   @HttpCode(204)
   @RequirePermissions("consultations.manage")

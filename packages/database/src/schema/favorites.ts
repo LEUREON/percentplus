@@ -1,6 +1,6 @@
 import { bigint, index, primaryKey, timestamp } from "drizzle-orm/pg-core";
 
-import { depositOffers, investmentProducts } from "./catalog.js";
+import { depositOffers } from "./catalog.js";
 import { customerAccounts, identitySchema } from "./identity.js";
 
 export const customerDepositFavorites = identitySchema.table(
@@ -23,22 +23,3 @@ export const customerDepositFavorites = identitySchema.table(
   ]
 );
 
-export const customerInvestmentFavorites = identitySchema.table(
-  "customer_investment_favorite",
-  {
-    customerId: bigint("customer_id", { mode: "bigint" })
-      .notNull()
-      .references(() => customerAccounts.id, { onDelete: "cascade" }),
-    investmentProductId: bigint("investment_product_id", { mode: "bigint" })
-      .notNull()
-      .references(() => investmentProducts.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
-  },
-  (table) => [
-    primaryKey({
-      columns: [table.customerId, table.investmentProductId],
-      name: "customer_investment_favorite_pk"
-    }),
-    index("customer_investment_favorite_product_idx").on(table.investmentProductId)
-  ]
-);

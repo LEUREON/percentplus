@@ -41,6 +41,7 @@ export interface ConsultationAssigneeOption extends ConsultationAssignee {
 
 export interface CrmConsultationListItem {
   anonymizedAt: string | null;
+  archivedAt: string | null;
   assignedTo: ConsultationAssignee | null;
   contact: MaskedConsultationContact;
   createdAt: string;
