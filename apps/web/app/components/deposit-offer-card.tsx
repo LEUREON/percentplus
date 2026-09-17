@@ -330,28 +330,35 @@ export function DepositOfferCard({
         </div>
       </div>
 
-      <div className="deposit-feature-grid">
-        {item.offer.presentation.features.filter(f => ["interest_payment", "replenishment", "partial_withdrawal", "minimum_amount"].includes(f.key)).map((feature) =>
-          feature.key === "minimum_amount" ? (
-            <DepositMinimumFeature
-              borderColor={feature.borderColor}
-              branch={branchMinimum}
-              icon={feature.icon}
-              key={feature.key}
-              label={feature.label}
-              online={onlineMinimum}
-            />
-          ) : (
-            <DepositFeature
-              borderColor={feature.borderColor}
-              icon={feature.icon}
-              key={feature.key}
-              label={feature.label}
-              value={featureValues[feature.key]?.value ?? "—"}
-              warning={featureValues[feature.key]?.warning ?? false}
-            />
-          )
-        )}
+            <div className="deposit-feature-grid">
+        <DepositFeature
+          borderColor={DEFAULT_FEATURE_BORDER}
+          icon="calendar"
+          label="Выплата процентов"
+          value={featureValues.interest_payment.value}
+          warning={featureValues.interest_payment.warning}
+        />
+        <DepositFeature
+          borderColor={DEFAULT_FEATURE_BORDER}
+          icon="plus"
+          label="Пополнение"
+          value={featureValues.replenishment.value}
+          warning={featureValues.replenishment.warning}
+        />
+        <DepositFeature
+          borderColor={DEFAULT_FEATURE_BORDER}
+          icon="minus"
+          label="Снятие"
+          value={featureValues.partial_withdrawal.value}
+          warning={featureValues.partial_withdrawal.warning}
+        />
+        <DepositMinimumFeature
+          borderColor={DEFAULT_FEATURE_BORDER}
+          icon="wallet"
+          label="Мин. сумма"
+          branch={branchMinimum}
+          online={onlineMinimum}
+        />
       </div>
 
       <div className="deposit-card-actions">
