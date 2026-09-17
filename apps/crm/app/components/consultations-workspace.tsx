@@ -61,8 +61,7 @@ function formatMoney(value: string | null, currencyCode = "RUB"): string {
 }
 
 function contactTitle(item: CrmConsultationListItem): string {
-  const name = item.contact.name ?? "Контакт обезличен";
-  return `№ ${item.requestNumber} ${name}`;
+  return item.contact.name ?? "Контакт обезличен";
 }
 
 function updateListItem(
@@ -90,6 +89,9 @@ function RequestRow({
 }) {
   return (
     <article className="request-row">
+      <div className="request-cell request-cell--id" data-label="Номер">
+        <strong>№ {item.requestNumber}</strong>
+      </div>
       <div className="request-cell request-cell--contact" data-label="Клиент">
         <strong>{contactTitle(item)}</strong>
         <small>{item.contact.phone ?? item.contact.email ?? "Данные обезличены"}</small>
@@ -156,7 +158,7 @@ function RequestDrawer({
       <div className="consultation-drawer__layout">
         <div className="drawer-header">
           <div>
-            <h2>{kindLabels[detail.kind]}</h2>
+            <h2>№ {detail.requestNumber} — {kindLabels[detail.kind]}</h2>
             <p>Создана {formatDate(detail.createdAt)}</p>
           </div>
           <button aria-label="Закрыть" className="icon-button" onClick={onClose} type="button">
@@ -463,6 +465,7 @@ export function ConsultationsWorkspace({
 
         <section aria-busy={loading} className="request-table">
           <div aria-hidden="true" className="request-table__head">
+            <span>Номер</span>
             <span>Клиент</span>
             <span>Тема</span>
             <span>Параметры</span>

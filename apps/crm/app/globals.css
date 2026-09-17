@@ -705,7 +705,7 @@ button.current-user:hover {
 .request-row {
   display: grid;
   grid-template-columns:
-    minmax(180px, 1.3fr) minmax(150px, 1.05fr) minmax(120px, 0.8fr) 110px
+    75px minmax(180px, 1.3fr) minmax(150px, 1.05fr) minmax(120px, 0.8fr) 110px
     minmax(130px, 0.9fr) 130px 88px;
   align-items: center;
   gap: 14px;
