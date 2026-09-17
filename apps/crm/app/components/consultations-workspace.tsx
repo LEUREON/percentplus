@@ -61,7 +61,8 @@ function formatMoney(value: string | null, currencyCode = "RUB"): string {
 }
 
 function contactTitle(item: CrmConsultationListItem): string {
-  return item.contact.name ?? "Контакт обезличен";
+  const name = item.contact.name ?? "Контакт обезличен";
+  return `№ ${item.requestNumber} ${name}`;
 }
 
 function updateListItem(
@@ -367,6 +368,7 @@ export function ConsultationsWorkspace({
       if (query.length === 0) return true;
       const searchable = [
         item.publicId,
+        item.requestNumber,
         item.contact.name,
         item.contact.phone,
         item.contact.email,

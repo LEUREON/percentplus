@@ -184,6 +184,7 @@ export class CrmConsultationsService {
       const current = result.get(row.publicId) ?? {
         displayName: row.displayName,
         publicId: row.publicId,
+        requestNumber: String(row.id).padStart(4, "0"),
         roleCodes: []
       };
       current.roleCodes.push(row.roleCode);
@@ -678,6 +679,7 @@ export class CrmConsultationsService {
       kind: row.requestKind as ConsultationKind,
       nextContactAt: row.nextContactAt?.toISOString() ?? null,
       publicId: row.publicId,
+        requestNumber: String(row.id).padStart(4, "0"),
       revision: row.revision.toString(),
       status: row.status as ConsultationStatus,
       topics: context.topics.get(row.id) ?? []

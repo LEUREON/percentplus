@@ -15,6 +15,7 @@ export type ConsultationStatus =
 
 export interface ConsultationAcceptedResponse {
   publicId: string;
+  requestNumber: string;
   status: "accepted";
 }
 
@@ -50,6 +51,7 @@ export interface CrmConsultationListItem {
   kind: ConsultationKind;
   nextContactAt: string | null;
   publicId: string;
+  requestNumber: string;
   revision: string;
   status: ConsultationStatus;
   topics: ConsultationTopic[];

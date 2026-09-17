@@ -725,3 +725,34 @@
     margin-top: 22px;
   }
 }
+
+.consultation-v2-intake .consultation-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
+.consultation-v2-intake .consultation-success__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background-color: var(--primary-100, #e8f5ec);
+  color: var(--primary-600, #00a843);
+  margin-bottom: 24px;
+}
+
+.consultation-v2-intake .consultation-success p {
+  color: var(--consultation-muted);
+  line-height: 1.6;
+  margin: 12px 0 32px;
+}
+
+.consultation-v2-intake .consultation-success strong {
+  color: var(--foreground);
+}

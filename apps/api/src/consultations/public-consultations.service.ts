@@ -181,7 +181,7 @@ export class PublicConsultationsService {
           userAgent: metadata.userAgent
         });
 
-        return { publicId: created.publicId, status: "accepted" as const };
+        return { publicId: created.publicId, requestNumber: String(created.id).padStart(4, "0"), status: "accepted" as const };
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -231,6 +231,6 @@ export class PublicConsultationsService {
     if (row.submissionHash !== submissionHash) {
       throw new ConflictException("The idempotency key was already used for a different request.");
     }
-    return { publicId: row.publicId, status: "accepted" };
+    return { publicId: row.publicId, requestNumber: String(row.id).padStart(4, "0"), status: "accepted" };
   }
 }

@@ -116,7 +116,7 @@ function requiredString(body: Record<string, unknown>, field: string, maximum: n
   const value = body[field];
 
   if (typeof value !== "string" || value.trim().length === 0 || value.trim().length > maximum) {
-    return invalid(`Field "${field}" must contain from 1 to ${maximum} characters.`);
+    return invalid(`Поле "${field}" должно содержать от 1 до ${maximum} символов.`);
   }
 
   return value.trim();
@@ -134,7 +134,7 @@ function optionalString(
   }
 
   if (typeof value !== "string" || value.trim().length === 0 || value.trim().length > maximum) {
-    return invalid(`Field "${field}" must contain from 1 to ${maximum} characters when provided.`);
+    return invalid(`Поле "${field}" должно содержать от 1 до ${maximum} символов.`);
   }
 
   return value.trim();
@@ -163,7 +163,7 @@ export function normalizeRussianPhone(value: string): string {
   const normalized = compact.startsWith("8") ? `+7${compact.slice(1)}` : compact;
 
   if (!/^\+7[0-9]{10}$/.test(normalized)) {
-    return invalid('Field "phone" must be a Russian mobile or landline number.');
+    return invalid('Укажите корректный номер телефона.');
   }
 
   return normalized;
@@ -199,7 +199,7 @@ export function parsePublicConsultation(bodyValue: unknown): PublicConsultationI
   }
 
   if (!Array.isArray(body.topics) || body.topics.length < 1 || body.topics.length > 3) {
-    return invalid('Field "topics" must contain from one to three supported topics.');
+    return invalid('Выберите хотя бы одну тему.');
   }
 
   const parsedTopics = body.topics.map((topic) => {
@@ -225,10 +225,10 @@ export function parsePublicConsultation(bodyValue: unknown): PublicConsultationI
 
   const email = optionalString(body, "email", 320)?.toLowerCase();
   if (email !== undefined && !emailPattern.test(email)) {
-    return invalid('Field "email" must be a valid email address.');
+    return invalid('Укажите корректный email.');
   }
   if (method === "email" && email === undefined) {
-    return invalid('Field "email" is required when email is the preferred contact method.');
+    return invalid('Укажите email, если выбрали этот способ связи.');
   }
 
   const desiredAmount = optionalString(body, "desiredAmount", 19);
@@ -276,7 +276,7 @@ export function parsePublicConsultation(bodyValue: unknown): PublicConsultationI
     "consents"
   );
   if (consents.personalDataProcessing !== true || consents.consultationContact !== true) {
-    return invalid("Personal-data processing and consultation-contact consents are required.");
+    return invalid("Необходимо согласие на обработку персональных данных.");
   }
   if (typeof consents.marketing !== "boolean") {
     return invalid('Field "consents.marketing" must be boolean.');

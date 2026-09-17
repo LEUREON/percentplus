@@ -222,16 +222,17 @@ export function ConsultationRequestForm({
   if (accepted !== null) {
     return (
       <div className="consultation-success" role="status">
-        <span aria-hidden="true">
-          <CheckIcon />
-        </span>
-        <small>Заявка принята</small>
-        <h2>Мы свяжемся с вами</h2>
+        <div className="consultation-success__icon">
+          <SystemIcon name="check" size="lg" />
+        </div>
+        <h2>Заявка принята</h2>
         <p>
-          Заявка передана в CRM. Номер обращения: <strong>{accepted.publicId.slice(0, 8)}</strong>
+          Номер вашей заявки: <strong>{accepted.requestNumber}</strong>
+          <br />
+          Специалист свяжется с вами в ближайшее рабочее время
         </p>
-        <Button onClick={() => setAccepted(null)} type="button" variant="outline">
-          Отправить ещё одну заявку
+        <Button onClick={() => setAccepted(null)} type="button" size="lg">
+          Отправить ещё
         </Button>
       </div>
     );
