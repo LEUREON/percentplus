@@ -95,6 +95,22 @@ function RequestRow({
       <div className="request-cell request-cell--contact" data-label="Клиент">
         <strong>{contactTitle(item)}</strong>
         <small>{item.contact.phone ?? item.contact.email ?? "Данные обезличены"}</small>
+
+        {item.flags && item.flags.length > 0 && (
+          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
+            {item.flags.map(f => {
+               const flag = AVAILABLE_FLAGS.find(fl => fl.id === f);
+               if (!flag) return null;
+               return (
+                 <span key={f} style={{ fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--primary-100, #e8f5ec)', color: 'var(--primary-600, #00a843)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--primary-600, #00a843)' }}>
+                   <span>{flag.icon}</span>
+                   <span>{flag.label}</span>
+                 </span>
+               );
+            })}
+          </div>
+        )}
+
       </div>
       <div className="request-cell request-cell--topics" data-label="Тема">
         <strong className={`request-kind request-kind--${item.kind}`}>
@@ -134,10 +150,10 @@ function RequestRow({
 
 
 const AVAILABLE_FLAGS = [
-  { id: "call_back", label: "Перезвонить" },
-  { id: "send_file", label: "Отправить файл" },
-  { id: "need_info", label: "Узнать инфу" },
-  { id: "urgent", label: "Срочно" }
+  { id: "call_back", label: "Перезвонить", icon: "📞" },
+  { id: "send_file", label: "Отправить файл", icon: "📎" },
+  { id: "need_info", label: "Узнать инфу", icon: "❓" },
+  { id: "urgent", label: "Срочно", icon: "🔥" }
 ];
 
 function RequestDrawer({
@@ -160,6 +176,28 @@ function RequestDrawer({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const displayedContact = detail.contact;
+
+  async function toggleFlag(flagId: string) {
+    const currentFlags = detail.flags || [];
+    const newFlags = currentFlags.includes(flagId)
+      ? currentFlags.filter(f => f !== flagId)
+      : [...currentFlags, flagId];
+
+    try {
+      const updated = await apiRequest<CrmConsultationDetail>(
+        `/crm/consultation-requests/${detail.publicId}/flags`,
+        {
+          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
+          headers: { "x-csrf-token": csrfToken },
+          method: "PATCH"
+        }
+      );
+      onUpdated(updated);
+    } catch (reason) {
+      alert(reason instanceof Error ? reason.message : "Не удалось обновить метки.");
+    }
+  }
+
 
   return (
     <aside aria-label="Карточка заявки" className="employee-drawer consultation-drawer">
@@ -190,7 +228,7 @@ function RequestDrawer({
                   onClick={() => toggleFlag(flag.id)}
                   type="button"
                   style={{
-                    padding: "4px 12px",
+                    display: "flex", alignItems: "center", gap: "6px", padding: "4px 12px",
                     borderRadius: "16px",
                     border: active ? "1px solid var(--primary-600, #00a843)" : "1px solid var(--border-color, #ccc)",
                     background: active ? "var(--primary-100, #e8f5ec)" : "transparent",
@@ -200,7 +238,7 @@ function RequestDrawer({
                     transition: "all 0.2s"
                   }}
                 >
-                  {flag.label}
+                  <span>{flag.icon}</span><span>{flag.label}</span>
                 </button>
               );
             })}
@@ -321,27 +359,6 @@ export function ConsultationsWorkspace({
   useEffect(() => {
     let cancelled = false;
     
-  async function toggleFlag(flagId: string) {
-    const currentFlags = detail.flags || [];
-    const newFlags = currentFlags.includes(flagId)
-      ? currentFlags.filter(f => f !== flagId)
-      : [...currentFlags, flagId];
-
-    try {
-      const updated = await apiRequest<CrmConsultationDetail>(
-        `/crm/consultation-requests/${detail.publicId}/flags`,
-        {
-          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
-          headers: { "x-csrf-token": csrfToken },
-          method: "PATCH"
-        }
-      );
-      onUpdated(updated);
-    } catch (reason) {
-      alert(reason instanceof Error ? reason.message : "Не удалось обновить метки.");
-    }
-  }
-
   const canManage = currentUser.permissions.includes("consultations.manage");
     void Promise.all([
       apiRequest<CrmConsultationPage>(requestPath("all", archivedMode)),
