@@ -233,6 +233,7 @@ export class CrmOffersSyncService {
 
             // 3. Create Offer
             const insertedOffer = await tx.insert(depositOffers).values({
+              slug: 'offer-' + (item.offerId || crypto.randomUUID()).split('-')[0] + '-' + Math.floor(Math.random()*10000),
               publicId: item.offerId || crypto.randomUUID(),
               depositProductId: product.id,
               status: "active",
