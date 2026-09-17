@@ -280,10 +280,24 @@ export function ConsultationRequestForm({
           <strong className="consultation-success__request-number">{accepted.requestNumber}</strong>
         </div>
         <button
-          className="bank-consultation-action"
           onClick={() => setAccepted(null)}
           type="button"
-          style={{ borderRadius: "8px", height: "44px", marginTop: "8px" }}
+          style={{ 
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
+            height: "44px",
+            padding: "0 16px",
+            borderRadius: "12px",
+            background: "var(--consultation-green, #00a843)",
+            color: "#ffffff",
+            fontSize: "13px",
+            fontWeight: "600",
+            border: "none",
+            cursor: "pointer",
+            marginTop: "8px"
+          }}
         >
           <SystemIcon name="refresh" />
           <span>Отправить ещё</span>
