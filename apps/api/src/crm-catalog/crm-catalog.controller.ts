@@ -280,7 +280,7 @@ export class BankLogoController {
 
 
   @Get("crm/bank-logos")
-  @UseGuards(CrmAuthGuard, PermissionsGuard, CsrfGuard)
+  @UseGuards(CrmAuthGuard, PermissionsGuard)
   @RequirePermissions("catalog.bank.write")
   list(@Query("q") query?: string): Promise<CrmListResponse<import("@bank-scanner/contracts/crm-catalog").CrmBankLogoFile>> {
     return this.service.listBankLogos(query);
