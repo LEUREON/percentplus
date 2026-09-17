@@ -1,1 +1,1 @@
-ALTER TABLE "consultations"."consultation_request" ADD COLUMN "archived_at" timestamp with time zone;
+ALTER TABLE "consultations"."consultation_request" ADD COLUMN IF NOT EXISTS "archived_at" timestamp with time zone;
