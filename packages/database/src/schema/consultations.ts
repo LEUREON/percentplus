@@ -40,6 +40,7 @@ export const consultationRequests = consultationsSchema.table(
     currencyCode: char("currency_code", { length: 3 }),
     regionCode: text("region_code"),
     comment: text("comment"),
+    flags: text("flags").array().default(sql`'{}'`).notNull(),
     status: text("status").default("new").notNull(),
     assignedTo: bigint("assigned_to", { mode: "bigint" }).references(() => crmUsers.id, {
       onDelete: "set null"

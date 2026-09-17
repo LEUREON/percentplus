@@ -449,3 +449,16 @@ export function parseComment(bodyValue: unknown): string {
   exactKeys(body, ["body"], "comment");
   return requiredString(body, "body", 4_000);
 }
+
+
+export interface ConsultationFlagsInput {
+  flags: string[];
+  revision: number;
+}
+
+export function parseFlags(bodyValue: unknown): ConsultationFlagsInput {
+  const body = record(bodyValue);
+  exactKeys(body, ["flags", "revision"], "flags");
+  const flags = Array.isArray(body.flags) ? body.flags.filter(f => typeof f === "string") : [];
+  return { flags: flags.map(String).slice(0, 50), revision: revision(body) };
+}

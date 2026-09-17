@@ -130,6 +130,22 @@ export class CrmConsultationsController {
   @Patch(":publicId/status")
   @RequirePermissions("consultations.manage")
   @UseGuards(CsrfGuard)
+  
+  @Patch(":publicId/flags")
+  @RequirePermissions("consultations.manage")
+  @UseGuards(CsrfGuard)
+  updateFlags(
+    @Param("publicId") publicId: string,
+    @Body() body: unknown,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<CrmConsultationDetail> {
+    return this.service.updateFlags(
+      parsePublicId(publicId),
+      parseFlags(body),
+      request.crmAuth!
+    );
+  }
+
   updateStatus(
     @Param("publicId") publicId: string,
     @Body() body: unknown,

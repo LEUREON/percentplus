@@ -132,6 +132,14 @@ function RequestRow({
   );
 }
 
+
+const AVAILABLE_FLAGS = [
+  { id: "call_back", label: "Перезвонить" },
+  { id: "send_file", label: "Отправить файл" },
+  { id: "need_info", label: "Узнать инфу" },
+  { id: "urgent", label: "Срочно" }
+];
+
 function RequestDrawer({
   assignees,
   csrfToken,
@@ -167,10 +175,37 @@ function RequestDrawer({
         </div>
 
         <div className="drawer-body consultation-detail">
+          
           <div className="consultation-detail__lead">
             <StatusBadge status={detail.status} />
             {detail.anonymizedAt === null ? null : <span>Данные обезличены</span>}
           </div>
+          
+          <div className="consultation-detail__flags" style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "24px" }}>
+            {AVAILABLE_FLAGS.map((flag) => {
+              const active = (detail.flags || []).includes(flag.id);
+              return (
+                <button
+                  key={flag.id}
+                  onClick={() => toggleFlag(flag.id)}
+                  type="button"
+                  style={{
+                    padding: "4px 12px",
+                    borderRadius: "16px",
+                    border: active ? "1px solid var(--primary-600, #00a843)" : "1px solid var(--border-color, #ccc)",
+                    background: active ? "var(--primary-100, #e8f5ec)" : "transparent",
+                    color: active ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #555)",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                    transition: "all 0.2s"
+                  }}
+                >
+                  {flag.label}
+                </button>
+              );
+            })}
+          </div>
+
 
           <section className="questionnaire-section">
             <div className="detail-section-heading">
@@ -285,7 +320,29 @@ export function ConsultationsWorkspace({
 
   useEffect(() => {
     let cancelled = false;
-    const canManage = currentUser.permissions.includes("consultations.manage");
+    
+  async function toggleFlag(flagId: string) {
+    const currentFlags = detail.flags || [];
+    const newFlags = currentFlags.includes(flagId)
+      ? currentFlags.filter(f => f !== flagId)
+      : [...currentFlags, flagId];
+
+    try {
+      const updated = await apiRequest<CrmConsultationDetail>(
+        `/crm/consultation-requests/${detail.publicId}/flags`,
+        {
+          body: JSON.stringify({ flags: newFlags, revision: detail.revision }),
+          headers: { "x-csrf-token": csrfToken },
+          method: "PATCH"
+        }
+      );
+      onUpdated(updated);
+    } catch (reason) {
+      alert(reason instanceof Error ? reason.message : "Не удалось обновить метки.");
+    }
+  }
+
+  const canManage = currentUser.permissions.includes("consultations.manage");
     void Promise.all([
       apiRequest<CrmConsultationPage>(requestPath("all", archivedMode)),
       canManage

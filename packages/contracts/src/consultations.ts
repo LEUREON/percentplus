@@ -55,6 +55,7 @@ export interface CrmConsultationListItem {
   revision: string;
   status: ConsultationStatus;
   topics: ConsultationTopic[];
+  flags: string[];
 }
 
 export type ConsultationActivityType =
@@ -106,4 +107,9 @@ export interface RevealedConsultationContact {
   phone: string;
   preferredContactMethod: "email" | "phone";
   preferredContactTime: string | null;
+}
+
+export interface ConsultationFlagsInput {
+  flags: string[];
+  revision: string;
 }

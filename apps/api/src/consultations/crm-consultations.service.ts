@@ -273,6 +273,37 @@ export class CrmConsultationsService {
     return this.detailView(updated);
   }
 
+  
+  async updateFlags(
+    publicId: string,
+    input: { flags: string[], revision: number },
+    auth: CrmAuthContext
+  ): Promise<CrmConsultationDetail> {
+    const before = await this.requireRequest(publicId);
+    this.assertManageable(before, auth);
+    this.assertNotAnonymized(before);
+    
+    const [updated] = await this.connection.database
+      .update(consultationRequests)
+      .set({
+        flags: input.flags,
+        revision: sql`${consultationRequests.revision} + 1`,
+        updatedAt: sql`now()`
+      })
+      .where(
+        and(
+          eq(consultationRequests.publicId, publicId),
+          eq(consultationRequests.revision, input.revision)
+        )
+      )
+      .returning();
+
+    if (updated === undefined) {
+      throw new ConflictException("The request was changed by another user. Reload and try again.");
+    }
+    return this.detailView(updated);
+  }
+
   async updateStatus(
     publicId: string,
     input: StatusInput,
@@ -676,6 +707,7 @@ export class CrmConsultationsService {
       createdAt: row.createdAt.toISOString(),
       desiredAmount: row.desiredAmount,
       desiredTermDays: row.desiredTermDays,
+      flags: row.flags ?? [],
       kind: row.requestKind as ConsultationKind,
       nextContactAt: row.nextContactAt?.toISOString() ?? null,
       publicId: row.publicId,
