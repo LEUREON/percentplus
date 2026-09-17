@@ -184,8 +184,7 @@ export class CrmConsultationsService {
       const current = result.get(row.publicId) ?? {
         displayName: row.displayName,
         publicId: row.publicId,
-        requestNumber: String(row.id).padStart(4, "0"),
-        roleCodes: []
+        roleCodes: [] as string[]
       };
       current.roleCodes.push(row.roleCode);
       result.set(row.publicId, current);
@@ -276,7 +275,7 @@ export class CrmConsultationsService {
   
   async updateFlags(
     publicId: string,
-    input: { flags: string[], revision: number },
+    input: { flags: string[], revision: bigint },
     auth: CrmAuthContext
   ): Promise<CrmConsultationDetail> {
     const before = await this.requireRequest(publicId);
@@ -696,6 +695,7 @@ export class CrmConsultationsService {
     }
   ): CrmConsultationListItem {
     return {
+      requestNumber: String(row.id).padStart(4, "0"),
       anonymizedAt: row.anonymizedAt?.toISOString() ?? null,
       archivedAt: row.archivedAt?.toISOString() ?? null,
       assignedTo: row.assignedTo === null ? null : (context.assignees.get(row.assignedTo) ?? null),
@@ -711,7 +711,6 @@ export class CrmConsultationsService {
       kind: row.requestKind as ConsultationKind,
       nextContactAt: row.nextContactAt?.toISOString() ?? null,
       publicId: row.publicId,
-        requestNumber: String(row.id).padStart(4, "0"),
       revision: row.revision.toString(),
       status: row.status as ConsultationStatus,
       topics: context.topics.get(row.id) ?? []

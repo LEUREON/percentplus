@@ -453,7 +453,7 @@ export function parseComment(bodyValue: unknown): string {
 
 export interface ConsultationFlagsInput {
   flags: string[];
-  revision: number;
+  revision: bigint;
 }
 
 export function parseFlags(bodyValue: unknown): ConsultationFlagsInput {

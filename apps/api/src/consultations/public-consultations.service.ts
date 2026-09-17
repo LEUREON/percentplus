@@ -212,9 +212,10 @@ export class PublicConsultationsService {
 
   private async findIdempotent(
     idempotencyKeyHash: string
-  ): Promise<{ publicId: string; submissionHash: string } | undefined> {
+  ): Promise<{ id: bigint | number; publicId: string; submissionHash: string } | undefined> {
     const rows = await this.connection.database
       .select({
+        id: consultationRequests.id,
         publicId: consultationRequests.publicId,
         submissionHash: consultationRequests.submissionHash
       })
@@ -225,7 +226,7 @@ export class PublicConsultationsService {
   }
 
   private resolveRepeated(
-    row: { publicId: string; submissionHash: string },
+    row: { id: bigint | number; publicId: string; submissionHash: string },
     submissionHash: string
   ): ConsultationAcceptedResponse {
     if (row.submissionHash !== submissionHash) {
