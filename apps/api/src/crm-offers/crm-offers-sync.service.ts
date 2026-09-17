@@ -222,7 +222,7 @@ export class CrmOffersSyncService {
               const insertedProd = await tx.insert(depositProducts).values({
                 publicId: item.productPublicId || crypto.randomUUID(),
                 bankId: bank.id,
-                slug: item.productName.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Math.floor(Math.random()*1000),
+                slug: 'prod-' + (item.productPublicId || crypto.randomUUID()).split('-')[0] + '-' + Math.floor(Math.random()*10000),
                 name: item.productName,
                 status: "active",
                 createdBy: auth.user.id,
