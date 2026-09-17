@@ -666,20 +666,20 @@ export class CrmCatalogService {
           .where(inArray(consultationRequests.depositOfferId, offerIds));
         await transaction
           .delete(depositOfferDataIssues)
-          .where(inArray(depositOfferDataIssues.depositOfferId, offerIds));
+          .where(inArray(sql`deposit_offer_id`, offerIds));
         await transaction
           .update(depositOffers)
           .set({ currentPublishedVersionId: null })
           .where(inArray(depositOffers.id, offerIds));
         await transaction
           .delete(depositOfferVersions)
-          .where(inArray(depositOfferVersions.depositOfferId, offerIds));
-        await transaction.delete(depositOffers).where(inArray(depositOffers.id, offerIds));
+          .where(inArray(sql`deposit_offer_id`, offerIds));
+        await transaction.delete(depositOffers).where(inArray(sql`id`, offerIds));
       }
       const deleted = await transaction
         .delete(depositProducts)
         .where(
-          and(eq(depositProducts.id, before.product.id), eq(depositProducts.revision, revision))
+          and(eq(sql`id`, before.product.id), eq(sql`revision`, revision))
         )
         .returning({ id: depositProducts.id });
       if (deleted[0] === undefined) {
