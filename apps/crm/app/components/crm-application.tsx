@@ -937,15 +937,6 @@ export function CrmApplication() {
             <span>Банки</span>
           </button>
 
-          <button
-            aria-current={activeSection === "files" ? "page" : undefined}
-            className={`sidebar__item${activeSection === "files" ? " sidebar__item--active" : ""}`}
-            onClick={() => { setDrawer(null); setActiveSection("files"); setSidebarOpen(false); }}
-            type="button"
-          >
-            <NavIcon name="file" />
-            <span>Файлы</span>
-          </button>
 
 
           {canReadConsultations ? (
@@ -968,6 +959,18 @@ export function CrmApplication() {
           {canManageUsers || canManageSettings ? (
             <p className="sidebar__section-label">Управление</p>
           ) : null}
+
+
+          <button
+            aria-current={activeSection === "files" ? "page" : undefined}
+            className={`sidebar__item${activeSection === "files" ? " sidebar__item--active" : ""}`}
+            onClick={() => { setDrawer(null); setActiveSection("files"); setSidebarOpen(false); }}
+            type="button"
+          >
+            <NavIcon name="file" />
+            <span>Файлы</span>
+          </button>
+
 
           {canManageUsers ? (
             <button

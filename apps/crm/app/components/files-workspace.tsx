@@ -15,6 +15,9 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
   const [tab, setTab] = useState<"logos" | "common">("logos");
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [deleteModal, setDeleteModal] = useState<string | null>(null);
+  const [renameModal, setRenameModal] = useState<{ id: string; name: string } | null>(null);
+  const [renameInput, setRenameInput] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(async () => {
@@ -74,18 +77,21 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
     }
   };
 
-  const handleRename = async (publicId: string, currentName: string) => {
-    const newName = prompt("Новое имя файла:", currentName);
-    if (!newName || newName === currentName) return;
+  const handleRename = async () => {
+    if (!renameModal || !renameInput || renameInput === renameModal.name) {
+      setRenameModal(null);
+      return;
+    }
     try {
       await apiRequest(
-        tab === "logos" ? `/crm/bank-logos/${publicId}` : `/crm/common-files/${publicId}`,
+        tab === "logos" ? `/crm/bank-logos/${renameModal.id}` : `/crm/common-files/${renameModal.id}`,
         {
-          body: JSON.stringify({ originalName: newName }),
+          body: JSON.stringify({ originalName: renameInput }),
           method: "PATCH"
         },
         csrfToken
       );
+      setRenameModal(null);
       await loadFiles();
     } catch (err: any) {
       alert("Ошибка переименования: " + err.message);
@@ -156,7 +162,7 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
               <div style={{ padding: '12px 16px', background: '#f9fafb', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
                 <button
                   type="button"
-                  onClick={() => handleRename(file.publicId, file.originalName)}
+                  onClick={() => { setRenameModal({ id: file.publicId, name: file.originalName }); setRenameInput(file.originalName); }}
                   style={{ fontSize: '13px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: '6px' }}
                   onMouseEnter={(e) => e.currentTarget.style.background = '#eff6ff'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
@@ -165,7 +171,7 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(file.publicId)}
+                  onClick={() => setDeleteModal(file.publicId)}
                   style={{ fontSize: '13px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: '6px' }}
                   onMouseEnter={(e) => e.currentTarget.style.background = '#fef2f2'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
@@ -177,6 +183,38 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
           ))
         )}
       </div>
+
+      {deleteModal && (
+        <div className="crm-modal-overlay">
+          <div className="crm-modal" style={{ maxWidth: 400 }}>
+            <h3>Удалить файл?</h3>
+            <p>Это действие нельзя отменить.</p>
+            <div className="crm-modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setDeleteModal(null)}>Отмена</button>
+              <button type="button" className="danger-button" onClick={() => handleDelete(deleteModal)}>Удалить</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renameModal && (
+        <div className="crm-modal-overlay">
+          <div className="crm-modal" style={{ maxWidth: 400 }}>
+            <h3>Переименовать файл</h3>
+            <input 
+              type="text" 
+              className="form-control" 
+              value={renameInput} 
+              onChange={e => setRenameInput(e.target.value)} 
+              autoFocus
+            />
+            <div className="crm-modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setRenameModal(null)}>Отмена</button>
+              <button type="button" className="primary-button" onClick={handleRename}>Сохранить</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
