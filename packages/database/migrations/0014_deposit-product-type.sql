@@ -1,3 +1,3 @@
-ALTER TABLE "catalog"."deposit_product" ADD COLUMN IF NOT EXISTS "product_type" text DEFAULT 'deposit' NOT NULL;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "deposit_product_public_active_type_idx" ON "catalog"."deposit_product" USING btree ("product_type","id") WHERE "catalog"."deposit_product"."status" = 'active' and "catalog"."deposit_product"."archived_at" is null;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_product" ADD COLUMN "product_type" text DEFAULT 'deposit' NOT NULL;--> statement-breakpoint
+CREATE INDEX "deposit_product_public_active_type_idx" ON "catalog"."deposit_product" USING btree ("product_type","id") WHERE "catalog"."deposit_product"."status" = 'active' and "catalog"."deposit_product"."archived_at" is null;--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_product" ADD CONSTRAINT "deposit_product_type_chk" CHECK ("catalog"."deposit_product"."product_type" in ('deposit', 'savings_account'));

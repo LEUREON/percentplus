@@ -1,4 +1,4 @@
-ALTER TABLE "consultations"."consultation_comment" DROP CONSTRAINT IF EXISTS "consultation_comment_author_user_id_crm_user_id_fk";
+ALTER TABLE "consultations"."consultation_comment" DROP CONSTRAINT "consultation_comment_author_user_id_crm_user_id_fk";
 --> statement-breakpoint
 ALTER TABLE "consultations"."consultation_comment" ALTER COLUMN "author_user_id" DROP NOT NULL;
 --> statement-breakpoint

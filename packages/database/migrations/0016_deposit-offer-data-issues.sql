@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_data_issue" (
 --> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_data_issue" ADD CONSTRAINT "deposit_offer_data_issue_deposit_offer_id_deposit_offer_id_fk" FOREIGN KEY ("deposit_offer_id") REFERENCES "catalog"."deposit_offer"("id") ON DELETE restrict ON UPDATE no action;
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "deposit_offer_data_issue_offer_status_created_idx" ON "catalog"."deposit_offer_data_issue" USING btree ("deposit_offer_id", "status", "created_at" DESC);
+CREATE INDEX "deposit_offer_data_issue_offer_status_created_idx" ON "catalog"."deposit_offer_data_issue" USING btree ("deposit_offer_id", "status", "created_at" DESC);
 --> statement-breakpoint
 DO $$
 DECLARE

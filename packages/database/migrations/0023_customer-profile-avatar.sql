@@ -16,9 +16,9 @@ CREATE TABLE IF NOT EXISTS "content"."customer_avatar_file" (
 --> statement-breakpoint
 ALTER TABLE "content"."customer_avatar_file" ADD CONSTRAINT "customer_avatar_file_customer_id_customer_account_id_fk" FOREIGN KEY ("customer_id") REFERENCES "identity"."customer_account"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_avatar_file_public_id_uidx" ON "content"."customer_avatar_file" USING btree ("public_id");
+CREATE UNIQUE INDEX "customer_avatar_file_public_id_uidx" ON "content"."customer_avatar_file" USING btree ("public_id");
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_avatar_file_customer_id_uidx" ON "content"."customer_avatar_file" USING btree ("customer_id");
+CREATE UNIQUE INDEX "customer_avatar_file_customer_id_uidx" ON "content"."customer_avatar_file" USING btree ("customer_id");
 --> statement-breakpoint
 DO $$
 DECLARE

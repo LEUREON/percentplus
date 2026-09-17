@@ -90,22 +90,22 @@ ALTER TABLE "consultations"."consultation_request" ADD CONSTRAINT "consultation_
 ALTER TABLE "consultations"."consultation_request" ADD CONSTRAINT "consultation_request_assigned_to_crm_user_id_fk" FOREIGN KEY ("assigned_to") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "consultations"."consultation_request" ADD CONSTRAINT "consultation_request_assigned_by_crm_user_id_fk" FOREIGN KEY ("assigned_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "consultations"."consultation_request" ADD CONSTRAINT "consultation_request_anonymized_by_crm_user_id_fk" FOREIGN KEY ("anonymized_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "consent_record_public_id_uidx" ON "consultations"."consent_record" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "consent_record_request_type_uidx" ON "consultations"."consent_record" USING btree ("consultation_request_id","consent_type");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "consultation_comment_public_id_uidx" ON "consultations"."consultation_comment" USING btree ("public_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_comment_request_created_idx" ON "consultations"."consultation_comment" USING btree ("consultation_request_id","created_at");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_comment_author_user_id_idx" ON "consultations"."consultation_comment" USING btree ("author_user_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_topic_code_request_idx" ON "consultations"."consultation_request_topic" USING btree ("topic_code","consultation_request_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "consultation_request_public_id_uidx" ON "consultations"."consultation_request" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "consultation_request_idempotency_key_hash_uidx" ON "consultations"."consultation_request" USING btree ("idempotency_key_hash");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_status_created_cursor_idx" ON "consultations"."consultation_request" USING btree ("status","created_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_created_cursor_idx" ON "consultations"."consultation_request" USING btree ("created_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_assigned_status_created_idx" ON "consultations"."consultation_request" USING btree ("assigned_to","status","created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_deposit_offer_id_idx" ON "consultations"."consultation_request" USING btree ("deposit_offer_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_assigned_by_idx" ON "consultations"."consultation_request" USING btree ("assigned_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_anonymized_by_idx" ON "consultations"."consultation_request" USING btree ("anonymized_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_phone_hash_idx" ON "consultations"."consultation_request" USING btree ("phone_search_hash") WHERE "consultations"."consultation_request"."phone_search_hash" is not null and "consultations"."consultation_request"."anonymized_at" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "consultation_request_retention_due_idx" ON "consultations"."consultation_request" USING btree ("retention_until") WHERE "consultations"."consultation_request"."anonymized_at" is null;
+CREATE UNIQUE INDEX "consent_record_public_id_uidx" ON "consultations"."consent_record" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "consent_record_request_type_uidx" ON "consultations"."consent_record" USING btree ("consultation_request_id","consent_type");--> statement-breakpoint
+CREATE UNIQUE INDEX "consultation_comment_public_id_uidx" ON "consultations"."consultation_comment" USING btree ("public_id");--> statement-breakpoint
+CREATE INDEX "consultation_comment_request_created_idx" ON "consultations"."consultation_comment" USING btree ("consultation_request_id","created_at");--> statement-breakpoint
+CREATE INDEX "consultation_comment_author_user_id_idx" ON "consultations"."consultation_comment" USING btree ("author_user_id");--> statement-breakpoint
+CREATE INDEX "consultation_request_topic_code_request_idx" ON "consultations"."consultation_request_topic" USING btree ("topic_code","consultation_request_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "consultation_request_public_id_uidx" ON "consultations"."consultation_request" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "consultation_request_idempotency_key_hash_uidx" ON "consultations"."consultation_request" USING btree ("idempotency_key_hash");--> statement-breakpoint
+CREATE INDEX "consultation_request_status_created_cursor_idx" ON "consultations"."consultation_request" USING btree ("status","created_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "consultation_request_created_cursor_idx" ON "consultations"."consultation_request" USING btree ("created_at" DESC NULLS LAST,"public_id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "consultation_request_assigned_status_created_idx" ON "consultations"."consultation_request" USING btree ("assigned_to","status","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "consultation_request_deposit_offer_id_idx" ON "consultations"."consultation_request" USING btree ("deposit_offer_id");--> statement-breakpoint
+CREATE INDEX "consultation_request_assigned_by_idx" ON "consultations"."consultation_request" USING btree ("assigned_by");--> statement-breakpoint
+CREATE INDEX "consultation_request_anonymized_by_idx" ON "consultations"."consultation_request" USING btree ("anonymized_by");--> statement-breakpoint
+CREATE INDEX "consultation_request_phone_hash_idx" ON "consultations"."consultation_request" USING btree ("phone_search_hash") WHERE "consultations"."consultation_request"."phone_search_hash" is not null and "consultations"."consultation_request"."anonymized_at" is null;--> statement-breakpoint
+CREATE INDEX "consultation_request_retention_due_idx" ON "consultations"."consultation_request" USING btree ("retention_until") WHERE "consultations"."consultation_request"."anonymized_at" is null;
 --> statement-breakpoint
 CREATE FUNCTION "consultations"."protect_consent_record"()
 RETURNS trigger

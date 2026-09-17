@@ -1,10 +1,10 @@
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "product_rating" integer NOT NULL DEFAULT 3;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "product_rating" integer NOT NULL DEFAULT 3;
 --> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "service_rating" integer NOT NULL DEFAULT 3;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "service_rating" integer NOT NULL DEFAULT 3;
 --> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "pros" text;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "pros" text;
 --> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "cons" text;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "cons" text;
 --> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ALTER COLUMN "product_rating" DROP DEFAULT;
 --> statement-breakpoint
@@ -45,13 +45,13 @@ CREATE TABLE IF NOT EXISTS "catalog"."bank_complaint" (
 --> statement-breakpoint
 ALTER TABLE "catalog"."bank_complaint" ADD CONSTRAINT "bank_complaint_bank_id_bank_id_fk" FOREIGN KEY ("bank_id") REFERENCES "catalog"."bank"("id") ON DELETE restrict ON UPDATE no action;
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "bank_complaint_public_id_uidx" ON "catalog"."bank_complaint" USING btree ("public_id");
+CREATE UNIQUE INDEX "bank_complaint_public_id_uidx" ON "catalog"."bank_complaint" USING btree ("public_id");
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "bank_complaint_idempotency_key_hash_uidx" ON "catalog"."bank_complaint" USING btree ("idempotency_key_hash");
+CREATE UNIQUE INDEX "bank_complaint_idempotency_key_hash_uidx" ON "catalog"."bank_complaint" USING btree ("idempotency_key_hash");
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "bank_complaint_bank_status_created_idx" ON "catalog"."bank_complaint" USING btree ("bank_id", "status", "created_at" DESC NULLS LAST);
+CREATE INDEX "bank_complaint_bank_status_created_idx" ON "catalog"."bank_complaint" USING btree ("bank_id", "status", "created_at" DESC NULLS LAST);
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "bank_complaint_phone_hash_idx" ON "catalog"."bank_complaint" USING btree ("phone_search_hash", "created_at" DESC NULLS LAST);
+CREATE INDEX "bank_complaint_phone_hash_idx" ON "catalog"."bank_complaint" USING btree ("phone_search_hash", "created_at" DESC NULLS LAST);
 --> statement-breakpoint
 DO $$
 DECLARE

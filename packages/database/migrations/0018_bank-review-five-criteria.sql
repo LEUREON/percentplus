@@ -1,8 +1,8 @@
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "opening_rating" integer NOT NULL DEFAULT 3;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "opening_rating" integer NOT NULL DEFAULT 3;
 --> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "digital_rating" integer NOT NULL DEFAULT 3;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "digital_rating" integer NOT NULL DEFAULT 3;
 --> statement-breakpoint
-ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "transparency_rating" integer NOT NULL DEFAULT 3;
+ALTER TABLE "catalog"."bank_review" ADD COLUMN "transparency_rating" integer NOT NULL DEFAULT 3;
 --> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ALTER COLUMN "opening_rating" DROP DEFAULT;
 --> statement-breakpoint

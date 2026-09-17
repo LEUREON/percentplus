@@ -59,19 +59,19 @@ ALTER TABLE "identity"."customer_session" ADD CONSTRAINT "customer_session_custo
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_bank_id_bank_id_fk" FOREIGN KEY ("bank_id") REFERENCES "catalog"."bank"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_customer_id_customer_account_id_fk" FOREIGN KEY ("customer_id") REFERENCES "identity"."customer_account"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_moderated_by_crm_user_id_fk" FOREIGN KEY ("moderated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_account_public_id_uidx" ON "identity"."customer_account" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_account_active_email_uidx" ON "identity"."customer_account" USING btree (lower("email")) WHERE "identity"."customer_account"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "customer_account_status_updated_at_idx" ON "identity"."customer_account" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_session_public_id_uidx" ON "identity"."customer_session" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "customer_session_token_hash_uidx" ON "identity"."customer_session" USING btree ("token_hash");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "customer_session_customer_id_idx" ON "identity"."customer_session" USING btree ("customer_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "customer_session_active_customer_expires_idx" ON "identity"."customer_session" USING btree ("customer_id","expires_at") WHERE "identity"."customer_session"."revoked_at" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "customer_session_active_expires_idx" ON "identity"."customer_session" USING btree ("expires_at") WHERE "identity"."customer_session"."revoked_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "bank_review_public_id_uidx" ON "catalog"."bank_review" USING btree ("public_id");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "bank_review_active_bank_customer_uidx" ON "catalog"."bank_review" USING btree ("bank_id","customer_id") WHERE "catalog"."bank_review"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "bank_review_bank_status_published_idx" ON "catalog"."bank_review" USING btree ("bank_id","status","published_at" DESC NULLS LAST,"public_id" DESC NULLS LAST) WHERE "catalog"."bank_review"."archived_at" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "bank_review_customer_created_idx" ON "catalog"."bank_review" USING btree ("customer_id","created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "bank_review_moderated_by_idx" ON "catalog"."bank_review" USING btree ("moderated_by");
+CREATE UNIQUE INDEX "customer_account_public_id_uidx" ON "identity"."customer_account" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "customer_account_active_email_uidx" ON "identity"."customer_account" USING btree (lower("email")) WHERE "identity"."customer_account"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX "customer_account_status_updated_at_idx" ON "identity"."customer_account" USING btree ("status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE UNIQUE INDEX "customer_session_public_id_uidx" ON "identity"."customer_session" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "customer_session_token_hash_uidx" ON "identity"."customer_session" USING btree ("token_hash");--> statement-breakpoint
+CREATE INDEX "customer_session_customer_id_idx" ON "identity"."customer_session" USING btree ("customer_id");--> statement-breakpoint
+CREATE INDEX "customer_session_active_customer_expires_idx" ON "identity"."customer_session" USING btree ("customer_id","expires_at") WHERE "identity"."customer_session"."revoked_at" is null;--> statement-breakpoint
+CREATE INDEX "customer_session_active_expires_idx" ON "identity"."customer_session" USING btree ("expires_at") WHERE "identity"."customer_session"."revoked_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_review_public_id_uidx" ON "catalog"."bank_review" USING btree ("public_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_review_active_bank_customer_uidx" ON "catalog"."bank_review" USING btree ("bank_id","customer_id") WHERE "catalog"."bank_review"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX "bank_review_bank_status_published_idx" ON "catalog"."bank_review" USING btree ("bank_id","status","published_at" DESC NULLS LAST,"public_id" DESC NULLS LAST) WHERE "catalog"."bank_review"."archived_at" is null;--> statement-breakpoint
+CREATE INDEX "bank_review_customer_created_idx" ON "catalog"."bank_review" USING btree ("customer_id","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "bank_review_moderated_by_idx" ON "catalog"."bank_review" USING btree ("moderated_by");
 --> statement-breakpoint
 DO $$
 DECLARE

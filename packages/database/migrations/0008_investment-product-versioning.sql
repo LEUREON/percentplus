@@ -53,38 +53,38 @@ CREATE TABLE IF NOT EXISTS "catalog"."investment_product_version" (
 	CONSTRAINT "investment_product_version_revision_positive_chk" CHECK ("catalog"."investment_product_version"."revision" > 0)
 );
 --> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_name_not_blank_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_type_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_risk_level_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_liquidity_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_capital_protection_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_currency_code_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_min_amount_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_horizon_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_expected_yield_chk";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT IF EXISTS "investment_product_management_fee_chk";--> statement-breakpoint
-DROP INDEX IF EXISTS "catalog"."investment_product_public_filter_idx";--> statement-breakpoint
-DROP INDEX IF EXISTS "catalog"."investment_product_public_active_cursor_idx";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" ADD COLUMN IF NOT EXISTS "current_published_version_id" bigint;--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_name_not_blank_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_type_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_risk_level_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_liquidity_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_capital_protection_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_currency_code_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_min_amount_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_horizon_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_expected_yield_chk";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP CONSTRAINT "investment_product_management_fee_chk";--> statement-breakpoint
+DROP INDEX "catalog"."investment_product_public_filter_idx";--> statement-breakpoint
+DROP INDEX "catalog"."investment_product_public_active_cursor_idx";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" ADD COLUMN "current_published_version_id" bigint;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_investment_product_id_investment_product_id_fk" FOREIGN KEY ("investment_product_id") REFERENCES "catalog"."investment_product"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_submitted_by_crm_user_id_fk" FOREIGN KEY ("submitted_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_reviewed_by_crm_user_id_fk" FOREIGN KEY ("reviewed_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_published_by_crm_user_id_fk" FOREIGN KEY ("published_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "catalog"."investment_product_version" ADD CONSTRAINT "investment_product_version_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_version_product_number_uidx" ON "catalog"."investment_product_version" USING btree ("investment_product_id","version_number");--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_version_id_product_uidx" ON "catalog"."investment_product_version" USING btree ("id","investment_product_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_status_updated_at_idx" ON "catalog"."investment_product_version" USING btree ("publication_status","updated_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "investment_product_version_current_published_uidx" ON "catalog"."investment_product_version" USING btree ("investment_product_id","valid_from" DESC NULLS LAST) WHERE "catalog"."investment_product_version"."publication_status" = 'published' and "catalog"."investment_product_version"."valid_to" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_public_filter_idx" ON "catalog"."investment_product_version" USING btree ("risk_level","liquidity","horizon_from_months","min_amount") WHERE "catalog"."investment_product_version"."publication_status" = 'published' and "catalog"."investment_product_version"."valid_to" is null;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_product_id_idx" ON "catalog"."investment_product_version" USING btree ("investment_product_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_submitted_by_idx" ON "catalog"."investment_product_version" USING btree ("submitted_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_reviewed_by_idx" ON "catalog"."investment_product_version" USING btree ("reviewed_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_published_by_idx" ON "catalog"."investment_product_version" USING btree ("published_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_created_by_idx" ON "catalog"."investment_product_version" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_version_updated_by_idx" ON "catalog"."investment_product_version" USING btree ("updated_by");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_current_published_version_id_idx" ON "catalog"."investment_product" USING btree ("current_published_version_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "investment_product_public_active_cursor_idx" ON "catalog"."investment_product" USING btree ("public_id") WHERE "catalog"."investment_product"."status" = 'active' and "catalog"."investment_product"."archived_at" is null and "catalog"."investment_product"."current_published_version_id" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "investment_product_version_product_number_uidx" ON "catalog"."investment_product_version" USING btree ("investment_product_id","version_number");--> statement-breakpoint
+CREATE UNIQUE INDEX "investment_product_version_id_product_uidx" ON "catalog"."investment_product_version" USING btree ("id","investment_product_id");--> statement-breakpoint
+CREATE INDEX "investment_product_version_status_updated_at_idx" ON "catalog"."investment_product_version" USING btree ("publication_status","updated_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE UNIQUE INDEX "investment_product_version_current_published_uidx" ON "catalog"."investment_product_version" USING btree ("investment_product_id","valid_from" DESC NULLS LAST) WHERE "catalog"."investment_product_version"."publication_status" = 'published' and "catalog"."investment_product_version"."valid_to" is null;--> statement-breakpoint
+CREATE INDEX "investment_product_version_public_filter_idx" ON "catalog"."investment_product_version" USING btree ("risk_level","liquidity","horizon_from_months","min_amount") WHERE "catalog"."investment_product_version"."publication_status" = 'published' and "catalog"."investment_product_version"."valid_to" is null;--> statement-breakpoint
+CREATE INDEX "investment_product_version_product_id_idx" ON "catalog"."investment_product_version" USING btree ("investment_product_id");--> statement-breakpoint
+CREATE INDEX "investment_product_version_submitted_by_idx" ON "catalog"."investment_product_version" USING btree ("submitted_by");--> statement-breakpoint
+CREATE INDEX "investment_product_version_reviewed_by_idx" ON "catalog"."investment_product_version" USING btree ("reviewed_by");--> statement-breakpoint
+CREATE INDEX "investment_product_version_published_by_idx" ON "catalog"."investment_product_version" USING btree ("published_by");--> statement-breakpoint
+CREATE INDEX "investment_product_version_created_by_idx" ON "catalog"."investment_product_version" USING btree ("created_by");--> statement-breakpoint
+CREATE INDEX "investment_product_version_updated_by_idx" ON "catalog"."investment_product_version" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX "investment_product_current_published_version_id_idx" ON "catalog"."investment_product" USING btree ("current_published_version_id");--> statement-breakpoint
+CREATE INDEX "investment_product_public_active_cursor_idx" ON "catalog"."investment_product" USING btree ("public_id") WHERE "catalog"."investment_product"."status" = 'active' and "catalog"."investment_product"."archived_at" is null and "catalog"."investment_product"."current_published_version_id" is not null;--> statement-breakpoint
 INSERT INTO "catalog"."investment_product_version" (
 	"investment_product_id",
 	"version_number",
@@ -282,21 +282,21 @@ BEGIN
   );
 END;
 $$;--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "name";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "summary";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "description";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "product_type";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "risk_level";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "liquidity";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "capital_protection";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "currency_code";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "min_amount";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "horizon_from_months";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "horizon_to_months";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "expected_yield_from";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "expected_yield_to";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "management_fee";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "qualified_investor_required";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "special_conditions";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "source_url";--> statement-breakpoint
-ALTER TABLE "catalog"."investment_product" DROP COLUMN IF EXISTS "source_checked_at";
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "name";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "summary";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "description";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "product_type";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "risk_level";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "liquidity";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "capital_protection";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "currency_code";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "min_amount";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "horizon_from_months";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "horizon_to_months";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "expected_yield_from";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "expected_yield_to";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "management_fee";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "qualified_investor_required";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "special_conditions";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "source_url";--> statement-breakpoint
+ALTER TABLE "catalog"."investment_product" DROP COLUMN "source_checked_at";
