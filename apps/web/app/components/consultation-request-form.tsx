@@ -166,15 +166,24 @@ export function ConsultationRequestForm({
 
     const elements = Array.from(form.elements) as (HTMLInputElement | HTMLTextAreaElement)[];
     for (const el of elements) {
-      if (el.name && !el.validity.valid) {
-        isInvalid = true;
+      if (!el.name) continue;
+
+      let errorMsg = "";
+      if (!el.validity.valid) {
         if (el.validity.valueMissing) {
-          newErrors[el.name] = "Обязательное поле";
+          errorMsg = "Обязательное поле";
         } else if (el.validity.tooShort) {
-          newErrors[el.name] = el.name === "phone" ? "Укажите номер полностью" : `Минимальная длина: ${el.minLength} символов`;
+          errorMsg = el.name === "phone" ? "Укажите номер полностью" : `Минимальная длина: ${el.minLength} символов`;
         } else {
-          newErrors[el.name] = "Некорректное значение";
+          errorMsg = "Некорректное значение";
         }
+      } else if (el.name === "phone" && el.value.length < 18) {
+        errorMsg = el.value.length <= 2 ? "Обязательное поле" : "Укажите номер полностью";
+      }
+
+      if (errorMsg) {
+        isInvalid = true;
+        newErrors[el.name] = errorMsg;
       }
     }
 
