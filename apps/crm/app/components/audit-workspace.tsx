@@ -45,8 +45,15 @@ export function AuditWorkspace({ csrfToken }: { csrfToken: string }) {
   }
 
   return (
-    <div className="catalog-workspace" style={{ overflowY: 'auto' }}>
-      <div style={{ padding: 20, paddingBottom: 60 }}>
+    <div className="crm-content" style={{ padding: "32px 40px", background: "#f9fafb", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div>
+          <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Журнал действий</h1>
+          <p style={{ margin: 0, color: '#6b7280', fontSize: '15px' }}>История активности сотрудников в CRM.</p>
+        </div>
+      </div>
+      
+      <div style={{ paddingBottom: 60 }}>
         {Object.entries(groupedLogs).map(([dateStr, dayLogs]) => (
           <div key={dateStr} style={{ marginBottom: 30 }}>
             <h3 style={{ marginBottom: 15, paddingBottom: 5, borderBottom: '2px solid #e2e8f0', color: '#334155', fontWeight: 600, fontSize: 16 }}>

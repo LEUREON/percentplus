@@ -269,19 +269,27 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
   const siteUrl = settings.seo.siteUrl.replace(/\/$/, "");
 
   return (
-    <div className="crm-content settings-workspace">
-      <div className="settings-intro">
+    <div className="crm-content settings-workspace" style={{ padding: "32px 40px", background: "#f9fafb", minHeight: "100vh", display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h2>Настройки сайта</h2>
-          <p>Управление SEO, доступом для ИИ, рекламой и счётчиками.</p>
+          <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Настройки сайта</h1>
+          <p style={{ margin: 0, color: '#6b7280', fontSize: '15px' }}>Управление SEO, доступом для ИИ, рекламой и счётчиками.</p>
         </div>
-        <span
-          className={
-            dirty ? "settings-save-state settings-save-state--dirty" : "settings-save-state"
-          }
-        >
-          {dirty ? "Есть несохранённые изменения" : "Все изменения сохранены"}
-        </span>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+          <span style={{ fontSize: '14px', fontWeight: 500, color: dirty ? '#f59e0b' : '#16a34a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: dirty ? '#f59e0b' : '#16a34a' }} />
+            {dirty ? "Есть несохранённые изменения" : "Все изменения сохранены"}
+          </span>
+          <button
+            className="primary-button"
+            disabled={!dirty || pending}
+            onClick={() => void save()}
+            type="button"
+            style={{ padding: '10px 24px', borderRadius: '12px', fontWeight: 600, boxShadow: dirty ? '0 4px 12px rgba(22, 163, 74, 0.2)' : 'none' }}
+          >
+            {pending ? "Сохраняем…" : "Сохранить изменения"}
+          </button>
+        </div>
       </div>
 
       <div aria-label="Разделы настроек" className="settings-tabs" role="tablist">

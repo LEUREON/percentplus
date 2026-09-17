@@ -1058,18 +1058,32 @@ export function CrmApplication() {
         ) : activeSection === "audit" ? (
           <AuditWorkspace csrfToken={csrfToken!} />
         ) : (
-          <div className="crm-content">
-            <div className="page-actions">
-              <p>
-                Сотрудников: {users.length} <span>•</span> Активных: {summary.active} <span>•</span>{" "}
-                Заблокированных: {summary.blocked}
-              </p>
+          <div className="crm-content" style={{ padding: "32px 40px", background: "#f9fafb", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+            <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+              <div>
+                <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Редакторы</h1>
+                <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#16a34a', fontWeight: 500 }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#16a34a' }} />
+                    {users.length} сотрудников
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#3b82f6', fontWeight: 500 }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3b82f6' }} />
+                    {summary.active} активных
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#ef4444', fontWeight: 500 }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444' }} />
+                    {summary.blocked} заблокированных
+                  </span>
+                </div>
+              </div>
               <button
                 className="primary-button"
                 onClick={() => setDrawer({ mode: "create" })}
                 type="button"
+                style={{ padding: '10px 24px', borderRadius: '12px', fontWeight: 600, display: 'flex', gap: '8px', alignItems: 'center', boxShadow: '0 4px 12px rgba(22, 163, 74, 0.2)' }}
               >
-                <span aria-hidden="true">＋</span> Добавить сотрудника
+                <span style={{ fontSize: '18px' }}>＋</span> Добавить сотрудника
               </button>
             </div>
 
