@@ -29,9 +29,9 @@ export class CrmBanksSyncService {
       description: b.description,
       isDepositInsuranceMember: b.isDepositInsuranceMember,
       status: b.status,
-      checkedAt: b.checkedAt ? b.checkedAt.toISOString() : null,
-      createdAt: b.createdAt.toISOString(),
-      updatedAt: b.updatedAt.toISOString(),
+      checkedAt: b.checkedAt,
+      createdAt: b.createdAt,
+      updatedAt: b.updatedAt,
     }));
   }
 
