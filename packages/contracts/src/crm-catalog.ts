@@ -146,3 +146,16 @@ export interface CrmBankLogoFile {
   createdAt: string;
   relatedBanks: string[];
 }
+
+export interface CrmCommonFile {
+  publicId: string;
+  originalName: string;
+  mimeType: string;
+  byteSize: number;
+  createdAt: string;
+}
+
+export interface CrmCommonFileUpload {
+  publicId: string;
+  url: string;
+}

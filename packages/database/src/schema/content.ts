@@ -106,3 +106,23 @@ export const siteSettings = contentSchema.table(
     check("site_setting_revision_positive_chk", sql`${table.revision} > 0`)
   ]
 );
+
+export const commonFiles = contentSchema.table(
+  "common_file",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    publicId: uuid("public_id").defaultRandom().notNull(),
+    originalName: text("original_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    content: bytea("content").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    createdBy: bigint("created_by", { mode: "bigint" }).references(() => crmUsers.id, {
+      onDelete: "set null"
+    })
+  },
+  (table) => [
+    uniqueIndex("common_file_public_id_uidx").on(table.publicId),
+    index("common_file_created_by_idx").on(table.createdBy)
+  ]
+);

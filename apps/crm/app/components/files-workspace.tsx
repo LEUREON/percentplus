@@ -11,21 +11,22 @@ function formatBytes(bytes: number) {
 }
 
 export function FilesWorkspace() {
-  const [files, setFiles] = useState<CrmBankLogoFile[]>([]);
+  const [files, setFiles] = useState<any[]>([]);
+  const [tab, setTab] = useState<"logos" | "common">("logos");
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadFiles = useCallback(async () => {
     try {
-      const res = await apiRequest<CrmListResponse<CrmBankLogoFile>>(`/crm/bank-logos${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+      const res = await apiRequest<CrmListResponse<CrmBankLogoFile>>(`${tab === "logos" ? tab === "logos" ? "/crm/bank-logos" : "/crm/common-files" : "/crm/common-files"}${query ? `?q=${encodeURIComponent(query)}` : ""}`);
       setFiles(res.items);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, [query]);
+  }, [query, tab]);
 
   useEffect(() => {
     void loadFiles();
@@ -33,6 +34,8 @@ export function FilesWorkspace() {
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (file && tab === "common" && file.size > 10_485_760) { alert("Файл слишком большой (макс. 10МБ)"); return; }
+    if (file && tab === "logos" && file.size > 524_288) { alert("Логотип слишком большой (макс. 512КБ)"); return; }
     if (!file) return;
     try {
       setLoading(true);
@@ -63,7 +66,7 @@ export function FilesWorkspace() {
     try {
       const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
       await apiRequest(
-        `/crm/bank-logos/${publicId}`,
+        tab === "logos" ? `/crm/bank-logos/${publicId}` : `/crm/common-files/${publicId}`,
         { method: "DELETE" },
         res.csrfToken
       );
@@ -98,17 +101,21 @@ export function FilesWorkspace() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Менеджер файлов</h1>
+            <div style={{ display: 'flex', gap: '16px', marginTop: '16px' }}>
+              <button type="button" onClick={() => setTab("logos")} style={{ background: 'none', border: 'none', padding: 0, fontSize: '15px', fontWeight: tab === "logos" ? 600 : 400, color: tab === "logos" ? '#111' : '#6b7280', cursor: 'pointer', borderBottom: tab === "logos" ? '2px solid #111' : '2px solid transparent', paddingBottom: '4px' }}>Логотипы банков</button>
+              <button type="button" onClick={() => setTab("common")} style={{ background: 'none', border: 'none', padding: 0, fontSize: '15px', fontWeight: tab === "common" ? 600 : 400, color: tab === "common" ? '#111' : '#6b7280', cursor: 'pointer', borderBottom: tab === "common" ? '2px solid #111' : '2px solid transparent', paddingBottom: '4px' }}>Общие файлы</button>
+            </div>
             <span style={{ fontSize: '14px', color: '#6b7280' }}>Всего файлов: {files.length}</span>
           </div>
           
           <div style={{ display: 'flex', gap: '12px' }}>
-            <input type="file" ref={fileInputRef} style={{ display: 'none' }} accept="image/png, image/webp" onChange={handleUpload} />
+            <input type="file" ref={fileInputRef} style={{ display: 'none' }} accept={tab === "logos" ? "image/png, image/webp" : undefined} onChange={handleUpload} />
             <button
               className="primary-button"
               onClick={() => fileInputRef.current?.click()}
               type="button"
             >
-              Загрузить логотип
+              Загрузить файл
             </button>
           </div>
         </div>
@@ -134,10 +141,11 @@ export function FilesWorkspace() {
           files.map((file) => (
             <article key={file.publicId} style={{ background: '#fff', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid #f3f4f6', display: 'flex', flexDirection: 'column' }}>
               <div style={{ height: '140px', background: '#f9fafb', display: 'flex', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid #f3f4f6', padding: '16px' }}>
-                <img src={`/media/bank-logos/${file.publicId}`} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                <img src={tab === "logos" ? `/media/bank-logos/${file.publicId}` : `/media/uploads/${file.publicId}`} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
               </div>
               <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', flexGrow: 1 }}>
                 <div style={{ fontWeight: 600, fontSize: '14px', wordBreak: 'break-all', lineHeight: 1.3 }}>{file.originalName}</div>
+                {tab === "common" && <div style={{ fontSize: '11px', color: '#16a34a', background: '#f0fdf4', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', wordBreak: 'break-all', marginTop: '8px' }} onClick={() => navigator.clipboard.writeText(`https://procentplus.ru/media/uploads/${file.publicId}`)}>Копировать ссылку</div>}
                 <div style={{ fontSize: '12px', color: '#6b7280', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <span>{file.width} × {file.height} px • {formatBytes(file.byteSize)}</span>
                   <span>{new Date(file.createdAt).toLocaleDateString('ru-RU')}</span>

@@ -1,4 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import type { OnModuleInit } from "@nestjs/common";
 import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import type {
   CrmBank,
@@ -9,7 +10,7 @@ import type {
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   auditLogs,
-  bankLogoFiles,
+  bankLogoFiles, commonFiles,
   banks,
   consultationRequests,
   depositOfferDataIssues,
@@ -120,7 +121,22 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 @Injectable()
-export class CrmCatalogService {
+export class CrmCatalogService implements OnModuleInit {
+  async onModuleInit() {
+    await this.connection.database.execute(sql`
+      CREATE TABLE IF NOT EXISTS "content"."common_file" (
+        "id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+        "public_id" uuid NOT NULL DEFAULT gen_random_uuid(),
+        "original_name" text NOT NULL,
+        "mime_type" text NOT NULL,
+        "byte_size" bigint NOT NULL,
+        "content" bytea NOT NULL,
+        "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+        "created_by" bigint REFERENCES "identity"."crm_user"("id") ON DELETE SET NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS "common_file_public_id_uidx" ON "content"."common_file"("public_id");
+    `);
+  }
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly connection: DatabaseConnection
@@ -267,6 +283,72 @@ export class CrmCatalogService {
         sql`DELETE FROM "content"."bank_logo_file" WHERE "id" = ${logoId}`
       );
     });
+  }
+
+
+  async uploadCommonFile(
+    upload: { content: Buffer; fileName: string; mimeType: string },
+    user: import("../auth/auth.types.js").CrmAuthContext
+  ): Promise<{ publicId: string; url: string }> {
+    const rows = await this.connection.database
+      .insert(commonFiles)
+      .values({
+        content: upload.content,
+        byteSize: upload.content.byteLength,
+        mimeType: upload.mimeType,
+        originalName: upload.fileName,
+        createdBy: user.user.id
+      })
+      .returning({ publicId: commonFiles.publicId });
+    if (rows[0] === undefined) throw new Error("Insert failed");
+    return {
+      publicId: rows[0].publicId,
+      url: `/media/uploads/${rows[0].publicId}`
+    };
+  }
+
+  async readCommonFile(publicId: string): Promise<{ content: Buffer; mimeType: string }> {
+    const rows = await this.connection.database
+      .select({ content: commonFiles.content, mimeType: commonFiles.mimeType })
+      .from(commonFiles)
+      .where(eq(commonFiles.publicId, publicId))
+      .limit(1);
+    const row = rows[0];
+    if (row === undefined) throw new NotFoundException("File was not found.");
+    return row;
+  }
+
+  async listCommonFiles(query?: string): Promise<import("@bank-scanner/contracts/crm-catalog").CrmListResponse<import("@bank-scanner/contracts/crm-catalog").CrmCommonFile>> {
+    const db = this.connection.database;
+    let baseQuery = db.select().from(commonFiles);
+    if (query) {
+      baseQuery = baseQuery.where(sql`"original_name" ILIKE ${'%' + query + '%'}`) as any;
+    }
+    const rows = await baseQuery.orderBy(desc(commonFiles.createdAt)).limit(500);
+    return {
+      items: rows.map(r => ({
+        publicId: r.publicId,
+        originalName: r.originalName,
+        mimeType: r.mimeType,
+        byteSize: r.byteSize,
+        createdAt: r.createdAt.toISOString()
+      }))
+    };
+  }
+
+  async renameCommonFile(publicId: string, newName: string): Promise<void> {
+    const rows = await this.connection.database
+      .update(commonFiles)
+      .set({ originalName: newName })
+      .where(eq(commonFiles.publicId, publicId))
+      .returning({ id: commonFiles.id });
+    if (rows.length === 0) throw new NotFoundException("File was not found.");
+  }
+
+  async deleteCommonFile(publicId: string): Promise<void> {
+    await this.connection.database.execute(
+      sql`DELETE FROM "content"."common_file" WHERE "public_id" = ${publicId}`
+    );
   }
 
   async listBanks(): Promise<CrmListResponse<CrmBank>> {
