@@ -60,6 +60,7 @@ export class CrmBanksSyncService {
             await tx
               .update(banks)
               .set({
+                publicId: item.publicId || undefined,
                 slug: item.slug,
                 name: item.name,
                 shortName: item.shortName ?? null,

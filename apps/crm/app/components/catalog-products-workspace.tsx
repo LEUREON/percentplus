@@ -2616,7 +2616,7 @@ export function CatalogProductsWorkspace({
           method: "POST",
           body: JSON.stringify(data)
         }, csrfToken) as any;
-        setNotice(`Импорт завершен! Обновлено и опубликовано вкладов: ${res.updatedCount}`);
+        setNotice(`Импорт завершен! Создано: ${res.createdCount || 0}, Обновлено: ${res.updatedCount || 0}`);
         await loadCatalog(); // refresh list
       } catch (err: any) {
         setError("Ошибка импорта: " + err.message);
