@@ -1,5 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+
+import { DATABASE_CONNECTION } from "../database/database.tokens.js";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   banks,
@@ -8,29 +10,18 @@ import {
   depositProducts,
   interestRateBands
 } from "@bank-scanner/database/schema";
-import { DATABASE_CONNECTION } from "../database/database.tokens.js";
-import { CrmOfferVersionsService } from "./crm-offer-versions.service.js";
 
 @Injectable()
 export class CrmOffersSyncService {
-  constructor(
-    @Inject(DATABASE_CONNECTION)
-    private readonly connection: DatabaseConnection,
-    @Inject(CrmOfferVersionsService)
-    private readonly versions: CrmOfferVersionsService
-  ) {}
+  constructor(@Inject(DATABASE_CONNECTION) private readonly connection: DatabaseConnection) {}
 
   async exportRates() {
-    // We want to export all active offers, their current published rates
     const rows = await this.connection.database
       .select({
         offerId: depositOffers.publicId,
         bankName: banks.name,
         productName: depositProducts.name,
-        currency: depositOfferVersions.currencyCode,
-        minAmount: depositOfferVersions.minAmount,
-        minTermDays: depositOfferVersions.minTermDays,
-        versionId: depositOfferVersions.id,
+        version: depositOfferVersions
       })
       .from(depositOffers)
       .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
@@ -41,9 +32,9 @@ export class CrmOffersSyncService {
       )
       .where(and(isNull(depositOffers.archivedAt), isNull(depositProducts.archivedAt)));
 
-    if (rows.length === 0) return [];
+    if (rows.length === 0) return { _comments: {}, items: [] };
 
-    const versionIds = rows.map(r => r.versionId);
+    const versionIds = rows.map((r: any) => r.version.id);
     
     const bands = await this.connection.database
       .select()
@@ -60,27 +51,114 @@ export class CrmOffersSyncService {
         termToDays: b.termToDays,
         rate: b.nominalRate,
         rateKind: b.rateKind,
-        conditionGroup: b.conditionGroup
+        conditionGroup: b.conditionGroup,
+        pensionAllClients: b.pensionAllClients,
+        displayPriority: b.displayPriority,
       });
       bandsByVersion.set(b.offerVersionId, list);
     }
 
-    return rows.map(r => ({
-      offerId: r.offerId,
-      bankName: r.bankName,
-      productName: r.productName,
-      currency: r.currency,
-      minAmount: r.minAmount,
-      minTermDays: r.minTermDays,
-      rateBands: bandsByVersion.get(r.versionId) ?? []
-    }));
+    const items = rows.map((r: any) => {
+      const v = r.version;
+      return {
+        offerId: r.offerId,
+        bankName: r.bankName,
+        productName: r.productName,
+        currencyCode: v.currencyCode,
+        minAmount: v.minAmount,
+        minAmountOffline: v.minAmountOffline,
+        maxAmount: v.maxAmount,
+        minTermDays: v.minTermDays,
+        maxTermDays: v.maxTermDays,
+        openingChannel: v.openingChannel,
+        residentOnly: v.residentOnly,
+        allRegions: v.allRegions,
+        interestPaymentFrequency: v.interestPaymentFrequency,
+        capitalizationAvailable: v.capitalizationAvailable,
+        replenishmentAvailable: v.replenishmentAvailable,
+        partialWithdrawalAvailable: v.partialWithdrawalAvailable,
+        autoRenewalAvailable: v.autoRenewalAvailable,
+        earlyTerminationRule: v.earlyTerminationRule,
+        earlyTerminationRate: v.earlyTerminationRate,
+        earlyTerminationText: v.earlyTerminationText,
+        premium: v.premium,
+        premiumOnly: v.premiumOnly,
+        showEffectiveRate: v.showEffectiveRate,
+        replenishmentConditionText: v.replenishmentConditionText,
+        partialWithdrawalConditionText: v.partialWithdrawalConditionText,
+        capitalizationConditionText: v.capitalizationConditionText,
+        autoRenewalConditionText: v.autoRenewalConditionText,
+        replenishmentHasAddl: v.replenishmentHasAddl,
+        partialWithdrawalHasAddl: v.partialWithdrawalHasAddl,
+        capitalizationHasAddl: v.capitalizationHasAddl,
+        autoRenewalHasAddl: v.autoRenewalHasAddl,
+        capitalizationInterval: v.capitalizationInterval,
+        includeCapitalizationInRate: v.includeCapitalizationInRate,
+        salaryClientsAllowed: v.salaryClientsAllowed,
+        pensionersAllowed: v.pensionersAllowed,
+        specialConditions: v.specialConditions,
+        extraConditions: v.extraConditions,
+        productLinks: v.productLinks,
+        sourceUrl: v.sourceUrl,
+        sourceCheckedAt: v.sourceCheckedAt,
+        rateBands: bandsByVersion.get(v.id) ?? []
+      };
+    });
+
+    return {
+      _comments: {
+        offerId: "Уникальный ID вклада (не изменять при обновлении)",
+        bankName: "Название банка",
+        productName: "Название продукта",
+        currencyCode: "Код валюты (RUB, USD, EUR)",
+        minAmount: "Минимальная сумма вклада",
+        minAmountOffline: "Минимальная сумма при открытии оффлайн (через отделение)",
+        maxAmount: "Максимальная сумма вклада (null если нет лимита)",
+        minTermDays: "Минимальный срок в днях",
+        maxTermDays: "Максимальный срок в днях",
+        openingChannel: "Канал открытия (online, branch, all)",
+        residentOnly: "Только для резидентов (true/false)",
+        allRegions: "Доступно во всех регионах (true/false)",
+        interestPaymentFrequency: "Частота выплаты процентов (end_of_term, monthly, daily, etc.)",
+        capitalizationAvailable: "Доступна ли капитализация (true/false)",
+        replenishmentAvailable: "Доступно ли пополнение (true/false)",
+        partialWithdrawalAvailable: "Доступно ли частичное снятие (true/false)",
+        autoRenewalAvailable: "Доступно ли автопродление (true/false)",
+        earlyTerminationRule: "Правило досрочного расторжения (not_allowed, demand_rate, etc.)",
+        earlyTerminationRate: "Ставка досрочного расторжения",
+        earlyTerminationText: "Текст условий досрочного расторжения",
+        premium: "Отображать как премиум",
+        premiumOnly: "Только для премиум клиентов",
+        showEffectiveRate: "Показывать эффективную ставку",
+        replenishmentConditionText: "Текст условий пополнения",
+        partialWithdrawalConditionText: "Текст условий частичного снятия",
+        capitalizationConditionText: "Текст условий капитализации",
+        autoRenewalConditionText: "Текст условий автопродления",
+        replenishmentHasAddl: "Есть ли доп. условия пополнения (true/false)",
+        partialWithdrawalHasAddl: "Есть ли доп. условия снятия (true/false)",
+        capitalizationHasAddl: "Есть ли доп. условия капитализации (true/false)",
+        autoRenewalHasAddl: "Есть ли доп. условия автопродления (true/false)",
+        capitalizationInterval: "Интервал капитализации в месяцах (по умолчанию 1)",
+        includeCapitalizationInRate: "Включена ли капитализация в ставку (true/false)",
+        salaryClientsAllowed: "Доступно зарплатным клиентам (true/false)",
+        pensionersAllowed: "Доступно пенсионерам (true/false)",
+        specialConditions: "Особые условия (текст)",
+        extraConditions: "Дополнительные условия (JSON)",
+        productLinks: "Массив ссылок на продукт (JSON)",
+        sourceUrl: "Ссылка на страницу банка с тарифом",
+        sourceCheckedAt: "Дата последней проверки тарифа на сайте",
+        rateBands: "Массив ставок: amountFrom, amountTo, termFromDays, termToDays, rate, rateKind, conditionGroup, pensionAllClients"
+      },
+      items
+    };
   }
 
   async importRates(data: any, auth: any) {
-    return this.connection.database.transaction(async (tx) => {
+    return this.connection.database.transaction(async (tx: any) => {
       try {
         let updatedCount = 0;
         const items = Array.isArray(data) ? data : (data?.items ?? []);
+        
         for (const item of items) {
           if (!item.offerId || !Array.isArray(item.rateBands) || item.rateBands.length === 0) continue;
 
@@ -167,7 +245,7 @@ export class CrmOffersSyncService {
 
               return {
                 offerVersionId: targetVersion!.id,
-                currencyCode: currentVersion.currencyCode,
+                currencyCode: item.currencyCode ?? currentVersion.currencyCode,
                 amountFrom,
                 amountTo: finalAmountTo,
                 termFromDays: termFrom,
@@ -175,10 +253,48 @@ export class CrmOffersSyncService {
                 nominalRate,
                 rateKind: band.rateKind ?? "base",
                 conditionGroup: band.conditionGroup ?? null,
-                displayPriority: 0
+                pensionAllClients: typeof band.pensionAllClients === 'boolean' ? band.pensionAllClients : true,
+                displayPriority: typeof band.displayPriority === 'number' ? band.displayPriority : 0,
               };
             })
           );
+
+          // Build the updated payload for depositOfferVersions
+          const payload: any = {
+             publicationStatus: "draft", 
+             revision: sql`${depositOfferVersions.revision} + 1`,
+             updatedAt: new Date(), 
+             updatedBy: auth.user.id 
+          };
+
+          const fields = [
+            'currencyCode', 'minAmount', 'minAmountOffline', 'maxAmount', 'minTermDays', 'maxTermDays',
+            'openingChannel', 'residentOnly', 'allRegions', 'interestPaymentFrequency',
+            'capitalizationAvailable', 'replenishmentAvailable', 'partialWithdrawalAvailable',
+            'autoRenewalAvailable', 'earlyTerminationRule', 'earlyTerminationRate', 'earlyTerminationText',
+            'premium', 'premiumOnly', 'showEffectiveRate',
+            'replenishmentConditionText', 'partialWithdrawalConditionText', 'capitalizationConditionText',
+            'autoRenewalConditionText', 'replenishmentHasAddl', 'partialWithdrawalHasAddl',
+            'capitalizationHasAddl', 'autoRenewalHasAddl', 'capitalizationInterval',
+            'includeCapitalizationInRate', 'salaryClientsAllowed', 'pensionersAllowed',
+            'specialConditions', 'extraConditions', 'productLinks', 'sourceUrl', 'sourceCheckedAt'
+          ];
+
+          for (const field of fields) {
+            if (item[field] !== undefined) {
+              if (field === 'sourceCheckedAt' && item[field]) {
+                payload[field] = new Date(item[field]);
+              } else {
+                payload[field] = item[field];
+              }
+            }
+          }
+
+          // Update the draft with the new parameters
+          await tx
+            .update(depositOfferVersions)
+            .set(payload)
+            .where(eq(depositOfferVersions.id, targetVersion.id));
 
           const now = new Date();
           let archiveValidTo = now;
@@ -210,8 +326,6 @@ export class CrmOffersSyncService {
                validTo: null,
                publishedAt: now,
                publishedBy: auth.user.id,
-               sourceUrl: targetVersion.sourceUrl || currentVersion.sourceUrl || "https://procentplus.ru",
-               sourceCheckedAt: now,
                revision: sql`${depositOfferVersions.revision} + 1`,
                updatedAt: now, 
                updatedBy: auth.user.id 
