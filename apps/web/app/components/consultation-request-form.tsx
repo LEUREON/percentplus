@@ -283,7 +283,7 @@ export function ConsultationRequestForm({
           onClick={() => setAccepted(null)}
           type="button"
           size="lg"
-          className="consultation-form__submit"
+          className="w-full mt-4"
         >
           Отправить ещё
         </Button>
