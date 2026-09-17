@@ -153,11 +153,40 @@ export function ConsultationRequestForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!enabled || topics.length === 0) return;
+    if (!enabled) return;
+
+    const form = event.currentTarget;
+    const newErrors: Record<string, string> = {};
+    let isInvalid = false;
+
+    if (topics.length === 0) {
+      newErrors.topics = "Выберите хотя бы одну тему.";
+      isInvalid = true;
+    }
+
+    const elements = Array.from(form.elements) as (HTMLInputElement | HTMLTextAreaElement)[];
+    for (const el of elements) {
+      if (el.name && !el.validity.valid) {
+        isInvalid = true;
+        if (el.validity.valueMissing) {
+          newErrors[el.name] = "Обязательное поле";
+        } else if (el.validity.tooShort) {
+          newErrors[el.name] = `Минимальная длина: ${el.minLength} символов`;
+        } else {
+          newErrors[el.name] = "Некорректное значение";
+        }
+      }
+    }
+
+    if (isInvalid) {
+      setFieldErrors(newErrors);
+      return;
+    }
+
     setPending(true);
     setGlobalError(null);
     setFieldErrors({});
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(form);
     const email = optionalValue(data, "email");
     const comment = optionalValue(data, "comment");
     const desiredAmount = optionalValue(data, "desiredAmount");
@@ -247,19 +276,22 @@ export function ConsultationRequestForm({
   }
 
   return (
-    <form className="consultation-form" onSubmit={submit}>
+    <form className="consultation-form" onSubmit={submit} noValidate>
       <div className="consultation-form__heading">
         <h2>{formTitles[kind]}</h2>
         <p>{kindTitles[kind]} — специалист уточнит детали во время первого контакта.</p>
       </div>
 
-      <fieldset className="consultation-topic-picker">
-        <legend>С чем помочь</legend>
+      <fieldset className={`consultation-topic-picker ${fieldErrors.topics ? "has-error" : ""}`}>
+        <legend>С чем помочь {fieldErrors.topics && <span style={{color: "var(--critical, #e53935)"}}>*</span>}</legend>
         {options.map((option) => (
           <label key={option.value}>
             <input
               checked={topics.includes(option.value)}
-              onChange={() => toggleTopic(option.value)}
+              onChange={() => {
+                toggleTopic(option.value);
+                setFieldErrors((prev) => ({ ...prev, topics: "" }));
+              }}
               type="checkbox"
             />
             <span>
@@ -268,7 +300,13 @@ export function ConsultationRequestForm({
             </span>
           </label>
         ))}
-        {topics.length === 0 ? <em>Выберите хотя бы одну тему.</em> : null}
+        {fieldErrors.topics ? (
+          <em style={{ color: "var(--critical, #e53935)", fontStyle: "normal", fontSize: "13px", marginTop: "4px" }}>
+            {fieldErrors.topics}
+          </em>
+        ) : topics.length === 0 ? (
+          <em>Выберите хотя бы одну тему.</em>
+        ) : null}
       </fieldset>
 
       <div className="consultation-form__grid">
