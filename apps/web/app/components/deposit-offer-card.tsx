@@ -335,22 +335,22 @@ export function DepositOfferCard({
           borderColor={DEFAULT_FEATURE_BORDER}
           icon="calendar"
           label="Выплата процентов"
-          value={featureValues.interest_payment.value}
-          warning={featureValues.interest_payment.warning}
+          value={featureValues.interest_payment?.value ?? "—"}
+          warning={featureValues.interest_payment?.warning ?? false}
         />
         <DepositFeature
           borderColor={DEFAULT_FEATURE_BORDER}
           icon="plus"
           label="Пополнение"
-          value={featureValues.replenishment.value}
-          warning={featureValues.replenishment.warning}
+          value={featureValues.replenishment?.value ?? "—"}
+          warning={featureValues.replenishment?.warning ?? false}
         />
         <DepositFeature
           borderColor={DEFAULT_FEATURE_BORDER}
           icon="minus"
           label="Снятие"
-          value={featureValues.partial_withdrawal.value}
-          warning={featureValues.partial_withdrawal.warning}
+          value={featureValues.partial_withdrawal?.value ?? "—"}
+          warning={featureValues.partial_withdrawal?.warning ?? false}
         />
         <DepositMinimumFeature
           borderColor={DEFAULT_FEATURE_BORDER}

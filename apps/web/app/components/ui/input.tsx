@@ -2,7 +2,7 @@ import * as React from "react";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: React.ReactNode;
-  error?: string;
+  error?: string | false | null | undefined;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(

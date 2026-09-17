@@ -2,7 +2,7 @@ import * as React from "react";
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: React.ReactNode;
-  error?: string;
+  error?: string | false | null | undefined;
   autoResize?: boolean;
 }
 
