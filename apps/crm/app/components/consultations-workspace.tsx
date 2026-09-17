@@ -530,68 +530,68 @@ export function ConsultationsWorkspace({
   return (
     <>
       <div className="crm-content consultations-content">
-        <div style={{ display: "inline-flex", background: "var(--surface-color, #f3f4f6)", padding: "4px", borderRadius: "10px", marginBottom: "24px", border: "1px solid var(--border-color, #e5e7eb)" }}>
-          <button
-            onClick={() => { setArchivedMode(false); setKind("all"); setStatus("all"); setSearch(""); }}
-            type="button"
-            style={{ 
-              background: !archivedMode ? "#ffffff" : "transparent", 
-              border: "none", padding: "8px 20px", cursor: "pointer", 
-              fontSize: "15px", fontWeight: "600", borderRadius: "8px",
-              color: !archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
-              boxShadow: !archivedMode ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-              transition: "all 0.2s", display: "flex", alignItems: "center", gap: "8px"
-            }}
-          >
-            Активные заявки {!archivedMode && <span style={{ background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "700" }}>{visibleItems.length}</span>}
-          </button>
-          <button
-            onClick={() => { setArchivedMode(true); setKind("all"); setStatus("all"); setSearch(""); }}
-            type="button"
-            style={{ 
-              background: archivedMode ? "#ffffff" : "transparent", 
-              border: "none", padding: "8px 20px", cursor: "pointer", 
-              fontSize: "15px", fontWeight: "600", borderRadius: "8px",
-              color: archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
-              boxShadow: archivedMode ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-              transition: "all 0.2s", display: "flex", alignItems: "center", gap: "8px"
-            }}
-          >
-            Архив {archivedMode && <span style={{ background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px", fontWeight: "700" }}>{visibleItems.length}</span>}
-          </button>
-        </div>
+        
+        <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Заявки</h1>
+              <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#16a34a', fontWeight: 500 }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#16a34a' }} />
+                  {visibleItems.length} всего
+                </span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#f59e0b', fontWeight: 500 }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b' }} />
+                  {visibleSummary.unassigned} без консультанта
+                </span>
+              </div>
+            </div>
+          </div>
 
-        <div className="consultation-toolbar">
-          <label className="consultation-search">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="m15.5 15.5 4 4" />
-            </svg>
-            <span className="sr-only">Поиск заявок</span>
-            <input
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Имя, телефон или номер заявки"
-              type="search"
-              value={search}
-            />
-          </label>
-          <label className="consultation-filter">
-            <span className="sr-only">Направление</span>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', background: '#f3f4f6', padding: '4px', borderRadius: '12px' }}>
+              <button
+                onClick={() => { setArchivedMode(false); setKind("all"); setStatus("all"); setSearch(""); }}
+                style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: !archivedMode ? '#fff' : 'transparent', color: !archivedMode ? '#111' : '#6b7280', fontWeight: !archivedMode ? 600 : 500, boxShadow: !archivedMode ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+              >
+                Активные
+              </button>
+              <button
+                onClick={() => { setArchivedMode(true); setKind("all"); setStatus("all"); setSearch(""); }}
+                style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: archivedMode ? '#fff' : 'transparent', color: archivedMode ? '#111' : '#6b7280', fontWeight: archivedMode ? 600 : 500, boxShadow: archivedMode ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+              >
+                Архив
+              </button>
+            </div>
+
+            <label style={{ flexGrow: 1, position: 'relative', minWidth: '300px' }}>
+              <span aria-hidden="true" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '20px' }}>⌕</span>
+              <input
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Имя, телефон или номер заявки"
+                type="search"
+                value={search}
+                style={{ width: '100%', padding: '14px 16px 14px 46px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', transition: 'all 0.2s' }}
+                onFocus={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#16a34a'; e.currentTarget.style.boxShadow = '0 0 0 4px rgba(22, 163, 74, 0.1)'; }}
+                onBlur={(e) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.boxShadow = 'none'; }}
+              />
+            </label>
+
             <select
               onChange={(event) => void loadKind(event.target.value as KindFilter)}
               value={kind}
+              style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', cursor: 'pointer' }}
             >
               <option value="all">Все направления</option>
               <option value="financial_selection">Финансовый подбор</option>
               <option value="financial">Финансовые консультации</option>
               <option value="legal">Юридические консультации</option>
             </select>
-          </label>
-          <label className="consultation-filter">
-            <span className="sr-only">Статус</span>
+
             <select
               onChange={(event) => loadStatus(event.target.value as StatusFilter)}
               value={status}
+              style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', cursor: 'pointer' }}
             >
               <option value="all">Все заявки</option>
               <option value="new">Новый</option>
@@ -600,11 +600,7 @@ export function ConsultationsWorkspace({
               <option value="completed">Выполнен</option>
               <option value="declined">Отказ</option>
             </select>
-          </label>
-
-          <p>
-            Без консультанта: <strong>{visibleSummary.unassigned}</strong>
-          </p>
+          </div>
         </div>
 
         {error === null ? null : (
