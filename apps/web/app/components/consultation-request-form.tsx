@@ -285,7 +285,8 @@ export function ConsultationRequestForm({
           type="button"
           style={{ borderRadius: "8px", height: "44px", marginTop: "8px" }}
         >
-          Отправить ещё
+          <SystemIcon name="refresh" />
+          <span>Отправить ещё</span>
         </button>
       </div>
     );
