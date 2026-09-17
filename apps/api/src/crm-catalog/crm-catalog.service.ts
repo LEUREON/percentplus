@@ -681,7 +681,7 @@ export class CrmCatalogService {
         .where(
           and(eq(sql`id`, before.product.id), eq(sql`revision`, revision))
         )
-        .returning({ id: depositProducts.id });
+        .returning({ id: sql`id` });
       if (deleted[0] === undefined) {
         throw new ConflictException("The deposit product was changed by another user.");
       }
