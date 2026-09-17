@@ -141,7 +141,8 @@ export function ConsultationRequestForm({
   const [contactMethod, setContactMethod] = useState<"email" | "phone">("phone");
   const [phone, setPhone] = useState("+7");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [accepted, setAccepted] = useState<ConsultationAcceptedResponse | null>(null);
 
   function toggleTopic(topic: ConsultationTopic) {
@@ -154,7 +155,8 @@ export function ConsultationRequestForm({
     event.preventDefault();
     if (!enabled || topics.length === 0) return;
     setPending(true);
-    setError(null);
+    setGlobalError(null);
+    setFieldErrors({});
     const data = new FormData(event.currentTarget);
     const email = optionalValue(data, "email");
     const comment = optionalValue(data, "comment");
@@ -203,7 +205,13 @@ export function ConsultationRequestForm({
       );
       setAccepted(response);
     } catch (reason) {
-      setError(errorMessage(reason));
+      const msg = errorMessage(reason);
+      if (msg.includes("телефон")) setFieldErrors({ phone: msg });
+      else if (msg.toLowerCase().includes("email")) setFieldErrors({ email: msg });
+      else if (msg.includes("тему")) setFieldErrors({ topics: msg });
+      else if (msg.includes("персональных")) setFieldErrors({ requiredConsent: msg });
+      else if (msg.includes("name")) setFieldErrors({ name: msg });
+      else setGlobalError(msg);
     } finally {
       setPending(false);
     }
@@ -264,7 +272,7 @@ export function ConsultationRequestForm({
       </fieldset>
 
       <div className="consultation-form__grid">
-        <Input label="Имя" autoComplete="name" maxLength={200} name="name" required type="text" />
+        <Input label="Имя" autoComplete="name" maxLength={200} name="name" required type="text" error={fieldErrors.name} />
         <Input
           label="Телефон"
           autoComplete="tel"
@@ -286,6 +294,7 @@ export function ConsultationRequestForm({
           required
           type="tel"
           value={phone}
+          error={fieldErrors.phone}
         />
         <div className="consultation-form__field">
           <span>Как связаться</span>
@@ -306,6 +315,7 @@ export function ConsultationRequestForm({
           name="email"
           required={contactMethod === "email"}
           type="email"
+          error={fieldErrors.email}
         />
         <div className="consultation-form__wide">
           <Input
@@ -359,22 +369,24 @@ export function ConsultationRequestForm({
             required={requiresQuestion}
             rows={5}
             autoResize={false}
+            error={fieldErrors.comment}
           />
         </div>
       </div>
 
       <div className="consultation-consents">
-        <label>
+        <label className={fieldErrors.requiredConsent ? "has-error" : ""}>
           <input name="requiredConsent" required type="checkbox" />
           <span>
             Я согласен на <Link href="/privacy" target="_blank" rel="noopener noreferrer">обработку персональных данных</Link> и связь по заявке.
+            {fieldErrors.requiredConsent && <small style={{ display: "block", color: "var(--critical, #e53935)", marginTop: "4px" }}>{fieldErrors.requiredConsent}</small>}
           </span>
         </label>
       </div>
 
-      {error === null ? null : (
+      {globalError === null ? null : (
         <div className="consultation-form__error" role="alert">
-          {error}
+          {globalError}
         </div>
       )}
       

@@ -1,7 +1,7 @@
 import * as React from "react";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label?: string;
+  label?: React.ReactNode;
   error?: string;
 }
 
@@ -9,7 +9,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className = "", label, error, ...props }, ref) => {
     return (
       <label className={`form-field${error ? " has-error" : ""} ${className}`.trim()}>
-        {label ? <span>{label}</span> : null}
+        {label ? (
+          <span>
+            {label}
+            {props.required && <span style={{ color: "var(--critical, #e53935)", marginLeft: "4px" }}>*</span>}
+          </span>
+        ) : null}
         <span className="selection-control selection-control-field field-shell" data-selected="false">
           <input ref={ref} {...props} />
         </span>

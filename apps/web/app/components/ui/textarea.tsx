@@ -1,7 +1,7 @@
 import * as React from "react";
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
-  label?: string;
+  label?: React.ReactNode;
   error?: string;
   autoResize?: boolean;
 }
@@ -20,14 +20,19 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
 
     return (
       <label className={`ui-field ${className}`.trim()}>
-        {label && <span className="ui-field__label">{label}</span>}
+        {label && (
+          <span className="ui-field__label">
+            {label}
+            {props.required && <span style={{ color: "var(--critical, #e53935)", marginLeft: "4px" }}>*</span>}
+          </span>
+        )}
         <textarea
           className={`ui-textarea ${error ? "ui-textarea--error" : ""}`}
           ref={ref}
           onInput={handleInput}
           {...props}
         />
-        {error && <span className="ui-field__error">{error}</span>}
+        {error && <span className="ui-field__error" style={{ color: "var(--critical, #e53935)", fontSize: "12px", marginTop: "4px" }}>{error}</span>}
       </label>
     );
   }

@@ -516,7 +516,8 @@
 .consultation-v2-intake .site-select__trigger:focus-visible,
 .consultation-v2-intake .ui-textarea:focus {
   border-color: var(--consultation-green);
-  box-shadow: 0 0 0 3px rgba(13, 143, 44, 0.1);
+  box-shadow: none;
+  outline: none;
 }
 
 .consultation-v2-intake .consultation-form__wide {
@@ -755,4 +756,18 @@
 
 .consultation-v2-intake .consultation-success strong {
   color: var(--foreground);
+}
+
+.consultation-v2-intake .has-error .selection-control-field,
+.consultation-v2-intake .ui-textarea--error {
+  border-color: var(--critical, #e53935) !important;
+  box-shadow: none !important;
+}
+
+.consultation-v2-intake .has-error small,
+.consultation-v2-intake .ui-field__error {
+  color: var(--critical, #e53935) !important;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 6px;
 }
