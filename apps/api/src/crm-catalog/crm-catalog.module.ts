@@ -7,14 +7,17 @@ import {
   CrmDepositProductController,
 } from "./crm-catalog.controller.js";
 import { CrmCatalogService } from "./crm-catalog.service.js";
+import { CrmBanksSyncController } from "./crm-banks-sync.controller.js";
+import { CrmBanksSyncService } from "./crm-banks-sync.service.js";
 
 @Module({
   controllers: [
     BankLogoController,
     CrmBankController,
     CrmDepositProductController,
-    ],
+    CrmBanksSyncController,
+  ],
   imports: [AuthModule],
-  providers: [CrmCatalogService]
+  providers: [CrmCatalogService, CrmBanksSyncService]
 })
 export class CrmCatalogModule {}

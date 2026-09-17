@@ -571,6 +571,45 @@ export function BanksWorkspace({
     );
   }, [banks, query]);
 
+  
+  const handleExportBanks = async () => {
+    try {
+      const res = await apiRequest("/crm/banks-sync/export", { method: "GET" }, csrfToken);
+      const blob = new Blob([JSON.stringify(res, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "banks.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError("Ошибка экспорта: " + err.message);
+    }
+  };
+
+  const handleImportBanks = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "application/json";
+    input.onchange = async (e: any) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const res = await apiRequest("/crm/banks-sync/import", {
+          method: "POST",
+          body: JSON.stringify(data)
+        }, csrfToken) as any;
+        setNotice(`Импорт завершен! Создано: ${res.createdCount}, Обновлено: ${res.updatedCount}`);
+        await loadBanks(); // refresh list
+      } catch (err: any) {
+        setError("Ошибка импорта: " + err.message);
+      }
+    };
+    input.click();
+  };
+
   const summary = useMemo(
     () => ({
       active: banks.filter((bank) => bank.status === "active").length,
@@ -612,7 +651,7 @@ export function BanksWorkspace({
 
   if (editor !== null) {
     return (
-      <div className="crm-content catalog-admin-content">
+      <div className="crm-content catalog-admin-content" style={{ padding: '32px 40px', background: '#f9fafb', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <BankEditor
           bank={editor === "new" ? null : editor}
           csrfToken={csrfToken}
@@ -628,43 +667,76 @@ export function BanksWorkspace({
   }
 
   return (
-    <div className="crm-content catalog-admin-content">
-      <div className="catalog-admin-toolbar bank-admin-toolbar">
-        <div>
-          <p>
-            Банков: {banks.length} <span>•</span> Активных: {summary.active} <span>•</span>{" "}
-            Черновиков: {summary.drafts} <span>•</span> Вкладов: {summary.deposits}
-          </p>
-          <label className="bank-admin-search">
-            <span aria-hidden="true">⌕</span>
+    <div className="crm-content catalog-admin-content" style={{ padding: '32px 40px', background: '#f9fafb', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      
+      {/* ── HEADER & SEARCH ── */}
+      <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Банки</h1>
+            <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#16a34a', fontWeight: 500 }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#16a34a' }} />
+                {summary.active} опубликовано
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', color: '#f59e0b', fontWeight: 500 }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b' }} />
+                {summary.drafts} черновиков
+              </span>
+            </div>
+          </div>
+          
+          <div style={{ display: 'flex', gap: '12px' }}>
+            {canWrite && (
+              <button
+                className="secondary-button"
+                onClick={handleExportBanks}
+                type="button"
+                style={{ padding: '10px 16px', borderRadius: '12px', background: '#f3f4f6', border: 'none', fontWeight: 500, display: 'flex', gap: '8px', alignItems: 'center' }}
+              >
+                Экспорт
+              </button>
+            )}
+            {canWrite && (
+              <button
+                className="secondary-button"
+                onClick={handleImportBanks}
+                type="button"
+                style={{ padding: '10px 16px', borderRadius: '12px', background: '#f3f4f6', border: 'none', fontWeight: 500, display: 'flex', gap: '8px', alignItems: 'center' }}
+              >
+                Импорт
+              </button>
+            )}
+            {canWrite && (
+              <button
+                className="primary-button"
+                onClick={() => showEditor("new")}
+                type="button"
+                style={{ padding: '10px 24px', borderRadius: '12px', fontWeight: 600, display: 'flex', gap: '8px', alignItems: 'center', boxShadow: '0 4px 12px rgba(22, 163, 74, 0.2)' }}
+              >
+                <span style={{ fontSize: '18px' }}>＋</span> Добавить банк
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ flexGrow: 1, position: 'relative', minWidth: '300px' }}>
+            <span aria-hidden="true" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '20px' }}>⌕</span>
             <input
               aria-label="Поиск банков"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Название"
               type="search"
               value={query}
+              style={{ width: '100%', padding: '14px 16px 14px 46px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', transition: 'all 0.2s' }}
+              onFocus={(e) => { e.currentTarget.style.background = '#fff'; e.currentTarget.style.borderColor = '#16a34a'; e.currentTarget.style.boxShadow = '0 0 0 4px rgba(22, 163, 74, 0.1)'; }}
+              onBlur={(e) => { e.currentTarget.style.background = '#f9fafb'; e.currentTarget.style.borderColor = '#e5e7eb'; e.currentTarget.style.boxShadow = 'none'; }}
             />
           </label>
         </div>
-        {canWrite ? (
-          <button
-            className="primary-button"
-            onClick={() => showEditor("new")}
-            style={{
-              padding: "0 24px",
-              minHeight: "46px",
-              fontSize: "14px",
-              borderRadius: "24px",
-              boxShadow: "0 4px 12px rgba(88,167,107,0.2)"
-            }}
-            type="button"
-          >
-            ＋ Добавить банк
-          </button>
-        ) : null}
       </div>
-
-      {notice === null ? null : (
+{notice === null ? null : (
         <div className="page-message" role="status">
           {notice}
           <button aria-label="Закрыть" onClick={() => setNotice(null)} type="button">
