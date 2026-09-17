@@ -440,7 +440,7 @@ export class CrmCatalogService {
     auth: CrmAuthContext,
     metadata: MutationMetadata
   ): Promise<CrmBank> {
-    const before = await this.findBank(publicId);
+    const before = await this.findBank(publicId, true);
 
     if (before === undefined) {
       throw new NotFoundException("Bank was not found.");
@@ -495,7 +495,7 @@ export class CrmCatalogService {
     auth: CrmAuthContext,
     metadata: MutationMetadata
   ): Promise<void> {
-    const before = await this.findBank(publicId);
+    const before = await this.findBank(publicId, true);
 
     if (before === undefined) {
       throw new NotFoundException("Bank was not found.");
@@ -521,16 +521,13 @@ export class CrmCatalogService {
         userAgent: metadata.userAgent
       });
 
-      const rows = await transaction
-        .delete(banks)
-        .where(
-          and(eq(banks.publicId, publicId), eq(banks.revision, revision), isNotNull(banks.archivedAt))
-        )
-        .returning({ id: banks.id });
-
-      if (rows.length === 0) {
+      if (before.revision !== revision) {
         throw new ConflictException("Optimistic lock failed.");
       }
+
+      await transaction.execute(
+        sql`DELETE FROM "catalog"."bank" WHERE "id" = ${before.id}`
+      );
     });
   }
 
@@ -820,11 +817,11 @@ export class CrmCatalogService {
     });
   }
 
-  private async findBank(publicId: string): Promise<typeof banks.$inferSelect | undefined> {
+  private async findBank(publicId: string, includeArchived = false): Promise<typeof banks.$inferSelect | undefined> {
     const rows = await this.connection.database
       .select()
       .from(banks)
-      .where(and(eq(banks.publicId, publicId), isNull(banks.archivedAt)))
+      .where(and(eq(banks.publicId, publicId), includeArchived ? undefined : isNull(banks.archivedAt)))
       .limit(1);
 
     return rows[0];
