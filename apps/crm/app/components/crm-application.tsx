@@ -20,6 +20,7 @@ import { BanksWorkspace } from "./banks-workspace";
 import { CatalogProductsWorkspace } from "./catalog-products-workspace";
 import { ConsultationsWorkspace } from "./consultations-workspace";
 import { SettingsWorkspace } from "./settings-workspace";
+import { FilesWorkspace } from "./files-workspace";
 
 const csrfStorageKey = "bank-scanner-crm-csrf-v1";
 
@@ -28,7 +29,7 @@ function BrandIcon() {
 }
 
 type DrawerState = { mode: "create" } | { mode: "roles"; user: CrmUserSummary } | null;
-type WorkspaceSection = "banks" | "consultations" | "products" | "settings" | "users" | "audit";
+type WorkspaceSection = "banks" | "consultations" | "products" | "files" | "settings" | "users" | "audit";
 
 import { AuditWorkspace } from "./audit-workspace";
 
@@ -74,8 +75,14 @@ const permissionGroups = [
   { prefix: "advisory.", title: "Инвестиционные рекомендации" }
 ] as const;
 
-function NavIcon({ name }: { name: "bank" | "briefcase" | "requests" | "settings" | "users" }) {
+function NavIcon({ name }: { name: "bank" | "briefcase" | "requests" | "settings" | "users" | "file" }) {
   const paths = {
+    file: (
+      <>
+        <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+        <polyline points="13 2 13 9 20 9"></polyline>
+      </>
+    ),
     bank: <path d="M3 10h18M5 10V20m4-10V20m6-10V20m4-10V20M3 20h18M12 3 3 8h18Z" />,
     briefcase: <path d="M8 7V5h8v2m-13 4h18v9H3Zm0 0V8h18v3m-11 4h4" />,
     requests: (
@@ -930,6 +937,17 @@ export function CrmApplication() {
             <span>Банки</span>
           </button>
 
+          <button
+            aria-current={activeSection === "files" ? "page" : undefined}
+            className={`sidebar__item${activeSection === "files" ? " sidebar__item--active" : ""}`}
+            onClick={() => { setDrawer(null); setActiveSection("files"); setSidebarOpen(false); }}
+            type="button"
+          >
+            <NavIcon name="file" />
+            <span>Файлы</span>
+          </button>
+
+
           {canReadConsultations ? (
             <button
               aria-current={activeSection === "consultations" ? "page" : undefined}
@@ -1055,6 +1073,8 @@ export function CrmApplication() {
           <ConsultationsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         ) : activeSection === "settings" ? (
           <SettingsWorkspace csrfToken={csrfToken!} />
+        ) : activeSection === "files" ? (
+          <FilesWorkspace />
         ) : activeSection === "audit" ? (
           <AuditWorkspace csrfToken={csrfToken!} />
         ) : (

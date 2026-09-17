@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CrmBankLogoFile, CrmListResponse } from "@bank-scanner/contracts/crm-catalog";
+import { apiRequest } from "../lib/api";
+
+function formatBytes(bytes: number) {
+  if (bytes === 0) return "0 Б";
+  const k = 1024;
+  const sizes = ["Б", "КБ", "МБ", "ГБ"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
+export function FilesWorkspace() {
+  const [files, setFiles] = useState<CrmBankLogoFile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadFiles = useCallback(async () => {
+    try {
+      const res = await apiRequest<CrmListResponse<CrmBankLogoFile>>(`/crm/bank-logos${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+      setFiles(res.items);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [query]);
+
+  useEffect(() => {
+    void loadFiles();
+  }, [loadFiles]);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setLoading(true);
+      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
+      const buffer = await file.arrayBuffer();
+      const base64 = Buffer.from(buffer).toString("base64");
+      await apiRequest(
+        "/crm/bank-logos",
+        {
+          body: JSON.stringify({
+            dataBase64: base64,
+            mimeType: file.type,
+            fileName: file.name
+          }),
+          method: "POST"
+        },
+        res.csrfToken
+      );
+      await loadFiles();
+    } catch (err: any) {
+      alert("Ошибка загрузки: " + err.message);
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (publicId: string) => {
+    if (!confirm("Удалить этот файл навсегда?")) return;
+    try {
+      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
+      await apiRequest(
+        `/crm/bank-logos/${publicId}`,
+        { method: "DELETE" },
+        res.csrfToken
+      );
+      await loadFiles();
+    } catch (err: any) {
+      alert("Ошибка удаления: " + err.message);
+    }
+  };
+
+  const handleRename = async (publicId: string, currentName: string) => {
+    const newName = prompt("Новое имя файла:", currentName);
+    if (!newName || newName === currentName) return;
+    try {
+      const res = await apiRequest<{ csrfToken: string }>("/auth/csrf-token");
+      await apiRequest(
+        `/crm/bank-logos/${publicId}`,
+        {
+          body: JSON.stringify({ originalName: newName }),
+          method: "PATCH"
+        },
+        res.csrfToken
+      );
+      await loadFiles();
+    } catch (err: any) {
+      alert("Ошибка переименования: " + err.message);
+    }
+  };
+
+  return (
+    <div className="crm-content catalog-admin-content" style={{ padding: '32px 40px', background: '#f9fafb', minHeight: '100vh', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>Менеджер файлов</h1>
+            <span style={{ fontSize: '14px', color: '#6b7280' }}>Всего файлов: {files.length}</span>
+          </div>
+          
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <input type="file" ref={fileInputRef} style={{ display: 'none' }} accept="image/png, image/webp" onChange={handleUpload} />
+            <button
+              className="primary-button"
+              onClick={() => fileInputRef.current?.click()}
+              type="button"
+            >
+              Загрузить логотип
+            </button>
+          </div>
+        </div>
+
+        <div style={{ position: 'relative' }}>
+          <input
+            placeholder="Поиск по названию..."
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ width: '100%', padding: '12px 16px 12px 42px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', background: '#f9fafb', outline: 'none', transition: 'all 0.2s' }}
+          />
+          <svg style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', opacity: 0.4 }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
+        {loading && files.length === 0 ? (
+          <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '40px', color: '#6b7280' }}>Загрузка...</div>
+        ) : files.length === 0 ? (
+          <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '40px', color: '#6b7280' }}>Файлы не найдены</div>
+        ) : (
+          files.map((file) => (
+            <article key={file.publicId} style={{ background: '#fff', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.03)', border: '1px solid #f3f4f6', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ height: '140px', background: '#f9fafb', display: 'flex', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid #f3f4f6', padding: '16px' }}>
+                <img src={`/media/bank-logos/${file.publicId}`} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+              </div>
+              <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', flexGrow: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: '14px', wordBreak: 'break-all', lineHeight: 1.3 }}>{file.originalName}</div>
+                <div style={{ fontSize: '12px', color: '#6b7280', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span>{file.width} × {file.height} px • {formatBytes(file.byteSize)}</span>
+                  <span>{new Date(file.createdAt).toLocaleDateString('ru-RU')}</span>
+                </div>
+                {file.relatedBanks && file.relatedBanks.length > 0 && (
+                  <div style={{ fontSize: '12px', background: '#f0fdf4', color: '#16a34a', padding: '4px 8px', borderRadius: '6px', alignSelf: 'flex-start', marginTop: '4px' }}>
+                    Используется: {file.relatedBanks.join(', ')}
+                  </div>
+                )}
+              </div>
+              <div style={{ padding: '12px 16px', background: '#f9fafb', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between' }}>
+                <button
+                  type="button"
+                  onClick={() => handleRename(file.publicId, file.originalName)}
+                  style={{ fontSize: '13px', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: '6px' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#eff6ff'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                >
+                  Переименовать
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(file.publicId)}
+                  style={{ fontSize: '13px', color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 8px', borderRadius: '6px' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#fef2f2'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                >
+                  Удалить
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

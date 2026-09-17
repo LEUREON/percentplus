@@ -135,3 +135,14 @@ export interface CrmDepositOfferVersion {
   pensionersAllowed: boolean;
   conditions: Array<{ title: string; description: string; displayPriority: number }>;
 }
+
+export interface CrmBankLogoFile {
+  publicId: string;
+  originalName: string;
+  mimeType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  createdAt: string;
+  relatedBanks: string[];
+}
