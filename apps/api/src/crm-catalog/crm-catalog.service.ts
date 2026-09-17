@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import type {
   CrmBank,
   CrmBankLogoUpload,
@@ -217,6 +217,36 @@ export class CrmCatalogService {
     };
   }
 
+  
+  async listArchivedBanks(): Promise<CrmListResponse<CrmBank>> {
+    const rows = await this.connection.database
+      .select()
+      .from(banks)
+      .where(isNotNull(banks.archivedAt))
+      .orderBy(desc(banks.updatedAt))
+      .limit(100);
+
+    if (rows.length === 0) return { items: [] };
+
+    const bankIds = rows.map(({ id }) => id);
+    const depositCounts = await this.connection.database
+        .select({ bankId: depositProducts.bankId, count: sql<number>`count(*)::integer` })
+        .from(depositProducts)
+        .where(and(inArray(depositProducts.bankId, bankIds), isNull(depositProducts.archivedAt)))
+        .groupBy(depositProducts.bankId);
+    const depositsByBank = new Map(
+      depositCounts.map(({ bankId, count }) => [bankId.toString(), count])
+    );
+    
+    return {
+      items: rows.map((bank) =>
+        bankView(bank, {
+          depositProductCount: depositsByBank.get(bank.id.toString()) ?? 0,
+        })
+      )
+    };
+  }
+
   async getBank(publicId: string): Promise<CrmBank> {
     const row = await this.findBank(publicId);
 
@@ -400,6 +430,108 @@ export class CrmCatalogService {
     }
 
     return bankView(updated, counts);
+  }
+
+  
+  
+  async restoreBank(
+    publicId: string,
+    revision: bigint,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<CrmBank> {
+    const before = await this.findBank(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Bank was not found.");
+    }
+
+    const counts = await this.countBankProducts(before.id);
+
+    const updated = await this.connection.database.transaction(async (transaction) => {
+      const rows = await transaction
+        .update(banks)
+        .set({
+          archivedAt: null,
+          revision: sql`${banks.revision} + 1`,
+          status: "draft",
+          updatedAt: new Date(),
+          updatedBy: auth.user.id
+        })
+        .where(
+          and(eq(banks.publicId, publicId), eq(banks.revision, revision), isNotNull(banks.archivedAt))
+        )
+        .returning();
+      const row = rows[0];
+
+      if (row !== undefined) {
+        await transaction.insert(auditLogs).values({
+          action: "catalog.bank.restored",
+          actorUserId: auth.user.id,
+          afterState: bankView(row, counts),
+          beforeState: bankView(before, counts),
+          entityId: row.id,
+          entityPublicId: row.publicId,
+          entityType: "catalog.bank",
+          ipAddress: metadata.ipAddress,
+          requestId: metadata.requestId,
+          userAgent: metadata.userAgent
+        });
+      }
+
+      return row;
+    });
+
+    if (updated === undefined) {
+      throw new ConflictException("The bank was changed by another user.");
+    }
+    
+    return bankView(updated, counts);
+  }
+
+  async deleteBank(
+    publicId: string,
+    revision: bigint,
+    auth: CrmAuthContext,
+    metadata: MutationMetadata
+  ): Promise<void> {
+    const before = await this.findBank(publicId);
+
+    if (before === undefined) {
+      throw new NotFoundException("Bank was not found.");
+    }
+
+    const counts = await this.countBankProducts(before.id);
+    if (counts.depositProductCount > 0) {
+      throw new ConflictException(
+        "Сначала удалите все связанные продукты банка."
+      );
+    }
+
+    await this.connection.database.transaction(async (transaction) => {
+      await transaction.insert(auditLogs).values({
+        action: "catalog.bank.deleted",
+        actorUserId: auth.user.id,
+        beforeState: bankView(before, { depositProductCount: 0 }),
+        entityId: before.id,
+        entityPublicId: before.publicId,
+        entityType: "catalog.bank",
+        ipAddress: metadata.ipAddress,
+        requestId: metadata.requestId,
+        userAgent: metadata.userAgent
+      });
+
+      const rows = await transaction
+        .delete(banks)
+        .where(
+          and(eq(banks.publicId, publicId), eq(banks.revision, revision), isNotNull(banks.archivedAt))
+        )
+        .returning({ id: banks.id });
+
+      if (rows.length === 0) {
+        throw new ConflictException("Optimistic lock failed.");
+      }
+    });
   }
 
   async listProducts(): Promise<CrmListResponse<CrmDepositProduct>> {

@@ -93,6 +93,13 @@ export class CrmBankController {
     return this.service.listBanks();
   }
 
+
+  @Get("archived")
+  @RequirePermissions("catalog.read")
+  listArchived(): Promise<CrmListResponse<CrmBank>> {
+    return this.service.listArchivedBanks();
+  }
+
   @Get(":publicId")
   @RequirePermissions("catalog.read")
   get(@Param("publicId") publicId: string): Promise<CrmBank> {
@@ -138,6 +145,41 @@ export class CrmBankController {
       metadata(request)
     );
   }
+
+  @Post(":publicId/restore")
+  @HttpCode(200)
+  @RequirePermissions("catalog.bank.write")
+  @UseGuards(CsrfGuard)
+  restore(
+    @Param("publicId") publicId: string,
+    @Body() body: unknown,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<CrmBank> {
+    return this.service.restoreBank(
+      parsePublicId(publicId),
+      parseRevisionBody(body),
+      request.crmAuth!,
+      metadata(request)
+    );
+  }
+
+  @Delete(":publicId")
+  @HttpCode(204)
+  @RequirePermissions("catalog.bank.write")
+  @UseGuards(CsrfGuard)
+  async delete(
+    @Param("publicId") publicId: string,
+    @Body() body: unknown,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<void> {
+    await this.service.deleteBank(
+      parsePublicId(publicId),
+      parseRevisionBody(body),
+      request.crmAuth!,
+      metadata(request)
+    );
+  }
+
 }
 
 @Controller("crm/deposit-products")

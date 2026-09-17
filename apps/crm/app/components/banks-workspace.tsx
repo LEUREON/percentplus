@@ -522,6 +522,9 @@ export function BanksWorkspace({
   const [editor, setEditor] = useState<CrmBank | "new" | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [currentTab, setCurrentTab] = useState<"active" | "archived">("active");
+  const [pendingRestoreId, setPendingRestoreId] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingArchiveId, setPendingArchiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -542,7 +545,8 @@ export function BanksWorkspace({
 
   useEffect(() => {
     let cancelled = false;
-    void apiRequest<CrmListResponse<CrmBank>>("/crm/banks")
+    setLoading(true);
+    void apiRequest<CrmListResponse<CrmBank>>(currentTab === "active" ? "/crm/banks" : "/crm/banks/archived")
       .then((page) => {
         if (!cancelled) setBanks(page.items);
       })
@@ -558,7 +562,7 @@ export function BanksWorkspace({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [currentTab]);
 
   const filteredBanks = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("ru-RU");
@@ -622,6 +626,46 @@ export function BanksWorkspace({
   function showEditor(bank: CrmBank | "new") {
     setEditor(bank);
     window.requestAnimationFrame(() => window.scrollTo({ behavior: "smooth", top: 0 }));
+  }
+
+  
+  async function restoreBank(bank: CrmBank) {
+    if (pendingRestoreId !== null) return;
+    setPendingRestoreId(bank.publicId);
+    setError(null);
+    try {
+      await apiRequest(
+        `/crm/banks/${bank.publicId}/restore`,
+        { body: JSON.stringify({ revision: bank.revision }), method: "POST" },
+        csrfToken
+      );
+      setNotice(`Банк «${bank.name}» восстановлен.`);
+      setBanks((current) => current.filter((b) => b.publicId !== bank.publicId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось восстановить банк.");
+    } finally {
+      setPendingRestoreId(null);
+    }
+  }
+
+  async function hardDeleteBank(bank: CrmBank) {
+    if (!window.confirm(`Вы уверены, что хотите навсегда удалить банк «${bank.name}»? Это действие нельзя отменить!`)) return;
+    if (pendingDeleteId !== null) return;
+    setPendingDeleteId(bank.publicId);
+    setError(null);
+    try {
+      await apiRequest(
+        `/crm/banks/${bank.publicId}`,
+        { body: JSON.stringify({ revision: bank.revision }), method: "DELETE" },
+        csrfToken
+      );
+      setNotice(`Банк «${bank.name}» удалён навсегда.`);
+      setBanks((current) => current.filter((b) => b.publicId !== bank.publicId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось удалить банк.");
+    } finally {
+      setPendingDeleteId(null);
+    }
   }
 
   async function archiveBank(bank: CrmBank) {
@@ -721,6 +765,21 @@ export function BanksWorkspace({
         </div>
 
         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', background: '#f3f4f6', padding: '4px', borderRadius: '12px' }}>
+            <button
+              onClick={() => setCurrentTab('active')}
+              style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: currentTab === 'active' ? '#fff' : 'transparent', color: currentTab === 'active' ? '#111' : '#6b7280', fontWeight: currentTab === 'active' ? 600 : 500, boxShadow: currentTab === 'active' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+            >
+              Активные
+            </button>
+            <button
+              onClick={() => setCurrentTab('archived')}
+              style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: currentTab === 'archived' ? '#fff' : 'transparent', color: currentTab === 'archived' ? '#111' : '#6b7280', fontWeight: currentTab === 'archived' ? 600 : 500, boxShadow: currentTab === 'archived' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+            >
+              Архив
+            </button>
+          </div>
+
           <label style={{ flexGrow: 1, position: 'relative', minWidth: '300px' }}>
             <span aria-hidden="true" style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '20px' }}>⌕</span>
             <input
@@ -791,37 +850,71 @@ export function BanksWorkspace({
                 </div>
                 <div data-label="Статус">
                   <span className={`catalog-admin-status catalog-admin-status--${bank.status}`}>
-                    {bank.status === "active" ? "Активен" : "Черновик"}
+                    {currentTab === "archived" ? "В архиве" : bank.status === "active" ? "Активен" : "Черновик"}
                   </span>
                 </div>
                 <time data-label="Обновлён" dateTime={bank.updatedAt}>
                   {formatDate(bank.updatedAt)}
                 </time>
                 <div className="bank-admin-actions">
-                  <button
-                    className="secondary-button"
-                    disabled={!canWrite}
-                    onClick={() => showEditor(bank)}
-                    type="button"
-                  >
-                    Изменить
-                  </button>
-                  {canWrite ? (
-                    <button
-                      aria-label={`Архивировать банк ${bank.name}`}
-                      className="bank-archive-button"
-                      disabled={productCount > 0 || pendingArchiveId === bank.publicId}
-                      onClick={() => void archiveBank(bank)}
-                      title={
-                        productCount > 0
-                          ? "Сначала архивируйте связанные продукты"
-                          : "Архивировать банк"
-                      }
-                      type="button"
-                    >
-                      ×
-                    </button>
-                  ) : null}
+                  {currentTab === "active" ? (
+                    <>
+                      <button
+                        className="secondary-button"
+                        disabled={!canWrite}
+                        onClick={() => showEditor(bank)}
+                        type="button"
+                      >
+                        Изменить
+                      </button>
+                      {canWrite ? (
+                        <button
+                          aria-label={`Архивировать банк ${bank.name}`}
+                          className="bank-archive-button"
+                          disabled={productCount > 0 || pendingArchiveId === bank.publicId}
+                          onClick={() => void archiveBank(bank)}
+                          title={
+                            productCount > 0
+                              ? "Сначала архивируйте связанные продукты"
+                              : "Архивировать банк"
+                          }
+                          type="button"
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      {canWrite ? (
+                        <>
+                          <button
+                            className="secondary-button"
+                            disabled={pendingRestoreId === bank.publicId}
+                            onClick={() => void restoreBank(bank)}
+                            type="button"
+                          >
+                            Восстановить
+                          </button>
+                          <button
+                            aria-label={`Удалить банк ${bank.name}`}
+                            className="bank-archive-button"
+                            disabled={productCount > 0 || pendingDeleteId === bank.publicId}
+                            onClick={() => void hardDeleteBank(bank)}
+                            title={
+                              productCount > 0
+                                ? "Сначала удалите связанные продукты"
+                                : "Удалить навсегда"
+                            }
+                            type="button"
+                            style={{ color: '#ef4444', borderColor: '#fee2e2', background: '#fef2f2' }}
+                          >
+                            ×
+                          </button>
+                        </>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               </article>
             );
