@@ -12,3 +12,23 @@ CREATE TABLE "content"."common_file" (
 ALTER TABLE "content"."common_file" ADD CONSTRAINT "common_file_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "common_file_public_id_uidx" ON "content"."common_file" USING btree ("public_id");--> statement-breakpoint
 CREATE INDEX "common_file_created_by_idx" ON "content"."common_file" USING btree ("created_by");
+DO $$
+DECLARE
+  application_role name;
+BEGIN
+  SELECT rolname
+    INTO application_role
+  FROM pg_roles
+  WHERE shobj_description(oid, 'pg_authid') = 'bank-scanner:application';
+
+  IF application_role IS NULL THEN
+    RAISE EXCEPTION
+      'Bank Scanner application role is not marked by the bootstrap script';
+  END IF;
+
+  EXECUTE format(
+    'GRANT SELECT, INSERT, UPDATE, DELETE ON content.common_file TO %I',
+    application_role
+  );
+END;
+$$;
