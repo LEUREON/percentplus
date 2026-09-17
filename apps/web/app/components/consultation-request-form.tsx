@@ -399,13 +399,12 @@ export function ConsultationRequestForm({
           <Textarea
             label={
               kind === "legal"
-                ? "Опишите ситуацию"
+                ? "Опишите ситуацию (необязательно)"
                 : kind === "financial"
-                  ? "Опишите финансовую задачу"
+                  ? "Опишите финансовую задачу (необязательно)"
                   : "Цель или пожелания (необязательно)"
             }
             maxLength={4_000}
-            minLength={requiresQuestion ? 20 : undefined}
             name="comment"
             placeholder={
               kind === "legal"
@@ -414,7 +413,6 @@ export function ConsultationRequestForm({
                   ? "Например, хочу создать резерв, сократить лишние расходы и накопить на жильё"
                   : "Например, сохранить резерв на год без высокого риска"
             }
-            required={requiresQuestion}
             rows={5}
             autoResize={false}
             error={fieldErrors.comment}

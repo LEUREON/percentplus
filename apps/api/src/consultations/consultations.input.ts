@@ -263,11 +263,6 @@ export function parsePublicConsultation(bodyValue: unknown): PublicConsultationI
   }
 
   const comment = optionalString(body, "comment", 4_000);
-  if (kind !== "financial_selection" && (comment === undefined || comment.length < 20)) {
-    return invalid(
-      'Field "comment" must contain at least 20 characters for financial and legal consultations.'
-    );
-  }
 
   const consents = record(body.consents, '"consents" field');
   exactKeys(
