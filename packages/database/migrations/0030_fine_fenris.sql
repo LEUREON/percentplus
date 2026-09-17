@@ -106,10 +106,20 @@ ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "digital_rating" in
 ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "transparency_rating" integer NOT NULL;--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "pros" text;--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD COLUMN IF NOT EXISTS "cons" text;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_condition" DROP CONSTRAINT IF EXISTS "deposit_offer_condition_offer_version_id_deposit_offer_version_id_fk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_condition" ADD CONSTRAINT "deposit_offer_condition_offer_version_id_deposit_offer_version_id_fk" FOREIGN KEY ("offer_version_id") REFERENCES "catalog"."deposit_offer_version"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "content"."bank_logo_file" DROP CONSTRAINT IF EXISTS "bank_logo_file_created_by_crm_user_id_fk";
+--> statement-breakpoint
 ALTER TABLE "content"."bank_logo_file" ADD CONSTRAINT "bank_logo_file_created_by_crm_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "content"."customer_avatar_file" DROP CONSTRAINT IF EXISTS "customer_avatar_file_customer_id_customer_account_id_fk";
+--> statement-breakpoint
 ALTER TABLE "content"."customer_avatar_file" ADD CONSTRAINT "customer_avatar_file_customer_id_customer_account_id_fk" FOREIGN KEY ("customer_id") REFERENCES "identity"."customer_account"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "content"."site_setting" DROP CONSTRAINT IF EXISTS "site_setting_updated_by_crm_user_id_fk";
+--> statement-breakpoint
 ALTER TABLE "content"."site_setting" ADD CONSTRAINT "site_setting_updated_by_crm_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_data_issue" DROP CONSTRAINT IF EXISTS "deposit_offer_data_issue_deposit_offer_id_deposit_offer_id_fk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_data_issue" ADD CONSTRAINT "deposit_offer_data_issue_deposit_offer_id_deposit_offer_id_fk" FOREIGN KEY ("deposit_offer_id") REFERENCES "catalog"."deposit_offer"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_condition_public_id_uidx" ON "catalog"."deposit_offer_condition" USING btree ("public_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "deposit_offer_condition_offer_version_id_idx" ON "catalog"."deposit_offer_condition" USING btree ("offer_version_id");--> statement-breakpoint
@@ -122,14 +132,36 @@ CREATE UNIQUE INDEX IF NOT EXISTS "site_setting_key_uidx" ON "content"."site_set
 CREATE INDEX IF NOT EXISTS "site_setting_updated_by_idx" ON "content"."site_setting" USING btree ("updated_by");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "deposit_offer_data_issue_public_id_uidx" ON "catalog"."deposit_offer_data_issue" USING btree ("public_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "deposit_offer_data_issue_offer_status_created_idx" ON "catalog"."deposit_offer_data_issue" USING btree ("deposit_offer_id","status","created_at" DESC NULLS LAST);--> statement-breakpoint
+ALTER TABLE "audit"."audit_log" DROP CONSTRAINT IF EXISTS "audit_log_actor_user_id_crm_user_id_fk";
+--> statement-breakpoint
 ALTER TABLE "audit"."audit_log" ADD CONSTRAINT "audit_log_actor_user_id_crm_user_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "consultations"."consultation_comment" DROP CONSTRAINT IF EXISTS "consultation_comment_author_user_id_crm_user_id_fk";
+--> statement-breakpoint
 ALTER TABLE "consultations"."consultation_comment" ADD CONSTRAINT "consultation_comment_author_user_id_crm_user_id_fk" FOREIGN KEY ("author_user_id") REFERENCES "identity"."crm_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "catalog"."deposit_offer_version" DROP CONSTRAINT IF EXISTS "deposit_offer_version_early_termination_rule_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."deposit_offer_version" ADD CONSTRAINT "deposit_offer_version_early_termination_rule_chk" CHECK ("catalog"."deposit_offer_version"."early_termination_rule" in ('demand_rate', 'preferential', 'custom', 'special_conditions', 'not_allowed'));--> statement-breakpoint
+ALTER TABLE "catalog"."interest_rate_band" DROP CONSTRAINT IF EXISTS "interest_rate_band_rate_kind_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."interest_rate_band" ADD CONSTRAINT "interest_rate_band_rate_kind_chk" CHECK ("catalog"."interest_rate_band"."rate_kind" in ('base', 'conditional', 'promotional', 'salary', 'pensioner'));--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_opening_rating_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_opening_rating_chk" CHECK ("catalog"."bank_review"."opening_rating" between 1 and 5);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_product_rating_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_product_rating_chk" CHECK ("catalog"."bank_review"."product_rating" between 1 and 5);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_service_rating_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_service_rating_chk" CHECK ("catalog"."bank_review"."service_rating" between 1 and 5);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_digital_rating_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_digital_rating_chk" CHECK ("catalog"."bank_review"."digital_rating" between 1 and 5);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_transparency_rating_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_transparency_rating_chk" CHECK ("catalog"."bank_review"."transparency_rating" between 1 and 5);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_pros_length_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_pros_length_chk" CHECK ("catalog"."bank_review"."pros" is null or char_length(btrim("catalog"."bank_review"."pros")) between 3 and 1000);--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review" DROP CONSTRAINT IF EXISTS "bank_review_cons_length_chk";
+--> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_cons_length_chk" CHECK ("catalog"."bank_review"."cons" is null or char_length(btrim("catalog"."bank_review"."cons")) between 3 and 1000);
