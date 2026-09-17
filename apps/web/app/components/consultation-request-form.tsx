@@ -269,7 +269,7 @@ export function ConsultationRequestForm({
     return (
       <div className="consultation-success" role="status">
         <div className="consultation-success__icon">
-          <SystemIcon name="check" size="lg" />
+          <SystemIcon name="check" size="md" />
         </div>
         <h2>Заявка принята</h2>
         <p className="consultation-success__text">
@@ -279,14 +279,14 @@ export function ConsultationRequestForm({
           <span className="consultation-success__request-label">Номер заявки</span>
           <strong className="consultation-success__request-number">{accepted.requestNumber}</strong>
         </div>
-        <Button
+        <button
+          className="bank-consultation-action"
           onClick={() => setAccepted(null)}
           type="button"
-          size="lg"
-          className="w-full mt-4"
+          style={{ borderRadius: "8px", height: "44px", marginTop: "8px" }}
         >
           Отправить ещё
-        </Button>
+        </button>
       </div>
     );
   }
@@ -449,10 +449,10 @@ export function ConsultationRequestForm({
       </div>
 
       <Button
-        className="w-full mt-4"
+        className="bank-consultation-action"
         disabled={pending || topics.length === 0}
         type="submit"
-        size="lg"
+        size="md"
       >
         {pending ? "Отправляем…" : "Отправить заявку"}
         {pending ? null : <SystemIcon name="chevronRight" size="sm" />}
