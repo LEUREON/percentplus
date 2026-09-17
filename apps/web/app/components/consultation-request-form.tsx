@@ -279,7 +279,12 @@ export function ConsultationRequestForm({
           <span className="consultation-success__request-label">Номер заявки</span>
           <strong className="consultation-success__request-number">{accepted.requestNumber}</strong>
         </div>
-        <Button onClick={() => setAccepted(null)} type="button" size="lg">
+        <Button
+          onClick={() => setAccepted(null)}
+          type="button"
+          size="lg"
+          className="consultation-form__submit"
+        >
           Отправить ещё
         </Button>
       </div>

@@ -9,8 +9,8 @@ interface Counter {
 export class ConsultationRateLimiterService {
   private readonly counters = new Map<string, Counter>();
   private readonly maximumEntries = 10_000;
-  private readonly maximumRequests = 5;
-  private readonly windowMilliseconds = 60 * 60 * 1_000;
+  private readonly maximumRequests = 3;
+  private readonly windowMilliseconds = 10 * 60 * 1_000;
 
   consume(ipAddress: string, phoneHash: string): void {
     this.consumeKey(`ip:${ipAddress}`);
