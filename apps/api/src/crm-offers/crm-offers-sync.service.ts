@@ -434,8 +434,17 @@ export class CrmOffersSyncService {
           // Make it active on the offer
           await tx
             .update(depositOffers)
-            .set({ currentPublishedVersionId: updatedVersion.id, updatedAt: now, updatedBy: auth.user.id })
+            .set({ currentPublishedVersionId: updatedVersion.id, archivedAt: null, updatedAt: now, updatedBy: auth.user.id })
             .where(eq(depositOffers.id, offer.id));
+
+          const restoredOffer = (await tx.select().from(depositOffers).where(eq(depositOffers.id, offer.id)).limit(1))[0];
+          if (restoredOffer) {
+            await tx.update(depositProducts).set({ archivedAt: null }).where(eq(depositProducts.id, restoredOffer.depositProductId));
+            const restoredProduct = (await tx.select().from(depositProducts).where(eq(depositProducts.id, restoredOffer.depositProductId)).limit(1))[0];
+            if (restoredProduct) {
+              await tx.update(banks).set({ archivedAt: null }).where(eq(banks.id, restoredProduct.bankId));
+            }
+          }
         }
         return { success: true, updatedCount, createdCount };
       } catch (err: any) {

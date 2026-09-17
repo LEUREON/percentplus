@@ -81,6 +81,7 @@ export class CrmBanksSyncService {
                 status: item.status === "active" ? "active" : "draft",
                 checkedAt: item.checkedAt ? new Date(item.checkedAt) : null,
                 revision: sql`${banks.revision} + 1`,
+                archivedAt: null,
                 updatedAt: new Date(),
                 updatedBy: auth.user.id,
               })
