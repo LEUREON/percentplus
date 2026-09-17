@@ -501,14 +501,45 @@ export class CrmCatalogService {
       throw new NotFoundException("Bank was not found.");
     }
 
-    const counts = await this.countBankProducts(before.id, true);
-    if (counts.depositProductCount > 0) {
-      throw new ConflictException(
-        "Сначала удалите все связанные продукты банка."
-      );
-    }
-
     await this.connection.database.transaction(async (transaction) => {
+      // Cascading delete for all products of this bank
+      const products = await transaction
+        .select({ id: depositProducts.id })
+        .from(depositProducts)
+        .where(eq(depositProducts.bankId, before.id));
+      const productIds = products.map(({ id }) => id);
+
+      if (productIds.length > 0) {
+        const offers = await transaction
+          .select({ id: depositOffers.id })
+          .from(depositOffers)
+          .where(inArray(depositOffers.depositProductId, productIds));
+        const offerIds = offers.map(({ id }) => id);
+
+        if (offerIds.length > 0) {
+          await transaction
+            .update(consultationRequests)
+            .set({ depositOfferId: null })
+            .where(inArray(consultationRequests.depositOfferId, offerIds));
+          
+          await transaction.execute(
+            sql`DELETE FROM "catalog"."deposit_offer_data_issue" WHERE "deposit_offer_id" IN (SELECT "id" FROM "catalog"."deposit_offer" WHERE "deposit_product_id" IN (SELECT "id" FROM "catalog"."deposit_product" WHERE "bank_id" = ${before.id}))`
+          );
+          await transaction.execute(
+            sql`UPDATE "catalog"."deposit_offer" SET "current_published_version_id" = NULL WHERE "deposit_product_id" IN (SELECT "id" FROM "catalog"."deposit_product" WHERE "bank_id" = ${before.id})`
+          );
+          await transaction.execute(
+            sql`DELETE FROM "catalog"."deposit_offer_version" WHERE "deposit_offer_id" IN (SELECT "id" FROM "catalog"."deposit_offer" WHERE "deposit_product_id" IN (SELECT "id" FROM "catalog"."deposit_product" WHERE "bank_id" = ${before.id}))`
+          );
+          await transaction.execute(
+            sql`DELETE FROM "catalog"."deposit_offer" WHERE "deposit_product_id" IN (SELECT "id" FROM "catalog"."deposit_product" WHERE "bank_id" = ${before.id})`
+          );
+        }
+
+        await transaction.execute(
+          sql`DELETE FROM "catalog"."deposit_product" WHERE "bank_id" = ${before.id}`
+        );
+      }
       await transaction.insert(auditLogs).values({
         action: "catalog.bank.deleted",
         actorUserId: auth.user.id,
