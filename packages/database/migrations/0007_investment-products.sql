@@ -1,4 +1,4 @@
-CREATE TABLE "catalog"."investment_product" (
+CREATE TABLE IF NOT EXISTS "catalog"."investment_product" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."investment_product_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"bank_id" bigint NOT NULL,
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,

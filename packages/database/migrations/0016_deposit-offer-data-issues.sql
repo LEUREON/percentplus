@@ -1,4 +1,4 @@
-CREATE TABLE "catalog"."deposit_offer_data_issue" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_data_issue" (
   "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
   "public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
   "deposit_offer_id" bigint NOT NULL,

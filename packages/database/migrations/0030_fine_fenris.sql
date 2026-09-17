@@ -1,6 +1,6 @@
 CREATE SCHEMA IF NOT EXISTS "content";
 --> statement-breakpoint
-CREATE TABLE "catalog"."deposit_offer_condition" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_condition" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_offer_condition_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"offer_version_id" bigint NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE "catalog"."deposit_offer_condition" (
 	CONSTRAINT "deposit_offer_condition_display_priority_nonnegative_chk" CHECK ("catalog"."deposit_offer_condition"."display_priority" >= 0)
 );
 --> statement-breakpoint
-CREATE TABLE "content"."bank_logo_file" (
+CREATE TABLE IF NOT EXISTS "content"."bank_logo_file" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "content"."bank_logo_file_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"original_name" text NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE "content"."bank_logo_file" (
 	CONSTRAINT "bank_logo_file_dimensions_chk" CHECK ("content"."bank_logo_file"."width" between 128 and 2048 and "content"."bank_logo_file"."height" between 128 and 2048)
 );
 --> statement-breakpoint
-CREATE TABLE "content"."customer_avatar_file" (
+CREATE TABLE IF NOT EXISTS "content"."customer_avatar_file" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "content"."customer_avatar_file_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"customer_id" bigint NOT NULL,
@@ -44,7 +44,7 @@ CREATE TABLE "content"."customer_avatar_file" (
 	CONSTRAINT "customer_avatar_file_dimensions_chk" CHECK ("content"."customer_avatar_file"."width" between 128 and 2048 and "content"."customer_avatar_file"."height" between 128 and 2048)
 );
 --> statement-breakpoint
-CREATE TABLE "content"."site_setting" (
+CREATE TABLE IF NOT EXISTS "content"."site_setting" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "content"."site_setting_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"key" text DEFAULT 'primary' NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE "content"."site_setting" (
 	CONSTRAINT "site_setting_revision_positive_chk" CHECK ("content"."site_setting"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."deposit_offer_data_issue" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_data_issue" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_offer_data_issue_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"deposit_offer_id" bigint NOT NULL,

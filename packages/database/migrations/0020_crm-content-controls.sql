@@ -1,4 +1,4 @@
-CREATE TABLE "content"."bank_logo_file" (
+CREATE TABLE IF NOT EXISTS "content"."bank_logo_file" (
   "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
   "public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
   "original_name" text NOT NULL,

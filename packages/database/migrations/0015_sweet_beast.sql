@@ -1,11 +1,11 @@
-CREATE TABLE "identity"."customer_deposit_favorite" (
+CREATE TABLE IF NOT EXISTS "identity"."customer_deposit_favorite" (
 	"customer_id" bigint NOT NULL,
 	"deposit_offer_id" bigint NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "customer_deposit_favorite_pk" PRIMARY KEY("customer_id","deposit_offer_id")
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."customer_investment_favorite" (
+CREATE TABLE IF NOT EXISTS "identity"."customer_investment_favorite" (
 	"customer_id" bigint NOT NULL,
 	"investment_product_id" bigint NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

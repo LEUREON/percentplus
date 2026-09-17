@@ -18,7 +18,7 @@ ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_pros_length_chk"
 --> statement-breakpoint
 ALTER TABLE "catalog"."bank_review" ADD CONSTRAINT "bank_review_cons_length_chk" CHECK ("catalog"."bank_review"."cons" is null or char_length(btrim("catalog"."bank_review"."cons")) between 3 and 1000);
 --> statement-breakpoint
-CREATE TABLE "catalog"."bank_complaint" (
+CREATE TABLE IF NOT EXISTS "catalog"."bank_complaint" (
   "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
   "public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
   "bank_id" bigint NOT NULL,

@@ -1,4 +1,4 @@
-CREATE TABLE "content"."site_setting" (
+CREATE TABLE IF NOT EXISTS "content"."site_setting" (
   "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
   "public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
   "key" text DEFAULT 'primary' NOT NULL,

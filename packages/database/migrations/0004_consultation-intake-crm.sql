@@ -1,6 +1,6 @@
 CREATE SCHEMA IF NOT EXISTS "consultations";
 --> statement-breakpoint
-CREATE TABLE "consultations"."consent_record" (
+CREATE TABLE IF NOT EXISTS "consultations"."consent_record" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "consultations"."consent_record_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"consultation_request_id" bigint NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE "consultations"."consent_record" (
 	CONSTRAINT "consent_record_hash_chk" CHECK ("consultations"."consent_record"."document_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
-CREATE TABLE "consultations"."consultation_comment" (
+CREATE TABLE IF NOT EXISTS "consultations"."consultation_comment" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "consultations"."consultation_comment_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"consultation_request_id" bigint NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE "consultations"."consultation_comment" (
 	CONSTRAINT "consultation_comment_body_chk" CHECK (("consultations"."consultation_comment"."anonymized_at" is null and "consultations"."consultation_comment"."body" is not null and btrim("consultations"."consultation_comment"."body") <> '') or ("consultations"."consultation_comment"."anonymized_at" is not null and "consultations"."consultation_comment"."body" is null))
 );
 --> statement-breakpoint
-CREATE TABLE "consultations"."consultation_request_topic" (
+CREATE TABLE IF NOT EXISTS "consultations"."consultation_request_topic" (
 	"consultation_request_id" bigint NOT NULL,
 	"topic_code" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE "consultations"."consultation_request_topic" (
 	CONSTRAINT "consultation_request_topic_code_chk" CHECK ("consultations"."consultation_request_topic"."topic_code" in ('deposit_selection', 'investment_products'))
 );
 --> statement-breakpoint
-CREATE TABLE "consultations"."consultation_request" (
+CREATE TABLE IF NOT EXISTS "consultations"."consultation_request" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "consultations"."consultation_request_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"deposit_offer_id" bigint,

@@ -1,4 +1,4 @@
-CREATE TABLE "catalog"."investment_product_version" (
+CREATE TABLE IF NOT EXISTS "catalog"."investment_product_version" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."investment_product_version_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"investment_product_id" bigint NOT NULL,
 	"version_number" integer NOT NULL,

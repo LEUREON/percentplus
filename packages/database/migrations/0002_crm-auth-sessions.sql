@@ -1,4 +1,4 @@
-CREATE TABLE "identity"."auth_session" (
+CREATE TABLE IF NOT EXISTS "identity"."auth_session" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."auth_session_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" bigint NOT NULL,

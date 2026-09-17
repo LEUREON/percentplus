@@ -4,7 +4,7 @@ CREATE SCHEMA IF NOT EXISTS "catalog";
 --> statement-breakpoint
 CREATE SCHEMA IF NOT EXISTS "identity";
 --> statement-breakpoint
-CREATE TABLE "audit"."audit_log" (
+CREATE TABLE IF NOT EXISTS "audit"."audit_log" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "audit"."audit_log_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"actor_user_id" bigint,
 	"action" text NOT NULL,
@@ -22,7 +22,7 @@ CREATE TABLE "audit"."audit_log" (
 	CONSTRAINT "audit_log_request_id_not_blank_chk" CHECK (btrim("audit"."audit_log"."request_id") <> '')
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."bank" (
+CREATE TABLE IF NOT EXISTS "catalog"."bank" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."bank_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"slug" text NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE "catalog"."bank" (
 	CONSTRAINT "bank_inn_format_chk" CHECK ("catalog"."bank"."inn" is null or "catalog"."bank"."inn" ~ '^(?:[0-9]{10}|[0-9]{12})$')
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."deposit_offer_version" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer_version" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_offer_version_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"deposit_offer_id" bigint NOT NULL,
 	"version_number" integer NOT NULL,
@@ -104,7 +104,7 @@ CREATE TABLE "catalog"."deposit_offer_version" (
 	CONSTRAINT "deposit_offer_version_revision_positive_chk" CHECK ("catalog"."deposit_offer_version"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."deposit_offer" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_offer" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_offer_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"deposit_product_id" bigint NOT NULL,
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -125,7 +125,7 @@ CREATE TABLE "catalog"."deposit_offer" (
 	CONSTRAINT "deposit_offer_revision_positive_chk" CHECK ("catalog"."deposit_offer"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."deposit_product" (
+CREATE TABLE IF NOT EXISTS "catalog"."deposit_product" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."deposit_product_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"bank_id" bigint NOT NULL,
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -151,7 +151,7 @@ CREATE TABLE "catalog"."deposit_product" (
 	CONSTRAINT "deposit_product_revision_positive_chk" CHECK ("catalog"."deposit_product"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."interest_rate_band" (
+CREATE TABLE IF NOT EXISTS "catalog"."interest_rate_band" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."interest_rate_band_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"offer_version_id" bigint NOT NULL,
 	"currency_code" char(3) NOT NULL,
@@ -177,7 +177,7 @@ CREATE TABLE "catalog"."interest_rate_band" (
 	CONSTRAINT "interest_rate_band_revision_positive_chk" CHECK ("catalog"."interest_rate_band"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."crm_user_role" (
+CREATE TABLE IF NOT EXISTS "identity"."crm_user_role" (
 	"user_id" bigint NOT NULL,
 	"role_id" bigint NOT NULL,
 	"granted_by" bigint,
@@ -185,7 +185,7 @@ CREATE TABLE "identity"."crm_user_role" (
 	CONSTRAINT "crm_user_role_pk" PRIMARY KEY("user_id","role_id")
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."crm_user" (
+CREATE TABLE IF NOT EXISTS "identity"."crm_user" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."crm_user_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"email" text NOT NULL,
@@ -205,7 +205,7 @@ CREATE TABLE "identity"."crm_user" (
 	CONSTRAINT "crm_user_revision_positive_chk" CHECK ("identity"."crm_user"."revision" > 0)
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."permission" (
+CREATE TABLE IF NOT EXISTS "identity"."permission" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."permission_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"code" text NOT NULL,
 	"name" text NOT NULL,
@@ -215,14 +215,14 @@ CREATE TABLE "identity"."permission" (
 	CONSTRAINT "permission_name_not_blank_chk" CHECK (btrim("identity"."permission"."name") <> '')
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."role_permission" (
+CREATE TABLE IF NOT EXISTS "identity"."role_permission" (
 	"role_id" bigint NOT NULL,
 	"permission_id" bigint NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "role_permission_pk" PRIMARY KEY("role_id","permission_id")
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."role" (
+CREATE TABLE IF NOT EXISTS "identity"."role" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."role_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"code" text NOT NULL,
 	"name" text NOT NULL,

@@ -1,4 +1,4 @@
-CREATE TABLE "identity"."customer_account" (
+CREATE TABLE IF NOT EXISTS "identity"."customer_account" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."customer_account_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"email" text NOT NULL,
@@ -14,7 +14,7 @@ CREATE TABLE "identity"."customer_account" (
 	CONSTRAINT "customer_account_status_chk" CHECK ("identity"."customer_account"."status" in ('active', 'blocked', 'archived'))
 );
 --> statement-breakpoint
-CREATE TABLE "identity"."customer_session" (
+CREATE TABLE IF NOT EXISTS "identity"."customer_session" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity"."customer_session_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"customer_id" bigint NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE "identity"."customer_session" (
 	CONSTRAINT "customer_session_expiry_chk" CHECK ("identity"."customer_session"."expires_at" > "identity"."customer_session"."created_at")
 );
 --> statement-breakpoint
-CREATE TABLE "catalog"."bank_review" (
+CREATE TABLE IF NOT EXISTS "catalog"."bank_review" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "catalog"."bank_review_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"bank_id" bigint NOT NULL,
