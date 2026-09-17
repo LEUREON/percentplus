@@ -330,9 +330,9 @@ export class CrmCatalogService {
   }
 
   async deleteCommonFile(publicId: string): Promise<void> {
-    await this.connection.database.execute(
-      sql`DELETE FROM "content"."common_file" WHERE "public_id" = ${publicId}`
-    );
+    await this.connection.database
+      .delete(commonFiles)
+      .where(eq(commonFiles.publicId, publicId));
   }
 
   async listBanks(): Promise<CrmListResponse<CrmBank>> {

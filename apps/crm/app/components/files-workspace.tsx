@@ -42,7 +42,7 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
       const buffer = await file.arrayBuffer();
       const base64 = Buffer.from(buffer).toString("base64");
       await apiRequest(
-        "/crm/bank-logos",
+        tab === "logos" ? "/crm/bank-logos" : "/crm/common-files",
         {
           body: JSON.stringify({
             dataBase64: base64,
@@ -79,7 +79,7 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
     if (!newName || newName === currentName) return;
     try {
       await apiRequest(
-        `/crm/bank-logos/${publicId}`,
+        tab === "logos" ? `/crm/bank-logos/${publicId}` : `/crm/common-files/${publicId}`,
         {
           body: JSON.stringify({ originalName: newName }),
           method: "PATCH"
