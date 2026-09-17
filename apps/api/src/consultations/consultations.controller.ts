@@ -128,10 +128,6 @@ export class CrmConsultationsController {
     );
   }
 
-  @Patch(":publicId/status")
-  @RequirePermissions("consultations.manage")
-  @UseGuards(CsrfGuard)
-  
   @Patch(":publicId/flags")
   @RequirePermissions("consultations.manage")
   @UseGuards(CsrfGuard)
@@ -147,6 +143,9 @@ export class CrmConsultationsController {
     );
   }
 
+  @Patch(":publicId/status")
+  @RequirePermissions("consultations.manage")
+  @UseGuards(CsrfGuard)
   updateStatus(
     @Param("publicId") publicId: string,
     @Body() body: unknown,
