@@ -100,10 +100,10 @@ textarea:focus-visible {
   width: 100%;
   height: 44px;
   padding: 0 12px;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   font-size: 14px;
 }
 
@@ -686,10 +686,10 @@ button.current-user:hover {
 .assignment-panel select {
   height: 40px;
   padding: 0 34px 0 11px;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
   font: inherit;
 }
@@ -968,10 +968,10 @@ button.current-user:hover {
 .schedule-form input,
 .comment-form textarea {
   width: 100%;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
 }
 .schedule-form input {
@@ -1775,10 +1775,10 @@ button.current-user:hover {
 .catalog-rate-band input,
 .catalog-rate-band select {
   width: 100%;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
   font-size: 13px;
   font-weight: 450;
@@ -2083,10 +2083,10 @@ button.current-user:hover {
 .catalog-editorial-condition textarea {
   width: 100%;
   padding: 10px 11px;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
   font-size: 13px;
   font-weight: 450;
@@ -2218,10 +2218,10 @@ button.current-user:hover {
 }
 .catalog-workflow-actions textarea {
   width: 100%;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
   font: inherit;
 }
@@ -3905,10 +3905,10 @@ textarea:focus-visible {
 .settings-field input,
 .settings-field textarea {
   width: 100%;
-  border: none;
-  background: #f1f5f3;
+  border: 1px solid #dce4df;
   border-radius: 10px;
   background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
   color: var(--text);
   font-size: 13px;
   font-weight: 450;
@@ -4424,8 +4424,7 @@ textarea:focus-visible {
   width: 100%;
   height: 42px;
   padding: 0 34px 0 11px;
-  border: none;
-  background: #f3f4f6;
+  border: 1px solid #dce4df;
   border-radius: 7px;
   background: #fff;
   color: var(--text);
@@ -4846,4 +4845,25 @@ textarea:focus-visible {
     border: none !important;
     min-width: 0 !important;
   }
+}
+
+/* Global focus state for inputs replaced with new border style */
+.catalog-editor__aside textarea:focus,
+.catalog-rate-input:focus,
+.catalog-rate-band input:focus,
+.catalog-rate-band select:focus,
+.catalog-editorial-grid textarea:focus,
+.catalog-editorial-condition input:focus,
+.catalog-editorial-condition textarea:focus,
+.catalog-workflow-actions textarea:focus,
+.settings-field input:focus,
+.settings-field textarea:focus,
+.consultation-toolbar select:focus,
+.assignment-panel select:focus,
+.schedule-form input:focus,
+.comment-form textarea:focus,
+.simple-processing-form select:focus {
+  outline: none;
+  border-color: #28a44c;
+  box-shadow: 0 0 0 3px rgba(40, 164, 76, 0.15);
 }
