@@ -530,9 +530,33 @@ export function ConsultationsWorkspace({
   return (
     <>
       <div className="crm-content consultations-content">
-        <div className="consultation-workspace-intro">
-          <p>Все обращения с сайта в одном рабочем списке.</p>
-          <strong>{visibleItems.length} заявок</strong>
+        <div style={{ display: "flex", gap: "24px", borderBottom: "1px solid var(--border-color, #e5e7eb)", marginBottom: "20px" }}>
+          <button
+            onClick={() => { setArchivedMode(false); setKind("all"); setStatus("all"); setSearch(""); }}
+            type="button"
+            style={{ 
+              background: "none", border: "none", padding: "0 0 12px 0", cursor: "pointer", 
+              fontSize: "15px", fontWeight: "600", 
+              color: !archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
+              borderBottom: !archivedMode ? "2px solid var(--primary-600, #00a843)" : "2px solid transparent",
+              transition: "all 0.2s"
+            }}
+          >
+            Активные заявки {!archivedMode && <span style={{ marginLeft: "6px", background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px" }}>{visibleItems.length}</span>}
+          </button>
+          <button
+            onClick={() => { setArchivedMode(true); setKind("all"); setStatus("all"); setSearch(""); }}
+            type="button"
+            style={{ 
+              background: "none", border: "none", padding: "0 0 12px 0", cursor: "pointer", 
+              fontSize: "15px", fontWeight: "600", 
+              color: archivedMode ? "var(--primary-600, #00a843)" : "var(--foreground-muted, #6b7280)",
+              borderBottom: archivedMode ? "2px solid var(--primary-600, #00a843)" : "2px solid transparent",
+              transition: "all 0.2s"
+            }}
+          >
+            Архив {archivedMode && <span style={{ marginLeft: "6px", background: "var(--primary-100, #e8f5ec)", color: "var(--primary-600, #00a843)", padding: "2px 8px", borderRadius: "12px", fontSize: "12px" }}>{visibleItems.length}</span>}
+          </button>
         </div>
 
         <div className="consultation-toolbar">
@@ -575,18 +599,7 @@ export function ConsultationsWorkspace({
               <option value="declined">Отказ</option>
             </select>
           </label>
-          <button
-            className={archivedMode ? "primary-button" : "secondary-button"}
-            onClick={() => {
-              setArchivedMode(!archivedMode);
-              setKind("all");
-              setStatus("all");
-              setSearch("");
-            }}
-            type="button"
-          >
-            {archivedMode ? "Активные" : "Архив"}
-          </button>
+
           <p>
             Без консультанта: <strong>{visibleSummary.unassigned}</strong>
           </p>
