@@ -172,7 +172,7 @@ export const consultationRequestTopics = consultationsSchema.table(
     ),
     check(
       "consultation_request_topic_code_chk",
-      sql`${table.topicCode} in ('claim_assistance', 'contract_review', 'deposit_selection', 'fees_and_charges', 'financial_plan', 'investment_products', 'portfolio_review', 'savings_strategy')`
+      sql`${table.topicCode} in ('claim_assistance', 'contract_review', 'deposit_selection', 'fees_and_charges', 'financial_plan', 'portfolio_review', 'savings_strategy')`
     )
   ]
 );

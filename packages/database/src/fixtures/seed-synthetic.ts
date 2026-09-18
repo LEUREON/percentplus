@@ -26,10 +26,6 @@ interface ConsultationFixtureRow {
   id: string;
 }
 
-interface InvestmentFixtureRow {
-  id: string;
-  investment_public_id: string;
-}
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -500,153 +496,7 @@ try {
     [fixtureUserId, offerId, versionId]
   );
 
-  const investmentResult = await client.query<InvestmentFixtureRow>(
-    `
-      insert into catalog.investment_product (
-        bank_id,
-        slug,
-        external_code,
-        status,
-        created_by,
-        updated_by
-      )
-      values (
-        $1,
-        'demo-bond-strategy',
-        'DEMO-INVEST-001',
-        'active',
-        $2,
-        $2
-      )
-      on conflict (bank_id, slug) where archived_at is null
-      do update set
-        external_code = excluded.external_code,
-        updated_by = excluded.updated_by,
-        updated_at = now(),
-        revision = catalog.investment_product.revision + 1
-      returning id, public_id as investment_public_id
-    `,
-    [bankId, fixtureUserId]
-  );
-  const investment = investmentResult.rows[0];
-  if (!investment) throw new Error("Synthetic investment product was not created.");
-
-  const investmentVersionResult = await client.query<IdRow>(
-    `
-      insert into catalog.investment_product_version (
-        investment_product_id,
-        version_number,
-        publication_status,
-        name,
-        summary,
-        description,
-        product_type,
-        risk_level,
-        liquidity,
-        capital_protection,
-        currency_code,
-        min_amount,
-        horizon_from_months,
-        horizon_to_months,
-        expected_yield_from,
-        expected_yield_to,
-        management_fee,
-        qualified_investor_required,
-        special_conditions,
-        source_url,
-        source_checked_at,
-        valid_from,
-        published_at,
-        published_by,
-        created_by,
-        updated_by
-      )
-      values (
-        $1,
-        1,
-        'published',
-        'Демо-облигационная стратегия',
-        'Синтетический продукт для проверки подбора инвестиций',
-        'Не является индивидуальной инвестиционной рекомендацией. Все параметры вымышлены.',
-        'brokerage_strategy',
-        'low',
-        'high',
-        'none',
-        'RUB',
-        10000,
-        12,
-        36,
-        12.0000,
-        15.0000,
-        0.8000,
-        false,
-        'Стоимость активов и фактическая доходность могут снижаться.',
-        'https://example.test/demo-bank/demo-investment',
-        now(),
-        now(),
-        now(),
-        $2,
-        $2,
-        $2
-      )
-      on conflict (investment_product_id, version_number) do nothing
-      returning id
-    `,
-    [investment.id, fixtureUserId]
-  );
-  const investmentVersionId =
-    investmentVersionResult.rows[0]?.id ??
-    (
-      await client.query<IdRow>(
-        `
-          select id
-          from catalog.investment_product_version
-          where investment_product_id = $1 and version_number = 1
-        `,
-        [investment.id]
-      )
-    ).rows[0]?.id;
-  if (!investmentVersionId) throw new Error("Synthetic investment version was not created.");
-
-  await client.query(
-    `
-      update catalog.investment_product
-      set current_published_version_id = $2,
-          status = 'active',
-          updated_by = $3,
-          updated_at = now(),
-          revision = revision + 1
-      where id = $1 and current_published_version_id is null
-    `,
-    [investment.id, investmentVersionId, fixtureUserId]
-  );
-
-  await client.query(
-    `
-      insert into audit.audit_log (
-        actor_user_id,
-        action,
-        entity_type,
-        entity_id,
-        entity_public_id,
-        request_id,
-        after
-      )
-      select
-        $1,
-        'fixture.investment.published',
-        'catalog.investment_product',
-        $2,
-        $3,
-        'fixture-synthetic-investment-v1',
-        jsonb_build_object('synthetic', true, 'status', 'active')
-      where not exists (
-        select 1 from audit.audit_log where request_id = 'fixture-synthetic-investment-v1'
-      )
-    `,
-    [fixtureUserId, investment.id, investment.investment_public_id]
-  );
-
+  
   const consultationIdempotencyHash = sha256("fixture-synthetic-consultation-v1");
   const consultationResult = await client.query<ConsultationFixtureRow>(
     `
@@ -719,8 +569,7 @@ try {
     `
       insert into consultations.consultation_request_topic (consultation_request_id, topic_code)
       values
-        ($1, 'deposit_selection'),
-        ($1, 'investment_products')
+        ($1, 'deposit_selection')
       on conflict do nothing
     `,
     [consultation.id]
@@ -802,7 +651,6 @@ try {
       offerPublicId: result.offer_public_id,
       productPublicId: result.product_public_id,
       consultationPublicId: consultation.consultation_public_id,
-      investmentPublicId: investment.investment_public_id,
       status: "seeded"
     })
   );

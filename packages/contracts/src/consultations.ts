@@ -6,7 +6,6 @@ export type ConsultationTopic =
   | "deposit_selection"
   | "fees_and_charges"
   | "financial_plan"
-  | "investment_products"
   | "portfolio_review"
   | "savings_strategy";
 

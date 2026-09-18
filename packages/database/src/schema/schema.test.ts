@@ -9,8 +9,6 @@ import {
   depositOfferVersions,
   depositProducts,
   interestRateBands,
-  investmentProductVersions,
-  investmentProducts
 } from "./catalog.js";
 import {
   authSessions,
@@ -24,7 +22,7 @@ import {
 } from "./identity.js";
 import { bankReviews } from "./reviews.js";
 import { bankLogoFiles, customerAvatarFiles, siteSettings } from "./content.js";
-import { customerDepositFavorites, customerInvestmentFavorites } from "./favorites.js";
+import { customerDepositFavorites } from "./favorites.js";
 import {
   consentRecords,
   consultationComments,
@@ -42,8 +40,6 @@ const tableConfigs = [
   depositOfferVersions,
   depositProducts,
   interestRateBands,
-  investmentProducts,
-  investmentProductVersions,
   consultationRequests,
   consultationRequestTopics,
   consentRecords,
@@ -54,7 +50,6 @@ const tableConfigs = [
   customerAccounts,
   customerSessions,
   customerDepositFavorites,
-  customerInvestmentFavorites,
   crmUserRoles,
   crmUsers,
   permissions,
@@ -73,8 +68,6 @@ describe("initial database schema", () => {
       "catalog.deposit_offer_version",
       "catalog.deposit_product",
       "catalog.interest_rate_band",
-      "catalog.investment_product",
-      "catalog.investment_product_version",
       "consultations.consent_record",
       "consultations.consultation_comment",
       "consultations.consultation_request",

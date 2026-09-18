@@ -30,7 +30,6 @@ const topicLabels: Record<ConsultationTopic, string> = {
   deposit_selection: "Подбор вклада",
   fees_and_charges: "Комиссии и списания",
   financial_plan: "Финансовый план",
-  investment_products: "Инвестиционные продукты",
   portfolio_review: "Разбор портфеля",
   savings_strategy: "Стратегия накоплений"
 };
