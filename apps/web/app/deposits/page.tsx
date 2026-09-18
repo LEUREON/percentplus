@@ -373,6 +373,51 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     hasQueryParameter(params, "termToDays");
 
   let displayItems = deposits?.items ?? [];
+
+  // Разделение на базовые и премиум карточки
+  const splitItems: typeof displayItems = [];
+  for (const item of displayItems) {
+    if (item.offer.premium && !item.offer.premiumOnly) {
+      // Карточка с надбавкой для премиума (две плашки)
+      
+      // Премиум плашка (бордовая)
+      splitItems.push({
+        ...item,
+        publicId: `${item.publicId}-premium`,
+        offer: {
+          ...item.offer,
+          premium: true // Оставляем true, будет бордовой
+        }
+      });
+
+      // Базовая плашка (обычная) - показываем только если не включен фильтр премиум
+      if (!filters.premium) {
+        const baseRates = item.offer.rates.filter(r => r.rateKind !== "premium");
+        let baseMatchedRate = item.offer.matchedRate;
+        const matchedBaseRate = baseRates.find(r => 
+          r.termFromDays <= item.offer.matchedTermDays && r.termToDays >= item.offer.matchedTermDays
+        ) || baseRates[0];
+
+        if (matchedBaseRate) {
+          baseMatchedRate = matchedBaseRate.nominalRate;
+        }
+
+        splitItems.push({
+          ...item,
+          offer: {
+            ...item.offer,
+            premium: false, // Обычная плашка (НЕ бордовая)
+            rates: baseRates,
+            matchedRate: baseMatchedRate
+          }
+        });
+      }
+    } else {
+      splitItems.push(item);
+    }
+  }
+  displayItems = splitItems;
+
   if (deposits && !termFilterSet) {
     const exploded: typeof displayItems = [];
     for (const item of displayItems) {
