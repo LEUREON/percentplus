@@ -64,13 +64,13 @@ export function FilesWorkspace({ csrfToken }: { csrfToken: string }) {
   };
 
   const handleDelete = async (publicId: string) => {
-    if (!confirm("Удалить этот файл навсегда?")) return;
     try {
       await apiRequest(
         tab === "logos" ? `/crm/bank-logos/${publicId}` : `/crm/common-files/${publicId}`,
         { method: "DELETE" },
         csrfToken
       );
+      setDeleteModal(null);
       await loadFiles();
     } catch (err: any) {
       alert("Ошибка удаления: " + err.message);
