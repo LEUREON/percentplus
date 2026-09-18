@@ -4,6 +4,7 @@ export type ConsultationTopic =
   | "claim_assistance"
   | "contract_review"
   | "deposit_selection"
+  | "investment_products"
   | "fees_and_charges"
   | "financial_plan"
   | "portfolio_review"

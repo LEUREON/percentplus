@@ -28,6 +28,7 @@ const topicLabels: Record<ConsultationTopic, string> = {
   claim_assistance: "Претензия или обращение",
   contract_review: "Проверка договора",
   deposit_selection: "Подбор вклада",
+  investment_products: "Инвестиционные продукты",
   fees_and_charges: "Комиссии и списания",
   financial_plan: "Финансовый план",
   portfolio_review: "Разбор портфеля",

@@ -75,6 +75,7 @@ const topics = new Set<ConsultationTopic>([
   "claim_assistance",
   "contract_review",
   "deposit_selection",
+  "investment_products",
   "fees_and_charges",
   "financial_plan",
   "portfolio_review",
@@ -82,7 +83,7 @@ const topics = new Set<ConsultationTopic>([
 ]);
 const topicsByKind: Record<ConsultationKind, ReadonlySet<ConsultationTopic>> = {
   financial: new Set(["financial_plan", "portfolio_review", "savings_strategy"]),
-  financial_selection: new Set(["deposit_selection"]),
+  financial_selection: new Set(["deposit_selection", "investment_products"]),
   legal: new Set(["claim_assistance", "contract_review", "fees_and_charges"])
 };
 

@@ -57,6 +57,11 @@ const topicOptions: Record<
       label: "Подобрать вклад",
       value: "deposit_selection"
     },
+    {
+      description: "Инструменты с учётом цели, горизонта и отношения к риску.",
+      label: "Подобрать инвестиционные продукты",
+      value: "investment_products"
+    }
   ],
   legal: [
     {
