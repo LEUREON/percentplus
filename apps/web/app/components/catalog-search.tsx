@@ -13,6 +13,11 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
 
   useEffect(() => {
     const currentQ = searchParams.get("q") ?? "";
+    setQuery(currentQ);
+  }, [searchParams]);
+
+  useEffect(() => {
+    const currentQ = searchParams.get("q") ?? "";
     if (query === currentQ) return;
 
     const handler = setTimeout(() => {

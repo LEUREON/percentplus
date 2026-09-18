@@ -569,7 +569,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                   )}
                 </div>
                 <div className="catalog-results-toolbar__controls">
-                  <CatalogSearch defaultValue={q} key={q} />
+                  <CatalogSearch defaultValue={q} />
                   <div className="catalog-results-toolbar__sort">
                     <SiteSelect
                       align="end"
