@@ -22,13 +22,14 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
   }, [searchParamsQ]);
 
   useEffect(() => {
-    if (query === lastPushedQ.current) return;
+    const trimmedQuery = query.trim();
+    if (trimmedQuery === lastPushedQ.current) return;
 
     const handler = setTimeout(() => {
-      lastPushedQ.current = query;
+      lastPushedQ.current = trimmedQuery;
       const params = new URLSearchParams(searchParams.toString());
-      if (query.trim()) {
-        params.set("q", query.trim());
+      if (trimmedQuery) {
+        params.set("q", trimmedQuery);
       } else {
         params.delete("q");
       }
