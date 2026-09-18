@@ -684,6 +684,12 @@ export function CrmApplication() {
   const [newConsultationsCount, setNewConsultationsCount] = useState<number>(0);
 
   useEffect(() => {
+    if (!initializing && activeSection) {
+      window.history.replaceState(null, "", "#" + activeSection);
+    }
+  }, [activeSection, initializing]);
+
+  useEffect(() => {
     if (!currentUser?.permissions.includes("consultations.read")) return;
     let mounted = true;
     const checkNew = () => {
@@ -734,7 +740,12 @@ export function CrmApplication() {
         if (cancelled) return undefined;
         setCsrfToken(storedCsrf);
         setCurrentUser(response.user);
-        const section = firstAvailableSection(response.user);
+        let section = firstAvailableSection(response.user);
+        const hash = window.location.hash.replace("#", "") as WorkspaceSection;
+        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit"];
+        if (hash && validSections.includes(hash)) {
+          section = hash;
+        }
         setActiveSection(section);
         return section === "users" ? loadEmployees() : undefined;
       })
