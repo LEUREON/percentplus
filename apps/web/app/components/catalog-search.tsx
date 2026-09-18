@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, useRef } from "react";
 
 import { SystemIcon } from "./system-icon";
 
@@ -11,16 +11,21 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
   const [query, setQuery] = useState(defaultValue);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
-    const currentQ = searchParams.get("q") ?? "";
-    setQuery(currentQ);
-  }, [searchParams]);
+  const searchParamsQ = searchParams.get("q") ?? "";
+  const lastPushedQ = useRef(defaultValue);
 
   useEffect(() => {
-    const currentQ = searchParams.get("q") ?? "";
-    if (query === currentQ) return;
+    if (searchParamsQ !== lastPushedQ.current) {
+      setQuery(searchParamsQ);
+      lastPushedQ.current = searchParamsQ;
+    }
+  }, [searchParamsQ]);
+
+  useEffect(() => {
+    if (query === lastPushedQ.current) return;
 
     const handler = setTimeout(() => {
+      lastPushedQ.current = query;
       const params = new URLSearchParams(searchParams.toString());
       if (query.trim()) {
         params.set("q", query.trim());
