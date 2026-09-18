@@ -424,16 +424,6 @@ export class CatalogService {
             and offer.archived_at is null
             and version.publication_status = 'published'
             and version.valid_to is null
-        ) + (
-          select count(*)::int
-          from catalog.investment_product investment
-          join catalog.investment_product_version version
-            on version.id = investment.current_published_version_id
-          where investment.bank_id = "catalog"."bank"."id"
-            and investment.status = 'active'
-            and investment.archived_at is null
-            and version.publication_status = 'published'
-            and version.valid_to is null
         )`,
         rating: publishedReviewAverageRating(),
         reviewAverageRating: publishedReviewAverageRating(),
