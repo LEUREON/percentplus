@@ -11,6 +11,7 @@ import { CatalogModule } from "./catalog/catalog.module.js";
 import { CrmAuditModule } from "./crm-audit/crm-audit.module.js";
 import { CrmCatalogModule } from "./crm-catalog/crm-catalog.module.js";
 import { CrmOffersModule } from "./crm-offers/crm-offers.module.js";
+import { CrmReviewsModule } from "./crm-reviews/crm-reviews.module.js";
 import { CrmUsersModule } from "./crm-users/crm-users.module.js";
 import { CustomerAuthModule } from "./customer-auth/customer-auth.module.js";
 import { ConsultationsModule } from "./consultations/consultations.module.js";
@@ -36,6 +37,7 @@ import { SiteSettingsModule } from "./site-settings/site-settings.module.js";
     CrmAuditModule,
     CrmCatalogModule,
     CrmOffersModule,
+    CrmReviewsModule,
     CrmUsersModule,
     CustomerAuthModule,
     FavoritesModule,

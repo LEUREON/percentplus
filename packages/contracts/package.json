@@ -55,6 +55,10 @@
     "./site-settings": {
       "types": "./dist/site-settings.d.ts",
       "import": "./dist/site-settings.js"
+    },
+    "./crm-reviews": {
+      "types": "./dist/crm-reviews.d.ts",
+      "import": "./dist/crm-reviews.js"
     }
   },
   "scripts": {

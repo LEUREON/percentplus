@@ -86,3 +86,67 @@ export const bankReviews = catalogSchema.table(
     )
   ]
 );
+
+export const bankReviewReactions = catalogSchema.table(
+  "bank_review_reaction",
+  {
+    reviewId: bigint("review_id", { mode: "bigint" })
+      .notNull()
+      .references(() => bankReviews.id, { onDelete: "cascade" }),
+    customerId: bigint("customer_id", { mode: "bigint" })
+      .notNull()
+      .references(() => customerAccounts.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // 'like' | 'dislike'
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex("bank_review_reaction_uidx").on(table.reviewId, table.customerId),
+    check("bank_review_reaction_type_chk", sql`${table.type} in ('like', 'dislike')`)
+  ]
+);
+
+export const bankReviewComments = catalogSchema.table(
+  "bank_review_comment",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    publicId: uuid("public_id").defaultRandom().notNull(),
+    reviewId: bigint("review_id", { mode: "bigint" })
+      .notNull()
+      .references(() => bankReviews.id, { onDelete: "cascade" }),
+    customerId: bigint("customer_id", { mode: "bigint" })
+      .notNull()
+      .references(() => customerAccounts.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    status: text("status").default("published").notNull(), // 'pending', 'published', 'rejected'
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    archivedAt: timestamp("archived_at", { mode: "date", withTimezone: true })
+  },
+  (table) => [
+    uniqueIndex("bank_review_comment_public_id_uidx").on(table.publicId),
+    index("bank_review_comment_review_idx").on(table.reviewId, table.createdAt.asc()),
+    check(
+      "bank_review_comment_body_length_chk",
+      sql`char_length(btrim(${table.body})) between 2 and 2000`
+    ),
+    check("bank_review_comment_status_chk", sql`${table.status} in ('pending', 'published', 'rejected')`)
+  ]
+);
+
+export const bankReviewCommentReactions = catalogSchema.table(
+  "bank_review_comment_reaction",
+  {
+    commentId: bigint("comment_id", { mode: "bigint" })
+      .notNull()
+      .references(() => bankReviewComments.id, { onDelete: "cascade" }),
+    customerId: bigint("customer_id", { mode: "bigint" })
+      .notNull()
+      .references(() => customerAccounts.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // 'like' | 'dislike'
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex("bank_review_comment_reaction_uidx").on(table.commentId, table.customerId),
+    check("bank_review_comment_reaction_type_chk", sql`${table.type} in ('like', 'dislike')`)
+  ]
+);

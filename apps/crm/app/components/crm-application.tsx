@@ -21,6 +21,7 @@ import { CatalogProductsWorkspace } from "./catalog-products-workspace";
 import { ConsultationsWorkspace } from "./consultations-workspace";
 import { SettingsWorkspace } from "./settings-workspace";
 import { FilesWorkspace } from "./files-workspace";
+import { ReviewsWorkspace } from "./reviews-workspace";
 
 const csrfStorageKey = "bank-scanner-crm-csrf-v1";
 
@@ -29,7 +30,7 @@ function BrandIcon() {
 }
 
 type DrawerState = { mode: "create" } | { mode: "roles"; user: CrmUserSummary } | null;
-type WorkspaceSection = "banks" | "consultations" | "products" | "files" | "settings" | "users" | "audit";
+type WorkspaceSection = "banks" | "consultations" | "products" | "files" | "settings" | "users" | "audit" | "reviews";
 
 import { AuditWorkspace } from "./audit-workspace";
 
@@ -742,7 +743,7 @@ export function CrmApplication() {
         setCurrentUser(response.user);
         let section = firstAvailableSection(response.user);
         const hash = window.location.hash.replace("#", "") as WorkspaceSection;
-        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit"];
+        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews"];
         if (hash && validSections.includes(hash)) {
           section = hash;
         }
@@ -1087,7 +1088,10 @@ export function CrmApplication() {
           <CatalogProductsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         ) : activeSection === "consultations" ? (
           <ConsultationsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
-        ) : activeSection === "settings" ? (
+        
+        ) : activeSection === "reviews" ? (
+          <ReviewsWorkspace csrfToken={csrfToken!} />
+) : activeSection === "settings" ? (
           <SettingsWorkspace csrfToken={csrfToken!} />
         ) : activeSection === "files" ? (
           <FilesWorkspace csrfToken={csrfToken!} />

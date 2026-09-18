@@ -1,3 +1,16 @@
+
+export interface PublicBankReviewComment {
+  publicId: string;
+  author: {
+    displayName: string;
+    isBankEmployee?: boolean;
+  };
+  body: string;
+  createdAt: string;
+  likes: number;
+  dislikes: number;
+  userReaction: "like" | "dislike" | null;
+}
 export type BankReviewStatus = "pending" | "published" | "rejected";
 
 export interface PublicBankReview {
@@ -15,6 +28,10 @@ export interface PublicBankReview {
   rating: number;
   serviceRating: number;
   title: string;
+  likes: number;
+  dislikes: number;
+  userReaction: "like" | "dislike" | null;
+  comments: PublicBankReviewComment[];
   transparencyRating: number;
 }
 

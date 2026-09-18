@@ -97,7 +97,11 @@ export class BankReviewsService {
         rating: Number(review.rating),
         serviceRating: review.serviceRating,
         title: review.title,
-        transparencyRating: review.transparencyRating
+        transparencyRating: review.transparencyRating,
+        likes: 0,
+        dislikes: 0,
+        userReaction: null,
+        comments: []
       })),
       summary: {
         averageRating: summary?.averageRating ?? null,
