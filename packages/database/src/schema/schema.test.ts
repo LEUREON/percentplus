@@ -20,7 +20,11 @@ import {
   rolePermissions,
   roles
 } from "./identity.js";
-import { bankReviews } from "./reviews.js";
+import { bankReviews,
+  bankReviewReactions,
+  bankReviewReads,
+  bankReviewComments,
+  bankReviewCommentReactions, bankReviewReactions, bankReviewReads, bankReviewComments, bankReviewCommentReactions } from "./reviews.js";
 import { bankLogoFiles, customerAvatarFiles, siteSettings } from "./content.js";
 import { customerDepositFavorites } from "./favorites.js";
 import {
@@ -45,6 +49,10 @@ const tableConfigs = [
   consentRecords,
   consultationComments,
   bankReviews,
+  bankReviewReactions,
+  bankReviewReads,
+  bankReviewComments,
+  bankReviewCommentReactions,
   siteSettings,
   authSessions,
   customerAccounts,
@@ -64,6 +72,10 @@ describe("initial database schema", () => {
       "catalog.bank",
       "catalog.bank_complaint",
       "catalog.bank_review",
+      "catalog.bank_review_comment",
+      "catalog.bank_review_comment_reaction",
+      "catalog.bank_review_reaction",
+      "catalog.bank_review_read",
       "catalog.deposit_offer",
       "catalog.deposit_offer_version",
       "catalog.deposit_product",
@@ -80,7 +92,6 @@ describe("initial database schema", () => {
       "identity.crm_user_role",
       "identity.customer_account",
       "identity.customer_deposit_favorite",
-      "identity.customer_investment_favorite",
       "identity.customer_session",
       "identity.permission",
       "identity.role",

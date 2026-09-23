@@ -103,6 +103,7 @@ export const bankReviewReactions = catalogSchema.table(
   },
   (table) => [
     uniqueIndex("bank_review_reaction_uidx").on(table.reviewId, table.customerId),
+    index("bank_review_reaction_customer_idx").on(table.customerId),
     check("bank_review_reaction_type_chk", sql`${table.type} in ('like', 'dislike')`)
   ]
 );
@@ -116,7 +117,8 @@ export const bankReviewReads = catalogSchema.table(
       .references(() => crmUsers.id, { onDelete: "cascade" }),
     readAt: timestamp("read_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
   },
-  (table) => [primaryKey({ columns: [table.crmUserId, table.reviewId] })]
+  (table) => [primaryKey({ columns: [table.crmUserId, table.reviewId] }),
+    index("bank_review_read_review_idx").on(table.reviewId)]
 );
 
 export const bankReviewComments = catalogSchema.table(
@@ -140,6 +142,8 @@ export const bankReviewComments = catalogSchema.table(
   (table) => [
     uniqueIndex("bank_review_comment_public_id_uidx").on(table.publicId),
     index("bank_review_comment_review_idx").on(table.reviewId, table.createdAt.asc()),
+    index("bank_review_comment_customer_idx").on(table.customerId),
+    index("bank_review_comment_parent_idx").on(table.parentId),
     check(
       "bank_review_comment_body_length_chk",
       sql`char_length(btrim(${table.body})) between 1 and 2000`
@@ -167,6 +171,7 @@ export const bankReviewCommentReactions = catalogSchema.table(
   },
   (table) => [
     uniqueIndex("bank_review_comment_reaction_uidx").on(table.commentId, table.customerId),
+    index("bank_review_comment_reaction_customer_idx").on(table.customerId),
     check("bank_review_comment_reaction_type_chk", sql`${table.type} in ('like', 'dislike')`)
   ]
 );

@@ -213,13 +213,6 @@
       "breakpoints": true
     },
     {
-      "idx": 29,
-      "version": "7",
-      "when": 1789471054581,
-      "tag": "0029_fix_deposit_triggers",
-      "breakpoints": true
-    },
-    {
       "idx": 30,
       "version": "7",
       "when": 1789500775108,
@@ -329,6 +322,20 @@
       "version": "7",
       "when": 1790193600000,
       "tag": "0045_review_comment_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1790206664811,
+      "tag": "0046_awesome_whirlwind",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1790206877878,
+      "tag": "0047_adorable_solo",
       "breakpoints": true
     }
   ]
