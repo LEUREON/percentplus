@@ -118,6 +118,8 @@ export interface PublicDepositOfferListItem {
     slug: string;
   };
   offer: {
+    terms?: import("./deposit-terms.js").DepositTerms;
+    productLinks?: { label: string; url: string; isPrimary?: boolean }[];
     audiences: { pension: boolean; premium: boolean; salary: boolean };
     showEffectiveRate: boolean;
     autoRenewalAvailable: boolean;
@@ -215,6 +217,7 @@ export interface PublicDepositListQuery {
   cursor?: string;
   earlyTerminationRule?: DepositEarlyTerminationRule;
   insuredOnly?: boolean;
+  nonResident?: boolean;
   interestPaymentFrequency?: DepositInterestPaymentFrequency;
   limit: number;
   openingChannel?: string;

@@ -46,6 +46,7 @@ export interface CrmDepositProduct {
 
 export interface CrmListResponse<T> {
   items: T[];
+  nextCursor?: string | null;
 }
 
 export interface CrmDepositOffer {
@@ -133,7 +134,7 @@ export interface CrmDepositOfferVersion {
   includeCapitalizationInRate: boolean;
   salaryClientsAllowed: boolean;
   pensionersAllowed: boolean;
-  conditions: Array<{ title: string; description: string; displayPriority: number }>;
+  conditions: Array<{ title: string; description: string; displayPriority: number; required?: boolean; affectsRate?: boolean }>;
 }
 
 export interface CrmBankLogoFile {

@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type {
   CrmDepositOfferVersion,
@@ -9,6 +9,7 @@ import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   auditLogs,
   depositOffers,
+  depositProducts,
   depositOfferVersions,
   interestRateBands,
   depositOfferConditions
@@ -24,6 +25,22 @@ import type {
 } from "./crm-offers.input.js";
 import type { MutationMetadata } from "./crm-offers.types.js";
 import { rateBandView, versionView } from "./crm-offers.view.js";
+import { depositTermsError, readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import { parseProductPatch } from "../crm-catalog/crm-catalog.input.js";
+
+function productDraft(extra: unknown) {
+  if (!extra || typeof extra !== "object" || !("productDraft" in extra) || extra.productDraft == null) return null;
+  const parsed = parseProductPatch(extra.productDraft);
+  const { revision, name, description, productType, slug, seoTitle, seoDescription, externalCode } = parsed;
+  if (!name || !slug || !productType) throw new ConflictException("A product draft requires name, slug and type.");
+  return { revision, name, description, productType, slug, seoTitle, seoDescription, externalCode };
+}
+
+function validateProductDraft(extra: unknown, auth: CrmAuthContext) {
+  if (productDraft(extra) && !auth.permissions.includes("catalog.product.write")) {
+    throw new ForbiddenException("Editing product details requires catalog.product.write.");
+  }
+}
 
 interface VersionRecord {
   offer: typeof depositOffers.$inferSelect;
@@ -82,6 +99,22 @@ function assertUnambiguousRates(rateBands: CrmInterestRateBand[]): void {
       }
     }
   }
+}
+
+function assertPublicationTerms(before: VersionRecord): void {
+    const termsError = depositTermsError(readDepositTerms((before.version.extraConditions as Record<string, unknown> | null)?.terms), before.version.maxTermDays);
+    if (termsError) throw new ConflictException(termsError);
+    if ((before.version.extraConditions as Record<string, unknown> | null)?.draftRateBands != null) {
+      throw new ConflictException("Finish the draft rate table before publication.");
+    }
+    for (const band of before.rateBands) {
+      if (band.currencyCode !== before.version.currencyCode ||
+          band.termFromDays < before.version.minTermDays || band.termToDays > before.version.maxTermDays ||
+          decimalToScaledInteger(band.amountFrom) < decimalToScaledInteger(before.version.minAmount) ||
+          (before.version.maxAmount !== null && (band.amountTo === null || decimalToScaledInteger(band.amountTo) > decimalToScaledInteger(before.version.maxAmount)))) {
+        throw new ConflictException("Rate bands must fit the version currency, amount and term bounds.");
+      }
+    }
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -144,6 +177,7 @@ export class CrmOfferVersionsService {
     auth: CrmAuthContext,
     metadata: MutationMetadata
   ): Promise<CrmDepositOfferVersion> {
+    validateProductDraft(input.extraConditions, auth);
     const offers = await this.connection.database
       .select()
       .from(depositOffers)
@@ -166,10 +200,8 @@ export class CrmOfferVersionsService {
         .from(depositOfferVersions)
         .where(eq(depositOfferVersions.depositOfferId, offer.id));
       const versionNumber = numberRows[0]?.next ?? 1;
-      const { conditions, ...versionData } = input;
-      const extraConditionsForLegacy = (versionData.extraConditions as any) || {};
-      extraConditionsForLegacy.conditions = conditions;
-      versionData.extraConditions = extraConditionsForLegacy;
+      const { conditions, rateBands, ...versionData } = input;
+      versionData.extraConditions = { ...versionData.extraConditions, ...(conditions === undefined ? {} : { conditions }) };
       const inserted = await transaction
         .insert(depositOfferVersions)
         .values({
@@ -198,10 +230,13 @@ export class CrmOfferVersionsService {
         );
       }
 
+      const savedRates = rateBands?.length ? await transaction.insert(interestRateBands).values(
+        rateBands.map((band) => ({ ...band, offerVersionId: version.id, currencyCode: version.currencyCode }))
+      ).returning() : [];
       const view = versionView(
         version,
         { publicId: offer.publicId, slug: offer.slug },
-        [],
+        savedRates.map(rateBandView),
         conditions?.map((c, idx) => ({ ...c, displayPriority: c.displayPriority ?? idx })) ?? []
       );
       await transaction.insert(auditLogs).values({
@@ -228,6 +263,7 @@ export class CrmOfferVersionsService {
     metadata: MutationMetadata
   ): Promise<CrmDepositOfferVersion> {
     const before = await this.requireVersion(offerPublicId, versionNumber);
+    validateProductDraft(input.extraConditions, auth);
 
     if (!editableStatuses.includes(before.version.publicationStatus)) {
       throw new ConflictException("Only draft or rejected versions can be edited.");
@@ -236,16 +272,29 @@ export class CrmOfferVersionsService {
     if (
       input.currencyCode !== undefined &&
       input.currencyCode !== before.version.currencyCode &&
-      before.rateBands.length > 0
+      before.rateBands.length > 0 && input.rateBands === undefined
     ) {
       throw new ConflictException("Delete rate bands before changing the version currency.");
     }
 
-    const { revision, conditions, ...changes } = input;
-    const extraConditionsForLegacy = (changes.extraConditions as any) || {};
-    extraConditionsForLegacy.conditions = conditions;
-    changes.extraConditions = extraConditionsForLegacy;
+    const { revision, conditions, rateBands, ...changes } = input;
+    if (changes.extraConditions !== undefined || conditions !== undefined) {
+      changes.extraConditions = {
+        ...(before.version.extraConditions as Record<string, unknown> ?? {}),
+        ...changes.extraConditions,
+        ...(conditions === undefined ? {} : { conditions })
+      };
+    }
     const updated = await this.connection.database.transaction(async (transaction) => {
+      // Lock and check before removing bands: their composite FK includes the currency.
+      const [locked] = await transaction.select().from(depositOfferVersions)
+        .where(eq(depositOfferVersions.id, before.version.id)).for("update");
+      if (!locked || locked.revision !== revision || !editableStatuses.includes(locked.publicationStatus)) {
+        throw new ConflictException("The offer version was changed by another user. Reload and try again.");
+      }
+      if (rateBands !== undefined) {
+        await transaction.delete(interestRateBands).where(eq(interestRateBands.offerVersionId, before.version.id));
+      }
       const rows = await transaction
         .update(depositOfferVersions)
         .set({
@@ -271,7 +320,7 @@ export class CrmOfferVersionsService {
       const version = rows[0];
 
       if (version === undefined) {
-        return undefined;
+        throw new ConflictException("The offer version was changed by another user. Reload and try again.");
       }
 
       if (conditions !== undefined) {
@@ -291,10 +340,16 @@ export class CrmOfferVersionsService {
         }
       }
 
+      let savedRates = before.rateBands;
+      if (rateBands !== undefined) {
+        savedRates = rateBands.length ? (await transaction.insert(interestRateBands).values(
+          rateBands.map((band) => ({ ...band, offerVersionId: version.id, currencyCode: version.currencyCode }))
+        ).returning()).map(rateBandView) : [];
+      }
       const view = versionView(
         version,
         { publicId: before.offer.publicId, slug: before.offer.slug },
-        before.rateBands,
+        savedRates,
         conditions?.map((c, idx) => ({ ...c, displayPriority: c.displayPriority ?? idx })) ?? before.conditions ?? []
       );
       await transaction.insert(auditLogs).values({
@@ -632,6 +687,7 @@ export class CrmOfferVersionsService {
     }
 
     assertUnambiguousRates(before.rateBands);
+    assertPublicationTerms(before);
 
     return this.transition(
       before,
@@ -736,6 +792,7 @@ export class CrmOfferVersionsService {
     }
 
     assertUnambiguousRates(before.rateBands);
+    assertPublicationTerms(before);
 
     const now = new Date();
 
@@ -818,6 +875,17 @@ export class CrmOfferVersionsService {
         throw new ConflictException(
           "The offer version was changed by another user. Reload and try again."
         );
+      }
+
+      const snapshot = productDraft(version.extraConditions);
+      if (snapshot) {
+        const { revision: productRevision, ...fields } = snapshot;
+        const products = await transaction.update(depositProducts).set({
+          ...fields, status: "active", revision: sql`${depositProducts.revision} + 1`,
+          updatedAt: now, updatedBy: auth.user.id
+        }).where(and(eq(depositProducts.id, before.offer.depositProductId),
+          eq(depositProducts.revision, productRevision), isNull(depositProducts.archivedAt))).returning();
+        if (!products.length) throw new ConflictException("Product details changed. Reload the product before publishing.");
       }
 
       await transaction

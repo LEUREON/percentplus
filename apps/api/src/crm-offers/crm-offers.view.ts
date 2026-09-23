@@ -3,7 +3,7 @@ import type {
   CrmDepositOfferVersion,
   CrmInterestRateBand
 } from "@bank-scanner/contracts/crm-catalog";
-import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
+import { effectiveDepositRateDecimal, readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
 import {
   depositOffers,
   depositOfferVersions,
@@ -73,9 +73,10 @@ export function versionView(
     rateBands: rateBands.map((rateBand) => ({
       ...rateBand,
       effectiveRate:
-        rateBand.effectiveRate ??
         effectiveDepositRateDecimal({
-          capitalizationAvailable: row.capitalizationAvailable,
+          capitalizationAvailable: row.capitalizationAvailable && row.includeCapitalizationInRate,
+          capitalizationInterval: row.capitalizationInterval,
+          terms: readDepositTerms((row.extraConditions as Record<string, unknown> | null)?.terms),
           interestPaymentFrequency: row.interestPaymentFrequency,
           nominalRate: rateBand.nominalRate,
           termDays: rateBand.termToDays
@@ -115,7 +116,15 @@ export function versionView(
     conditions: conditions.map((c) => ({
       title: c.title,
       description: c.description,
-      displayPriority: c.displayPriority
+      displayPriority: c.displayPriority,
+      required: conditionFlag(row.extraConditions, c, "required"),
+      affectsRate: conditionFlag(row.extraConditions, c, "affectsRate")
     }))
   };
+}
+
+function conditionFlag(extra: unknown, condition: { title: string; description: string; displayPriority: number }, key: "required" | "affectsRate"): boolean {
+  if (!extra || typeof extra !== "object" || !("conditions" in extra) || !Array.isArray(extra.conditions)) return true;
+  const saved = extra.conditions.find((item, index) => item?.title === condition.title && item?.description === condition.description && (item?.displayPriority ?? index) === condition.displayPriority);
+  return saved?.[key] !== false;
 }

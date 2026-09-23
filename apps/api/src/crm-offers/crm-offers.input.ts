@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
+import { depositTermLabels, readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
 
 export interface OfferCreateInput {
   depositProductPublicId: string;
@@ -13,6 +14,7 @@ export interface OfferPatchInput {
 }
 
 export interface VersionValuesInput {
+  rateBands?: RateBandValuesInput[] | undefined;
   allRegions?: boolean | undefined;
   autoRenewalAvailable?: boolean | undefined;
   capitalizationAvailable?: boolean | undefined;
@@ -51,7 +53,7 @@ export interface VersionValuesInput {
   salaryClientsAllowed?: boolean | undefined;
   pensionersAllowed?: boolean | undefined;
   conditions?:
-    | Array<{ title: string; description: string; displayPriority?: number | undefined }>
+    | Array<{ title: string; description: string; displayPriority?: number | undefined; required?: boolean; affectsRate?: boolean }>
     | undefined;
 }
 
@@ -271,12 +273,24 @@ function extraConditions(body: Record<string, unknown>): Record<string, unknown>
     return invalid('Field "extraConditions" is too large.');
   }
 
+  if ("terms" in value) {
+    const terms = value.terms;
+    if (!terms || typeof terms !== "object" || Array.isArray(terms)) return invalid('Field "terms" must be an object.');
+    const row = terms as Record<string, unknown>;
+    if (row.rateModel !== undefined && !["fixed", "stepped", "indexed"].includes(String(row.rateModel))) return invalid("Unknown rate model.");
+    if (row.balanceBasis !== undefined && !["standard", "daily", "minimum_monthly", "average_monthly", "unknown"].includes(String(row.balanceBasis))) return invalid("Unknown balance basis.");
+    for (const key of Object.keys(depositTermLabels)) {
+      if (row[key] !== undefined && (typeof row[key] !== "string" || row[key].length > 1000)) return invalid(`Invalid terms field: ${key}.`);
+    }
+    if (row.periods !== undefined && (!Array.isArray(row.periods) || row.periods.length > 50 || row.periods.some(period => !period || typeof period !== "object" || ["fromDay", "toDay", "rate"].some(key => typeof period[key] !== "number" || !Number.isFinite(period[key]))))) return invalid("Invalid rate periods.");
+    return { ...value, terms: readDepositTerms(terms) };
+  }
   return value as Record<string, unknown>;
 }
 
 function parseConditions(
   body: Record<string, unknown>
-): Array<{ title: string; description: string; displayPriority?: number }> | undefined {
+): Array<{ title: string; description: string; displayPriority?: number; required?: boolean; affectsRate?: boolean }> | undefined {
   const value = body.conditions;
 
   if (value === undefined || value === null) {
@@ -301,6 +315,8 @@ function parseConditions(
     return {
       title: requiredString(itemBody, "title", 500),
       description: requiredString(itemBody, "description", 10_000),
+      required: optionalBoolean(itemBody, "required") ?? true,
+      affectsRate: optionalBoolean(itemBody, "affectsRate") ?? true,
       ...(displayPriority !== undefined ? { displayPriority } : {})
     };
   });
@@ -387,6 +403,7 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
   }
 
   return {
+    rateBands: parseVersionRateBands(body.rateBands),
     allRegions: optionalBoolean(body, "allRegions"),
     autoRenewalAvailable: optionalBoolean(body, "autoRenewalAvailable"),
     capitalizationAvailable: optionalBoolean(body, "capitalizationAvailable"),
@@ -435,15 +452,28 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     includeCapitalizationInRate: optionalBoolean(body, "includeCapitalizationInRate"),
     salaryClientsAllowed: optionalBoolean(body, "salaryClientsAllowed"),
     pensionersAllowed: optionalBoolean(body, "pensionersAllowed"),
-    productLinks: Array.isArray(body.productLinks) 
-      ? body.productLinks.map((link: any) => ({
-          label: typeof link?.label === 'string' ? link.label : 'На страницу банка',
-          url: typeof link?.url === 'string' ? link.url : '',
-          isPrimary: typeof link?.isPrimary === 'boolean' ? link.isPrimary : false
-        }))
-      : undefined,
+    productLinks: parseProductLinks(body.productLinks),
     conditions: parseConditions(body)
   };
+}
+
+function parseVersionRateBands(value: unknown): RateBandValuesInput[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 500) return invalid('Field "rateBands" must contain at most 500 rows.');
+  return value.map((item) => parseRateValues(record(item)));
+}
+
+function parseProductLinks(value: unknown): VersionValuesInput["productLinks"] {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 20) return invalid('Field "productLinks" must contain at most 20 links.');
+  const links = value.map((item) => {
+    const link = record(item);
+    const url = optionalUrl(link, "url");
+    if (!url) return invalid('Every product link requires an HTTP or HTTPS URL.');
+    return { label: requiredString(link, "label", 200), url, isPrimary: optionalBoolean(link, "isPrimary") ?? false };
+  });
+  if (links.filter((link) => link.isPrimary).length > 1) return invalid('Only one product link can be primary.');
+  return links;
 }
 
 export function parseVersionCreate(bodyValue: unknown): VersionValuesInput {
@@ -465,6 +495,7 @@ export function parseVersionPatch(bodyValue: unknown): VersionPatchInput {
   const result: VersionPatchInput = { revision: revision(body) };
 
   for (const field of [
+    "rateBands",
     "allRegions",
     "autoRenewalAvailable",
     "capitalizationAvailable",

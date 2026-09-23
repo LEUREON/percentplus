@@ -4867,3 +4867,20 @@ textarea:focus-visible {
   border-color: #28a44c;
   box-shadow: 0 0 0 3px rgba(40, 164, 76, 0.15);
 }
+.catalog-advanced-fields {
+  border: 1px solid #d9e6dd;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 24px;
+  background: #f7faf8;
+}
+.catalog-advanced-fields summary { cursor: pointer; color: #155d2e; font-weight: 600; }
+.catalog-advanced-fields p { color: #53645a; font-size: 14px; line-height: 1.5; }
+.catalog-advanced-fields .catalog-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 16px; margin: 16px 0; }
+.catalog-advanced-fields label, .catalog-variant-controls label { display: grid; gap: 8px; font-size: 14px; color: #294133; }
+.catalog-advanced-fields input, .catalog-advanced-fields select, .catalog-advanced-fields textarea, .catalog-variant-controls select { min-width: 0; width: 100%; padding: 10px 12px; border: 1px solid #c9d8ce; border-radius: 8px; background: white; color: #1e3025; font: inherit; }
+.catalog-advanced-fields textarea { resize: vertical; line-height: 1.5; }
+.catalog-advanced-fields :is(input, select, textarea):focus-visible { outline: 2px solid #15943a; outline-offset: 2px; }
+.catalog-term-group { border-top: 1px solid #d9e6dd; padding: 16px 0 0; margin-top: 16px; }
+.catalog-advanced-fields { scroll-margin-top: 210px; }
+.catalog-variant-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding: 16px 0; }

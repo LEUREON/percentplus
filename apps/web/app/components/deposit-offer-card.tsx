@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
 
 import { calculateNominalIncome } from "../../lib/deposit-income";
+import { calculateEffectiveDepositRate } from "@bank-scanner/contracts/deposit-rate";
 import { formatCurrency } from "../../lib/currency";
 import { isPremiumDepositOffer } from "../../lib/premium-deposit";
 import { BankMark, BankRating } from "./bank-mark";
@@ -178,8 +179,17 @@ export function DepositOfferCard({
     amount: calculationAmount,
     nominalRate: rate,
     termDays: selectedTerm,
+    interestPaymentFrequency: item.offer.interestPaymentFrequency,
+    capitalizationInterval: item.offer.capitalizationInterval,
+    terms: item.offer.terms,
     includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate
   });
+  const canEstimateIncome = calculateEffectiveDepositRate({
+    nominalRate: rate, termDays: selectedTerm, terms: item.offer.terms,
+    capitalizationAvailable: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
+    interestPaymentFrequency: item.offer.interestPaymentFrequency,
+    capitalizationInterval: item.offer.capitalizationInterval
+  }) !== null;
   const hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
   const availableTerm =
     item.offer.minTermDays === item.offer.maxTermDays
@@ -219,10 +229,10 @@ export function DepositOfferCard({
         calculationAmount === requestedAmount
           ? `за ${formatDays(selectedTerm)}`
           : `при сумме ${formatCurrency(calculationAmount, item.offer.currencyCode)}`,
-      value: formatCurrency(income, item.offer.currencyCode)
+      value: canEstimateIncome ? formatCurrency(income, item.offer.currencyCode) : "По условиям банка"
     },
     rate: { caption: "годовых", value: `${RATE_FORMATTER.format(rate)}%` },
-    term: { caption: availableTerm, value: formatDays(selectedTerm) }
+    term: { caption: item.product.productType === "savings_account" ? "накопительный счёт" : availableTerm, value: item.product.productType === "savings_account" ? "Бессрочно" : formatDays(selectedTerm) }
   };
   const featureValues: Record<string, { value: string; warning: boolean }> = {
     auto_renewal: {

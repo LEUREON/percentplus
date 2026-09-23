@@ -86,11 +86,11 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
     getBank(slug),
     getBankReviews(slug, reviewSort, currentPage),
     getDeposits({
-      amount: "500000",
+      amount: "",
       autoRenewal: false,
       bankSlugs: [slug],
       capitalization: false,
-      currency: "RUB",
+      currency: "",
       earlyTerminationRule: "",
       interestPaymentFrequency: "",
       nonResident: false,
@@ -101,7 +101,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
       rateTo: "",
       replenishment: false,
       sort: "rate_desc",
-      termDays: "365",
+      termDays: "",
       termFromDays: "",
       termToDays: ""
     }),
@@ -252,7 +252,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
               <div className="catalog-offers bank-profile-offers-list">
                 {bankDeposits.map((item) => (
                   <DepositOfferCard
-                    amount={500_000}
+                    amount={Number(item.offer.minAmount)}
                     featured={false}
                     item={item}
                     key={item.publicId}

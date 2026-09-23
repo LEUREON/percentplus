@@ -217,8 +217,8 @@ export class CrmDepositProductController {
 
   @Get()
   @RequirePermissions("catalog.read")
-  list(): Promise<CrmListResponse<CrmDepositProduct>> {
-    return this.service.listProducts();
+  list(@Query("cursor") cursor?: string): Promise<CrmListResponse<CrmDepositProduct>> {
+    return this.service.listProducts(cursor === undefined ? undefined : parsePublicId(cursor));
   }
 
   @Get(":publicId")
@@ -384,4 +384,3 @@ export class BankLogoController {
       .send(file.content);
   }
 }
-

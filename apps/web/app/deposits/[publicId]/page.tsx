@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { depositTermsSummary } from "@bank-scanner/contracts/deposit-rate";
 
 import type { CatalogFavoriteItem } from "../../components/catalog-favorites";
 import { BankMark, BankRating } from "../../components/bank-mark";
@@ -264,7 +265,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
                   <DepositInfoIcon name="calendar" />
                 </span>
                 <dt>Срок</dt>
-                <dd>{term(deposit.offer.minTermDays, deposit.offer.maxTermDays)}</dd>
+                <dd>{deposit.product.productType === "savings_account" ? "Бессрочно" : term(deposit.offer.minTermDays, deposit.offer.maxTermDays)}</dd>
                 <small>доступный диапазон</small>
               </div>
               <div>
@@ -433,16 +434,22 @@ export default async function DepositPage({ params }: DepositPageProps) {
                   <DepositInfoIcon name="check" />
                 </span>
                 <div>
-                  <strong>Дополнительных требований нет</strong>
+                  <strong>Дополнительные требования не указаны</strong>
                   <p>
                     {deposit.offer.specialConditions ??
-                      "Ставка не привязана к отдельным действиям клиента."}
+                      "Проверьте условия получения ставки в тарифе банка."}
                   </p>
                 </div>
               </div>
             )}
           </section>
 
+          {deposit.offer.terms && depositTermsSummary(deposit.offer.terms).length > 0 && (
+            <section className="deposit-product-section" aria-label="Правила начисления и ограничения">
+              <SectionHeading description="Особые условия из тарифа банка">Правила начисления и ограничения</SectionHeading>
+              <ul>{depositTermsSummary(deposit.offer.terms).map(text => <li key={text}>{text}</li>)}</ul>
+            </section>
+          )}
           <section className="deposit-product-section" aria-labelledby="deposit-income-title">
             <SectionHeading description="Как меняется итоговый доход при выплате процентов и закрытии">
               <span id="deposit-income-title">Доход и досрочное закрытие</span>
@@ -477,7 +484,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
                   <h3>{earlyTerminationLabel(deposit.offer.earlyTerminationRule)}</h3>
                   {closeRate ? <strong>{closeRate}</strong> : null}
                   <p>
-                    {details.earlyTerminationNote ??
+                    {deposit.offer.earlyTerminationText ?? details.earlyTerminationNote ??
                       "При досрочном закрытии фактический доход может быть ниже расчётного."}
                   </p>
                 </div>
@@ -502,7 +509,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
             className="deposit-product-section deposit-product-section--rates"
             aria-labelledby="deposit-rates-title"
           >
-            <SectionHeading description="Доступные варианты номинальной и эффективной ставки">
+            <SectionHeading description="Номинальная ставка — годовая. Расчётный доход указан за минимальный срок строки, без налога; для накопительного счёта — за 30 дней.">
               <span id="deposit-rates-title">Тарифы по срокам и сумме</span>
             </SectionHeading>
             {rateBands.length > 0 ? (
@@ -514,7 +521,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
                       <th scope="col">Сумма</th>
                       <th scope="col">Условия</th>
                       <th scope="col">Ставка</th>
-                      <th scope="col">Эффективная</th>
+                      {deposit.offer.showEffectiveRate !== false && <th scope="col">Расчётный доход, %</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -522,7 +529,7 @@ export default async function DepositPage({ params }: DepositPageProps) {
                       <tr
                         key={`${band.amountFrom}:${band.termFromDays}:${band.nominalRate}:${index}`}
                       >
-                        <td>{term(band.termFromDays, band.termToDays)}</td>
+                        <td>{deposit.product.productType === "savings_account" ? "Бессрочно" : term(band.termFromDays, band.termToDays)}</td>
                         <td>
                           от {formatCurrency(band.amountFrom, deposit.offer.currencyCode)}
                           {band.amountTo === null
@@ -533,9 +540,9 @@ export default async function DepositPage({ params }: DepositPageProps) {
                         <td>
                           <strong>{rate(band.nominalRate)}%</strong>
                         </td>
-                        <td>
+                        {deposit.offer.showEffectiveRate !== false && <td>
                           {band.effectiveRate === null ? "—" : `${rate(band.effectiveRate)}%`}
-                        </td>
+                        </td>}
                       </tr>
                     ))}
                   </tbody>

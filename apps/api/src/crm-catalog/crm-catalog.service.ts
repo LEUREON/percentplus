@@ -710,17 +710,18 @@ export class CrmCatalogService {
     });
   }
 
-  async listProducts(): Promise<CrmListResponse<CrmDepositProduct>> {
+  async listProducts(cursor?: string): Promise<CrmListResponse<CrmDepositProduct>> {
     const rows = await this.connection.database
       .select({ bankName: banks.name, bankPublicId: banks.publicId, product: depositProducts })
       .from(depositProducts)
       .innerJoin(banks, eq(banks.id, depositProducts.bankId))
-      .where(isNull(depositProducts.archivedAt))
-      .orderBy(asc(banks.name), asc(depositProducts.name))
-      .limit(100);
+      .where(and(isNull(depositProducts.archivedAt), cursor ? sql`${depositProducts.publicId} > ${cursor}::uuid` : undefined))
+      .orderBy(asc(depositProducts.publicId))
+      .limit(101);
 
     return {
-      items: rows.map(({ bankName, bankPublicId, product }) =>
+      nextCursor: rows.length > 100 ? rows[99]!.product.publicId : null,
+      items: rows.slice(0, 100).map(({ bankName, bankPublicId, product }) =>
         productView(product, { name: bankName, publicId: bankPublicId })
       )
     };

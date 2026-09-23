@@ -27,7 +27,7 @@ import type {
   PublicDepositProductDetails,
   PublicRateBand
 } from "@bank-scanner/contracts/catalog";
-import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
+import { effectiveDepositRateDecimal, readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   banks,
@@ -131,18 +131,16 @@ interface RateRow {
   termToDays: number;
 }
 
-function resolveEffectiveRate(row: OfferRow, rateBand: PublicRateBand): PublicRateBand {
-  if (rateBand.effectiveRate !== null) {
-    return rateBand;
-  }
-
+function resolveEffectiveRate(row: OfferRow, rateBand: PublicRateBand, termDays = Math.min(rateBand.termToDays, Math.max(rateBand.termFromDays, row.productType === "savings_account" ? 30 : rateBand.termFromDays))): PublicRateBand {
   return {
     ...rateBand,
     effectiveRate: effectiveDepositRateDecimal({
-      capitalizationAvailable: row.capitalizationAvailable,
+      capitalizationAvailable: row.capitalizationAvailable && row.includeCapitalizationInRate,
+      capitalizationInterval: row.capitalizationInterval,
+      terms: readDepositTerms((row.extraConditions as Record<string, unknown> | null)?.terms ?? (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})),
       interestPaymentFrequency: row.interestPaymentFrequency,
       nominalRate: rateBand.nominalRate,
-      termDays: rateBand.termToDays
+      termDays
     })
   };
 }
@@ -312,7 +310,7 @@ function editorialDetails(
     },
     showEffectiveRate: source.showEffectiveRate !== false,
     autoRenewalNote: optionalText(source.autoRenewalNote),
-    conditions: conditions.slice(0, 12).flatMap((item) => {
+    conditions: conditions.slice(0, 50).flatMap((item) => {
       const condition = objectValue(item);
       const title = optionalText(condition.title, 180);
       const description = optionalText(condition.description);
@@ -704,7 +702,7 @@ export class CatalogService {
     return conditions;
   }
 
-  private matchedRateExpression(query: PublicDepositListQuery): SQL<string> {
+  private matchedRateExpression(query: PublicDepositListQuery, income = false): SQL<string> {
     const conditions: SQL[] = [sql`rate.offer_version_id = ${depositOfferVersions.id}`];
 
     if (query.currency !== undefined) {
@@ -737,8 +735,36 @@ export class CatalogService {
       conditions.push(sql`rate.nominal_rate <= ${query.rateTo}`);
     }
 
+    const selectedTerm = query.termDays?.length ? sql`coalesce(${sql.join(query.termDays.map(days => {
+      const range = depositTermDayRange(days);
+      return sql`case when rate.term_from_days <= ${range.toDays} and rate.term_to_days >= ${range.fromDays}
+        then least(rate.term_to_days, greatest(rate.term_from_days, ${days}::numeric)) end`;
+    }), sql`, `)}, rate.term_from_days)` : sql`least(rate.term_to_days, greatest(rate.term_from_days, ${query.termFromDays ?? sql`case when ${depositProducts.productType} = 'savings_account' then 30 else 1 end`}::numeric))`;
+    const interval = sql`coalesce(${depositOfferVersions.capitalizationInterval}::numeric,
+      case ${depositOfferVersions.interestPaymentFrequency}
+        when 'monthly' then 365.0/12 when 'quarterly' then 365.0/4 when 'annually' then 365.0 end)`;
+    const yieldValue = sql`case when ${depositOfferVersions.capitalizationAvailable}
+      and ${depositOfferVersions.includeCapitalizationInRate} and ${interval} is not null
+      then power(1 + rate.nominal_rate / 100 * ${interval} / 365, floor(${selectedTerm} / ${interval}))
+        * (1 + rate.nominal_rate / 100 * mod(${selectedTerm}, ${interval}) / 365) - 1
+      else rate.nominal_rate / 100 * ${selectedTerm} / 365 end`;
+    const terms = sql`${depositOfferVersions.extraConditions}->'terms'`;
+    const capitalizes = sql`(${depositOfferVersions.capitalizationAvailable} and ${depositOfferVersions.includeCapitalizationInRate})`;
+    // Keep income sorting consistent with the public calculator. Unknown income sorts last.
+    const incomeYield = sql`case
+      when coalesce(${terms}->>'rateModel', 'fixed') = 'indexed'
+        or coalesce(${terms}->>'balanceBasis', case when ${depositProducts.productType} = 'savings_account' then 'unknown' else 'standard' end) not in ('standard', 'daily')
+        or coalesce(${terms}->>'maximumInterestBalance', '') <> ''
+        or coalesce(${terms}->>'calendarTerm', '') <> '' then null
+      when ${terms}->>'rateModel' = 'stepped' then case when ${capitalizes}
+        or (coalesce((${terms}->'periods'->-1->>'toDay')::numeric, 0) < ${selectedTerm} and coalesce(${terms}->>'followingRate', '') = '') then null
+        else (select sum(greatest(0, least((p->>'toDay')::numeric, ${selectedTerm}) - (p->>'fromDay')::numeric + 1) * (p->>'rate')::numeric / 36500)
+          from jsonb_array_elements(${terms}->'periods') p)
+          + greatest(0, ${selectedTerm} - (${terms}->'periods'->-1->>'toDay')::numeric) * coalesce(nullif(${terms}->>'followingRate', '')::numeric, 0) / 36500 end
+      else ${yieldValue} end`;
+    const result = income ? sql`coalesce(round(${query.amount ?? sql`${depositOfferVersions.minAmount}`}::numeric * (${incomeYield}), 0), -1)` : sql`rate.nominal_rate`;
     return sql<string>`(
-      select rate.nominal_rate
+      select ${result}
       from catalog.interest_rate_band rate
       where ${and(...conditions)}
       order by rate.nominal_rate desc, rate.display_priority asc
@@ -758,7 +784,7 @@ export class CatalogService {
         ? sql<string>`${depositOfferVersions.minAmount}`
         : query.sort === "term_asc"
           ? sql<string>`${depositOfferVersions.minTermDays}`
-          : matchedRate;
+          : query.sort === "income_desc" ? this.matchedRateExpression(query, true) : matchedRate;
     const descending = query.sort === "rate_desc" || query.sort === "income_desc";
     const rateMatch = this.connection.database
       .select({ id: interestRateBands.id })
@@ -797,6 +823,9 @@ export class CatalogService {
 
     if (query.insuredOnly === true) {
       conditions.push(eq(banks.isDepositInsuranceMember, true));
+    }
+    if (query.nonResident === true) {
+      conditions.push(eq(depositOfferVersions.residentOnly, false));
     }
 
     if (query.openingChannel !== undefined) {
@@ -972,13 +1001,15 @@ export class CatalogService {
       );
     }
 
-    const matchedRate = resolveEffectiveRate(row, sourceRate);
     const selectedTermDays = query?.termDays?.find((termDays) => {
       const termRange = depositTermDayRange(termDays);
       return (
         sourceRate.termFromDays <= termRange.toDays && sourceRate.termToDays >= termRange.fromDays
       );
     });
+    const matchedTermDays = Math.min(sourceRate.termToDays, Math.max(sourceRate.termFromDays,
+      selectedTermDays ?? query?.termFromDays ?? (row.productType === "savings_account" ? 30 : sourceRate.termFromDays)));
+    const matchedRate = resolveEffectiveRate(row, sourceRate, matchedTermDays);
 
     return {
       bank: {
@@ -994,7 +1025,9 @@ export class CatalogService {
           premium: row.premium ?? details.audiences.premium,
           salary: row.salaryClientsAllowed ?? details.audiences.salary,
         },
-        showEffectiveRate: details.showEffectiveRate,
+        showEffectiveRate: row.showEffectiveRate ?? details.showEffectiveRate,
+        terms: readDepositTerms((row.extraConditions as Record<string, unknown> | null)?.terms ?? (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})),
+        productLinks: Array.isArray(row.productLinks) ? row.productLinks as { label: string; url: string; isPrimary?: boolean }[] : [],
         autoRenewalAvailable: row.autoRenewalAvailable,
         branchMinAmount: row.minAmountOffline ?? details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,
@@ -1010,9 +1043,7 @@ export class CatalogService {
         effectiveRate: matchedRate.effectiveRate,
         interestPaymentFrequency: row.interestPaymentFrequency,
         matchedRate: matchedRate.nominalRate,
-        matchedTermDays:
-          selectedTermDays ??
-          Math.max(matchedRate.termFromDays, query?.termFromDays ?? matchedRate.termFromDays),
+        matchedTermDays,
         maxAmount: row.maxAmount,
         maxTermDays: row.maxTermDays,
         minAmount: row.minAmount,
@@ -1125,4 +1156,3 @@ export class CatalogService {
   }
 
 }
-

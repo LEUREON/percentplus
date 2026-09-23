@@ -9,6 +9,25 @@ import {
 } from "./crm-offers.input.js";
 
 describe("CRM offer input", () => {
+  it("parses a currency and complete tariff replacement as one patch", () => {
+    const rate = { amountFrom: "1000", nominalRate: "4", termFromDays: 30, termToDays: 90 };
+    expect(parseVersionPatch({ revision: "2", currencyCode: "CNY", rateBands: [rate] })).toMatchObject({ revision: 2n, currencyCode: "CNY", rateBands: [rate] });
+    expect(parseVersionPatch({ revision: "2", rateBands: [] }).rateBands).toEqual([]);
+  });
+  it("rejects malformed rows and unsafe product links before saving", () => {
+    expect(() => parseVersionPatch({ revision: "2", rateBands: [{ nominalRate: "4" }] })).toThrow();
+    expect(() => parseVersionPatch({ revision: "2", productLinks: [{ label: "Банк", url: "javascript:alert(1)" }] })).toThrow();
+    expect(() => parseVersionPatch({ revision: "2", productLinks: "bad" })).toThrow();
+  });
+  it("preserves explicit informational condition flags", () => {
+    expect(parseVersionPatch({ revision: "2", conditions: [{ title: "Информация", description: "Описание", required: false, affectsRate: false }] }).conditions?.[0]).toMatchObject({ required: false, affectsRate: false });
+  });
+  it("rejects malformed advanced rules but allows an unfinished rate schedule in a draft", () => {
+    for (const terms of [null, { rateModel: "made-up" }, { balanceBasis: "guess" }, { periods: [{ fromDay: "1", toDay: 30, rate: 10 }] }, { newMoney: 42 }]) {
+      expect(() => parseVersionPatch({ revision: "2", extraConditions: { terms } })).toThrow();
+    }
+    expect(parseVersionPatch({ revision: "2", extraConditions: { terms: { rateModel: "stepped", periods: [] } } }).extraConditions).toMatchObject({ terms: { rateModel: "stepped", periods: [] } });
+  });
   it("normalizes a complete offer version", () => {
     expect(
       parseVersionCreate({

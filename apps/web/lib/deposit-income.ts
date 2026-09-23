@@ -1,16 +1,24 @@
+import { calculateEffectiveDepositRate, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
+
 export interface NominalIncomeInput {
   amount: number;
   nominalRate: number;
   termDays: number;
   includeCapitalization?: boolean;
   effectiveRate?: number | null;
+  interestPaymentFrequency?: string;
+  capitalizationInterval?: number | null;
+  terms?: DepositTerms | undefined;
 }
 
 export function calculateNominalIncome({
   amount,
   nominalRate,
   termDays,
-  includeCapitalization
+  includeCapitalization,
+  interestPaymentFrequency = "monthly",
+  capitalizationInterval,
+  terms
 }: NominalIncomeInput): number {
   if (
     !Number.isFinite(amount) ||
@@ -23,16 +31,9 @@ export function calculateNominalIncome({
     return 0;
   }
 
-  const p = nominalRate / 100;
-  const years = termDays / 365;
-
-  if (includeCapitalization) {
-    // Assuming monthly compounding for standard capitalization
-    const periodsPerYear = 12;
-    const termYield = Math.pow(1 + p / periodsPerYear, periodsPerYear * years) - 1;
-    return Math.round(amount * termYield);
-  }
-
-  // Simple interest
-  return Math.round(amount * p * years);
+  const yieldPercent = calculateEffectiveDepositRate({
+    capitalizationAvailable: includeCapitalization ?? false,
+    interestPaymentFrequency, capitalizationInterval, nominalRate, termDays, terms
+  });
+  return yieldPercent === null ? 0 : Math.round(amount * yieldPercent / 100);
 }

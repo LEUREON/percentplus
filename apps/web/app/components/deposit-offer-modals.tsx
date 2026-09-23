@@ -10,7 +10,7 @@ import type {
 
 import { formatCurrency } from "../../lib/currency";
 import { calculateNominalIncome } from "../../lib/deposit-income";
-import { calculateDepositTaxEstimate } from "../../lib/deposit-tax";
+import { calculateEffectiveDepositRate, depositTermsSummary } from "@bank-scanner/contracts/deposit-rate";
 import { BankMark } from "./bank-mark";
 import type { CatalogFavoriteItem } from "./catalog-favorites";
 import { FavoriteButton } from "./favorite-button";
@@ -650,8 +650,13 @@ function DepositDetailsDialog({
       )
     : item.offer.matchedTermDays;
   const rate = Number(selectedRateBand?.nominalRate ?? item.offer.matchedRate);
-  const effectiveRateRaw = selectedRateBand?.effectiveRate ?? item.offer.effectiveRate;
-  const effectiveRate = effectiveRateRaw ? Number(effectiveRateRaw) : null;
+  const effectiveRate = calculateEffectiveDepositRate({
+    capitalizationAvailable: offer.capitalizationAvailable && offer.includeCapitalizationInRate,
+    capitalizationInterval: offer.capitalizationInterval,
+    interestPaymentFrequency: offer.interestPaymentFrequency,
+    nominalRate: rate, termDays: calculationTermDays
+    , terms: offer.terms
+  });
   const selectedRateAvailable =
     selectedRateBand === null || amountFitsRateBand(amount, selectedRateBand);
   const rateRowsByTerm = new Map<string, RateTermRow>();
@@ -676,15 +681,14 @@ function DepositDetailsDialog({
     amount,
     nominalRate: rate,
     termDays: calculationTermDays,
+    interestPaymentFrequency: offer.interestPaymentFrequency,
+    capitalizationInterval: offer.capitalizationInterval,
+    terms: offer.terms,
     includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
     effectiveRate: effectiveRate
   });
-  const tax = calculateDepositTaxEstimate({
-    currencyCode: item.offer.currencyCode,
-    interestIncome: income,
-    nominalRate: rate
-  });
-  const hasEstimatedTax = tax.isAvailable && tax.tax > 0;
+  const incomeLabel = effectiveRate === null ? "Уточняется у банка" : formatCurrency(income, item.offer.currencyCode);
+  const termNotes = offer.terms ? depositTermsSummary(offer.terms) : [];
   const modalConfiguration: ResolvedDepositModalConfiguration = {
     amount,
     rateBandKey: selectedRateBandKey,
@@ -780,7 +784,7 @@ function DepositDetailsDialog({
       value: item.offer.autoRenewalAvailable ? (item.offer.autoRenewalConditionText || "Доступно") : "Не предусмотрено"
     },
     {
-      description: editorial?.earlyTerminationNote,
+      description: offer.earlyTerminationText ?? editorial?.earlyTerminationNote,
       icon: "warning",
       label: "Досрочное закрытие",
       tone: "info",
@@ -883,9 +887,9 @@ function DepositDetailsDialog({
                   icon="spark"
                   label={
                     <span className="deposit-effective-rate-tooltip-wrap">
-                      Фактический доход <SystemIcon name="info" size="xs" />
+                      Расчётный доход <SystemIcon name="info" size="xs" />
                       <div className="deposit-effective-rate-tooltip" role="tooltip">
-                        Рассчитана {item.offer.capitalizationAvailable ? "с учётом" : "без учёта"} капитализации процентов. Отражает реальный доход по вкладу.
+                        Ориентировочный доход за выбранное число дней по базе 365 дней в году. Точные даты, остатки и округления определяет банк.
                       </div>
                     </span>
                   }
@@ -900,13 +904,14 @@ function DepositDetailsDialog({
                 {formatCurrency(amount, item.offer.currencyCode)}
               </SummaryItem>
               <SummaryItem accent icon="chart" label="Доход за срок">
-                {formatCurrency(income, item.offer.currencyCode)} <small>до налога</small>
+                {incomeLabel} {effectiveRate !== null && <small>до налога</small>}
               </SummaryItem>
             </div>
             <p className="deposit-details-calculation-note">
               <SystemIcon name="info" size="xs" />
-              Расчёт ориентировочный
+              {effectiveRate === null ? "Для этих условий нужны дополнительные данные или банковский расчёт. Доход не обещается." : "Расчёт ориентировочный: неизменная сумма, без пополнений и снятий; 365 дней в году."}
             </p>
+            {termNotes.length > 0 && <details className="deposit-details-calculation-note"><summary>Правила начисления и ограничения</summary><ul>{termNotes.map((note, index) => <li key={index}>{note}</li>)}</ul></details>}
             <div className="deposit-details-desktop-action">
               <PrimaryActions bank={item.bank.name} fallbackUrl={sourceUrl} links={(item.offer as any).productLinks} title={item.product.name} />
               <DepositSecondaryActions
@@ -1030,31 +1035,17 @@ function DepositDetailsDialog({
                 <div aria-live="polite" className="deposit-simple-result">
                   <div className="deposit-simple-result-main">
                     <span>Ваш доход</span>
-                    <strong>{formatCurrency(income, item.offer.currencyCode)}</strong>
+                    <strong>{incomeLabel}</strong>
                     <small>
                       За {formatDays(calculationTermDays)} по ставке {RATE_FORMATTER.format(rate)}%
                     </small>
                   </div>
                   <div className="deposit-simple-result-total">
-                    <span>Получите в конце срока</span>
-                    <strong>{formatCurrency(amount + income, item.offer.currencyCode)}</strong>
+                    <span>Сумма и доход за весь период</span>
+                    <strong>{effectiveRate === null ? "Уточняется у банка" : formatCurrency(amount + income, item.offer.currencyCode)}</strong>
                     <small>Сумма вклада и начисленный доход</small>
                   </div>
-                  {hasEstimatedTax ? (
-                    <div className="deposit-tax-estimate-card">
-                      <span aria-hidden="true" className="deposit-tax-estimate-icon">
-                        <SystemIcon name="warning" size="sm" />
-                      </span>
-                      <div className="deposit-tax-estimate-copy">
-                        <strong>Предварительный налог</strong>
-                        <small>
-                          Показан отдельно и не вычтен из итоговой суммы. Точный налог рассчитает
-                          ФНС.
-                        </small>
-                      </div>
-                      <strong>{formatCurrency(tax.tax, "RUB")}</strong>
-                    </div>
-                  ) : null}
+                  <p>Доход указан до налога. Персональный налог здесь не рассчитывается: он зависит от года получения процентов и доходов по другим вкладам. <a href="https://www.nalog.gov.ru/rn77/taxation/taxes/ndfl/ndfl_fl/onb_ndfl/" target="_blank" rel="noreferrer">Разъяснения ФНС</a></p>
                 </div>
               </div>
             </section>

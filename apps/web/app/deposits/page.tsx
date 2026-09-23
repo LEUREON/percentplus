@@ -21,6 +21,7 @@ import { matchesBankSearch } from "../../lib/bank-aliases";
 import { isPremiumDepositOffer } from "../../lib/premium-deposit";
 import { pageMetadata } from "../../lib/site-settings";
 import { formatCurrency } from "../../lib/currency";
+import { calculateNominalIncome } from "../../lib/deposit-income";
 
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Promise<Metadata> {
@@ -445,7 +446,17 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     }
 
     exploded.sort((a, b) => {
-      if (filters.sort === "rate_desc" || filters.sort === "income_desc") {
+      if (filters.sort === "income_desc") {
+        const income = (item: typeof a) => calculateNominalIncome({
+          amount: Number(filters.amount) || Number(item.offer.minAmount),
+          nominalRate: Number(item.offer.matchedRate), termDays: item.offer.matchedTermDays,
+          includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
+          interestPaymentFrequency: item.offer.interestPaymentFrequency,
+          capitalizationInterval: item.offer.capitalizationInterval,
+          terms: item.offer.terms
+        });
+        return income(b) - income(a);
+      } else if (filters.sort === "rate_desc") {
         return Number(b.offer.matchedRate) - Number(a.offer.matchedRate);
       } else if (filters.sort === "rate_asc") {
         return Number(a.offer.matchedRate) - Number(b.offer.matchedRate);

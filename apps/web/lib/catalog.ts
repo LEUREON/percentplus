@@ -40,10 +40,10 @@ export async function getDeposits(
   cursor?: string
 ): Promise<CursorPage<PublicDepositOfferListItem> | null> {
   const query = new URLSearchParams({
-    currency: filters.currency,
     limit: "100",
     sort: filters.sort
   });
+  if (filters.currency) query.set("currency", filters.currency);
   if (/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(filters.amount)) {
     query.set("amount", filters.amount);
   }
@@ -81,11 +81,19 @@ export async function getDeposits(
   }
 
   try {
-    const response = await fetch(`${apiBaseUrl}/deposits?${query}`, { cache: "no-store" });
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as CursorPage<PublicDepositOfferListItem>;
+    const items: PublicDepositOfferListItem[] = [];
+    const visited = new Set<string>();
+    do {
+      const response = await fetch(`${apiBaseUrl}/deposits?${query}`, { cache: "no-store" });
+      if (!response.ok) return null;
+      const page = await response.json() as CursorPage<PublicDepositOfferListItem>;
+      items.push(...page.items);
+      if (!page.pageInfo.hasNextPage || !page.pageInfo.nextCursor) break;
+      if (visited.has(page.pageInfo.nextCursor)) return null;
+      visited.add(page.pageInfo.nextCursor);
+      query.set("cursor", page.pageInfo.nextCursor);
+    } while (true);
+    return { items, pageInfo: { hasNextPage: false, nextCursor: null } };
   } catch {
     return null;
   }

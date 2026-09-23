@@ -1,0 +1,16 @@
+.field { min-width: 0; color: #374151; font-size: 15px; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 500; }
+.heading button { border: 0; padding: 4px 0; background: none; color: #12842a; font-size: 13px; font-weight: 600; cursor: pointer; }
+.field select, .field input { width: 100%; min-width: 0; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #24332a; font: inherit; }
+.field :is(input, select, button):focus-visible { outline: 2px solid #12842a; outline-offset: 2px; }
+.custom { margin-top: 12px; padding: 12px; border: 1px solid #d6e7da; border-radius: 10px; background: #f5faf6; }
+.custom label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls input { flex: 1 1 140px; }
+.controls button { padding: 9px 12px; border: 1px solid #cbdacf; border-radius: 8px; background: #fff; color: #176c2a; font: inherit; font-size: 13px; cursor: pointer; }
+.controls button:first-of-type { color: #fff; border-color: #12842a; background: #12842a; }
+.hint, .custom p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #647269; }
+.custom p[role="alert"] { color: #b42318; }
+@media (max-width: 560px) {
+  .field { grid-column: 1 / -1; }
+}

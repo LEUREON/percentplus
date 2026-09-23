@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards
 } from "@nestjs/common";
@@ -65,8 +66,8 @@ export class CrmOffersController {
 
   @Get()
   @RequirePermissions("catalog.read")
-  listOffers(): Promise<CrmListResponse<CrmDepositOffer>> {
-    return this.offers.list();
+  listOffers(@Query("cursor") cursor?: string): Promise<CrmListResponse<CrmDepositOffer>> {
+    return this.offers.list(cursor === undefined ? undefined : parseUuid(cursor));
   }
 
   @Post()

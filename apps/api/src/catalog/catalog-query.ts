@@ -236,6 +236,7 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
   const cursor = readSingle(query, "cursor");
   const earlyTerminationRule = readSingle(query, "earlyTerminationRule");
   const insuredOnly = parseBoolean(readSingle(query, "insuredOnly"), "insuredOnly");
+  const nonResident = parseBoolean(readSingle(query, "nonResident"), "nonResident");
   const interestPaymentFrequency = readSingle(query, "interestPaymentFrequency");
   const partialWithdrawal = parseBoolean(
     readSingle(query, "partialWithdrawal"),
@@ -335,6 +336,7 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
       ? {}
       : { earlyTerminationRule: earlyTerminationRule as DepositEarlyTerminationRule }),
     ...(insuredOnly === undefined ? {} : { insuredOnly }),
+    ...(nonResident === undefined ? {} : { nonResident }),
     ...(interestPaymentFrequency === undefined
       ? {}
       : {

@@ -16,7 +16,8 @@ import type {
   CrmInterestRateBand,
   CrmListResponse
 } from "@bank-scanner/contracts/crm-catalog";
-import { effectiveDepositRateDecimal } from "@bank-scanner/contracts/deposit-rate";
+import { effectiveDepositRateDecimal, readDepositTerms, depositTermsError, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import { DepositTermsEditor } from "./deposit-terms-editor";
 import type {
   DepositCardFeatureKey,
   DepositCardIcon,
@@ -24,6 +25,7 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 
 import { apiRequest } from "../lib/api";
+import { ProductCurrencyPicker } from "./product-currency-picker";
 import {
   decimal,
   mergeEditorialDetails,
@@ -44,6 +46,7 @@ interface EditorContext {
 }
 
 interface ProductFormValues {
+  terms: DepositTerms;
   currencyCode: string;
   allRegions: boolean;
   autoRenewalAvailable: boolean;
@@ -111,6 +114,8 @@ interface FeaturePresentationFormValues {
 }
 
 interface ConditionFormValues {
+  required?: boolean;
+  affectsRate?: boolean;
   description: string;
   key: string;
   title: string;
@@ -272,7 +277,9 @@ function editorialValues(extraConditions: unknown) {
               description,
               key: `condition-${index}`,
               title,
-              displayPriority: index
+              displayPriority: index,
+              required: condition.required !== false,
+              affectsRate: condition.affectsRate !== false
             }
           ];
     }),
@@ -345,14 +352,16 @@ function rateBandValues(
 
 function automaticEffectiveRate(
   band: RateBandFormValues,
-  values: Pick<ProductFormValues, "capitalizationAvailable" | "interestPaymentFrequency" | "includeCapitalizationInRate">
+  values: Pick<ProductFormValues, "capitalizationAvailable" | "interestPaymentFrequency" | "includeCapitalizationInRate" | "capitalizationInterval" | "terms">
 ): string {
   return (
     effectiveDepositRateDecimal({
       capitalizationAvailable: values.capitalizationAvailable && values.includeCapitalizationInRate,
       interestPaymentFrequency: values.interestPaymentFrequency,
       nominalRate: band.nominalRate.replace(",", "."),
-      termDays: Number(band.termToDays)
+      capitalizationInterval: values.capitalizationInterval ? Number(values.capitalizationInterval) : null,
+      termDays: Number(band.termToDays),
+      terms: values.terms
     }) ?? ""
   )
     .replace(/\.0+$/, "")
@@ -386,7 +395,9 @@ function initialValues(
   version: CrmDepositOfferVersion | null,
   templateProduct: CrmDepositProduct | null = null
 ): ProductFormValues {
-  const sourceProduct = product ?? templateProduct;
+  const stagedProduct = objectValue(version?.extraConditions).productDraft;
+  const sourceProduct = product && stagedProduct && ["draft", "rejected", "in_review", "approved"].includes(version?.publicationStatus ?? "")
+    ? { ...product, ...objectValue(stagedProduct) } as CrmDepositProduct : product ?? templateProduct;
   const band = version?.rateBands[0];
   const details = editorialValues(version?.extraConditions);
   const fallback = {
@@ -397,6 +408,7 @@ function initialValues(
   };
   return {
     currencyCode: version?.currencyCode ?? "RUB",
+    terms: readDepositTerms(objectValue(version?.extraConditions).terms ?? (sourceProduct?.productType === "savings_account" ? { balanceBasis: "unknown" } : {})),
     allRegions: version?.allRegions ?? false,
     autoRenewalAvailable: version?.autoRenewalAvailable ?? false,
     autoRenewalConditionText: version?.autoRenewalConditionText ?? details.autoRenewalConditionText,
@@ -428,7 +440,7 @@ function initialValues(
     minAmount: version?.minAmount ?? "",
     minTermDays: String(version?.minTermDays ?? ""),
     metricPresentation: details.metricPresentation,
-    name: templateProduct === null ? (product?.name ?? "") : `${templateProduct.name} — копия`,
+    name: templateProduct === null ? (sourceProduct?.name ?? "") : `${templateProduct.name} — копия`,
     nuances: details.nuances,
     openingChannel:
       (version?.openingChannel as ProductFormValues["openingChannel"] | undefined) ?? "online",
@@ -437,7 +449,9 @@ function initialValues(
     partialWithdrawalConditionText: version?.partialWithdrawalConditionText ?? details.partialWithdrawalConditionText,
     productType: sourceProduct?.productType ?? "deposit",
     rateBands:
-      version !== null && version.rateBands.length > 0
+      version && ["draft", "rejected"].includes(version.publicationStatus) && Array.isArray(objectValue(version.extraConditions).draftRateBands)
+        ? objectValue(version.extraConditions).draftRateBands as RateBandFormValues[]
+        : version !== null && version.rateBands.length > 0
         ? version.rateBands.map((item, index) => rateBandValues(item, fallback, index))
         : [rateBandValues(undefined, fallback, 0)],
     replenishmentAvailable: version?.replenishmentAvailable ?? false,
@@ -451,7 +465,7 @@ function initialValues(
     seoTitle: sourceProduct?.seoTitle ?? "",
     slug:
       templateProduct === null
-        ? (product?.slug ?? "")
+        ? (sourceProduct?.slug ?? "")
         : `${templateProduct.slug}-copy-${Date.now().toString().slice(-6)}`,
     sourceCheckedAt: version?.sourceCheckedAt ? dateInputValue(version.sourceCheckedAt) : "",
     sourceUrl: version?.sourceUrl ?? "",
@@ -497,11 +511,25 @@ function ProductStatus({ status }: { status: string }) {
   );
 }
 
+async function requestAll<T>(path: string): Promise<CrmListResponse<T>> {
+  const items: T[] = [];
+  let cursor: string | null | undefined;
+  const visited = new Set<string>();
+  do {
+    const page = await apiRequest<CrmListResponse<T>>(`${path}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (cursor && visited.has(cursor)) throw new Error("Не удалось загрузить следующую страницу каталога.");
+    if (cursor) visited.add(cursor);
+  } while (cursor);
+  return { items };
+}
+
 function requestCatalogData() {
   return Promise.all([
     apiRequest<CrmListResponse<CrmBank>>("/crm/banks"),
-    apiRequest<CrmListResponse<CrmDepositProduct>>("/crm/deposit-products"),
-    apiRequest<CrmListResponse<CrmDepositOffer>>("/crm/deposit-offers")
+    requestAll<CrmDepositProduct>("/crm/deposit-products"),
+    requestAll<CrmDepositOffer>("/crm/deposit-offers")
   ]);
 }
 
@@ -546,7 +574,7 @@ function ProductEditor({
   const [pending, setPending] = useState(false);
   const [publicationPending, setPublicationPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isEditing, setIsEditing] = useState(context.product === null);
+  const [isEditing, setIsEditing] = useState(context.product === null || context.version === null || context.version.publicationStatus === "draft");
 
   async function handleDelete() {
     setPending(true);
@@ -572,9 +600,9 @@ function ProductEditor({
 
   function setMinAmount(value: string) {
     setValues((current) => {
-      const oldAmount = current.minAmount;
+      const oldAmount = rateBounds(current.rateBands)?.minAmount ?? current.minAmount;
       const rateBands = current.rateBands.map((band) => {
-        if (band.amountFrom === oldAmount) {
+        if (decimal(band.amountFrom) === decimal(oldAmount)) {
           return { ...band, amountFrom: value };
         }
         return band;
@@ -625,16 +653,16 @@ function ProductEditor({
         rateBands: [
           ...current.rateBands,
           {
-            amountFrom: current.minAmount,
-            amountTo: current.maxAmount,
+            amountFrom: rateBounds(current.rateBands)?.minAmount ?? current.minAmount,
+            amountTo: rateBounds(current.rateBands)?.maxAmount ?? current.maxAmount,
             conditionGroup: "",
             effectiveRate: "",
             key: `new-rate-${Date.now()}-${current.rateBands.length}`,
             nominalRate: "",
             publicId: null,
             rateKind: "base",
-            termFromDays: nextTerm,
-            termToDays: nextTerm,
+            termFromDays: current.productType === "savings_account" ? "1" : nextTerm,
+            termToDays: current.productType === "savings_account" ? "36500" : nextTerm,
             pensionAllClients: true
           }
         ]
@@ -774,7 +802,8 @@ function ProductEditor({
         );
         progress.current.version = version;
       }
-      const newCtx = { offer: progress.current.offer, product: progress.current.product, publishedVersion: context.publishedVersion, templateProduct: null, version: progress.current.version };
+      if (progress.current.product) progress.current.product = await apiRequest<CrmDepositProduct>(`/crm/deposit-products/${progress.current.product.publicId}`);
+      const newCtx = { offer: progress.current.offer, product: progress.current.product, publishedVersion: progress.current.version, templateProduct: null, version: progress.current.version };
       showToast("Вклад сохранён и опубликован в каталоге.");
       await onSaved("Вклад сохранён и опубликован в каталоге.", newCtx);
     } else {
@@ -790,7 +819,8 @@ function ProductEditor({
     const draftOnly =
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-intent") === "draft";
     const validationError =
-      rateBandsError(values.rateBands) ??
+      (!values.bankPublicId || !values.name.trim() ? "Укажите банк и название продукта." : null) ??
+      (!draftOnly ? rateBandsError(values.rateBands) ?? depositTermsError(values.terms, Number(values.maxTermDays)) : null) ??
       (values.conditions.some(
         (condition) => !condition.title.trim() || !condition.description.trim()
       )
@@ -826,14 +856,20 @@ function ProductEditor({
         await finishPublication(progress.current.offer, saved);
         return;
       }
-      const minAmount = decimal(values.minAmount);
-      const maxAmount = values.maxAmount.trim().length === 0 ? null : decimal(values.maxAmount);
+      const completeRates = rateBandsError(values.rateBands) === null;
+      const bounds = completeRates ? rateBounds(values.rateBands) : null;
+      const minAmount = bounds?.minAmount ?? "0";
+      const maxAmount = bounds?.maxAmount || null;
       const earlyTerminationRate =
         values.earlyTerminationRate.trim().length === 0
           ? null
           : decimal(values.earlyTerminationRate);
-      const minTermDays = Number(values.minTermDays);
-      const maxTermDays = Number(values.maxTermDays);
+      const minTermDays = Number(bounds?.minTermDays ?? 1);
+      const maxTermDays = Number(bounds?.maxTermDays ?? 36500);
+      const links = values.productLinks.filter(link => link.url.trim()).map(link => ({
+        label: link.label.trim() || "На страницу банка", url: link.url.trim(), isPrimary: Boolean(link.isPrimary)
+      }));
+      const primaryLink = links.find(link => link.isPrimary) ?? links[0];
       const versionPayload = {
         allRegions: values.allRegions,
         autoRenewalAvailable: values.autoRenewalAvailable,
@@ -846,7 +882,7 @@ function ProductEditor({
         minAmountOffline: values.minAmountOffline.trim().length === 0 ? null : decimal(values.minAmountOffline),
         premium: values.premium,
         premiumOnly: values.premiumOnly,
-        productLinks: values.productLinks.map((link, index, arr) => ({ label: link.label.trim(), url: link.url.trim(), isPrimary: link.isPrimary || (index === 0 && !arr.some(l => l.isPrimary)) })),
+        productLinks: links.map(link => ({ ...link, isPrimary: link === primaryLink })),
         showEffectiveRate: values.showEffectiveRate,
         earlyTerminationText: values.earlyTerminationText.trim() || null,
         replenishmentConditionText: values.replenishmentConditionText.trim() || null,
@@ -865,6 +901,8 @@ function ProductEditor({
           .map((condition, idx) => ({
             title: condition.title.trim(),
             description: condition.description.trim(),
+            required: condition.required ?? false,
+            affectsRate: condition.affectsRate ?? false,
             displayPriority: condition.displayPriority ?? idx
           }))
           .filter((condition) => condition.title.length > 0 && condition.description.length > 0),
@@ -892,7 +930,9 @@ function ProductEditor({
           },
           eligibilityNote: values.eligibilityNote.trim() || null,
           interestNote: values.interestNote.trim() || null,
-          schemaVersion: 2
+          schemaVersion: 2,
+          terms: values.terms,
+          draftRateBands: completeRates ? null : values.rateBands
         }),
         interestPaymentFrequency: values.interestPaymentFrequency,
         maxAmount,
@@ -906,7 +946,7 @@ function ProductEditor({
         sourceCheckedAt: values.sourceCheckedAt
           ? new Date(`${values.sourceCheckedAt}:00+03:00`).toISOString()
           : null,
-        sourceUrl: values.productLinks[0]?.url.trim() || null,
+        sourceUrl: primaryLink?.url ?? null,
         specialConditions: values.specialConditions.trim() || null
       };
       if (JSON.stringify(versionPayload.extraConditions).length > 20_000)
@@ -926,34 +966,31 @@ function ProductEditor({
               seoDescription: values.seoDescription.trim() || null,
               seoTitle: values.seoTitle.trim() || null,
               slug: values.slug,
-              status: "active"
+              status: "draft"
             }),
             method: "POST"
-          },
-          csrfToken
-        );
-      } else {
-        product = await apiRequest<CrmDepositProduct>(
-          `/crm/deposit-products/${product.publicId}`,
-          {
-            body: JSON.stringify({
-              description: values.description.trim() || null,
-              externalCode: values.externalCode.trim() || null,
-              name: values.name.trim(),
-              productType: values.productType,
-              revision: product.revision,
-              seoDescription: values.seoDescription.trim() || null,
-              seoTitle: values.seoTitle.trim() || null,
-              slug: values.slug,
-              status: "active"
-            }),
-            method: "PATCH"
           },
           csrfToken
         );
       }
 
       progress.current.product = product;
+      Object.assign(versionPayload.extraConditions, {
+        productDraft: {
+          revision: product.revision,
+          description: values.description.trim() || null, externalCode: values.externalCode.trim() || null,
+          name: values.name.trim(), productType: values.productType, slug: values.slug,
+          seoDescription: values.seoDescription.trim() || null, seoTitle: values.seoTitle.trim() || null
+        }
+      });
+      const rateBands = completeRates ? values.rateBands.map((band, index) => ({
+        amountFrom: decimal(band.amountFrom), amountTo: band.amountTo.trim() ? decimal(band.amountTo) : null,
+        conditionGroup: band.conditionGroup.trim() || null, displayPriority: (index + 1) * 10,
+        effectiveRate: null, nominalRate: decimal(band.nominalRate), rateKind: band.rateKind,
+        termFromDays: Number(band.termFromDays), termToDays: Number(band.termToDays),
+        pensionAllClients: band.pensionAllClients
+      })) : [];
+      Object.assign(versionPayload, { rateBands });
 
       let offer = progress.current.offer;
       if (offer === null) {
@@ -962,7 +999,7 @@ function ProductEditor({
           {
             body: JSON.stringify({
               depositProductPublicId: product.publicId,
-              slug: "main"
+              slug: context.product === null ? "main" : `${values.currencyCode.toLowerCase()}-${values.openingChannel}-${Date.now().toString(36)}`
             }),
             method: "POST"
           },
@@ -992,87 +1029,9 @@ function ProductEditor({
               csrfToken
             );
       progress.current.version = version;
-      const retainedBandIds = new Set(
-        values.rateBands
-          .map((bandValue) => bandValue.publicId)
-          .filter((publicId): publicId is string => publicId !== null)
-      );
-
-      for (const existingBand of [...version.rateBands]) {
-        if (retainedBandIds.has(existingBand.publicId)) continue;
-        const currentBand = version.rateBands.find(
-          (candidate) => candidate.publicId === existingBand.publicId
-        );
-        if (currentBand === undefined) continue;
-        version = await apiRequest<CrmDepositOfferVersion>(
-          `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands/${currentBand.publicId}`,
-          {
-            body: JSON.stringify({
-              revision: currentBand.revision,
-              versionRevision: version.revision
-            }),
-            method: "DELETE"
-          },
-          csrfToken
-        );
-        progress.current.version = version;
-      }
-
-      for (const [index, bandValue] of values.rateBands.entries()) {
-        const ratePayload = {
-          amountFrom: decimal(bandValue.amountFrom),
-          amountTo: bandValue.amountTo.trim().length === 0 ? null : decimal(bandValue.amountTo),
-          conditionGroup: bandValue.conditionGroup.trim() || null,
-          displayPriority: (index + 1) * 10,
-          effectiveRate: bandValue.effectiveRate.trim().length === 0
-            ? decimal(automaticEffectiveRate(bandValue, values)) || null
-            : decimal(bandValue.effectiveRate),
-          nominalRate: decimal(bandValue.nominalRate),
-          rateKind: bandValue.rateKind,
-          termFromDays: Number(bandValue.termFromDays),
-          termToDays: Number(bandValue.termToDays),
-          pensionAllClients: bandValue.pensionAllClients
-        };
-        const currentBand =
-          bandValue.publicId === null
-            ? undefined
-            : version.rateBands.find((candidate) => candidate.publicId === bandValue.publicId);
-
-        version =
-          currentBand === undefined
-            ? await apiRequest<CrmDepositOfferVersion>(
-                `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands`,
-                {
-                  body: JSON.stringify({ ...ratePayload, versionRevision: version.revision }),
-                  method: "POST"
-                },
-                csrfToken
-              )
-            : await apiRequest<CrmDepositOfferVersion>(
-                `/crm/deposit-offers/${offer.publicId}/versions/${version.versionNumber}/rate-bands/${currentBand.publicId}`,
-                {
-                  body: JSON.stringify({
-                    ...ratePayload,
-                    revision: currentBand.revision,
-                    versionRevision: version.revision
-                  }),
-                  method: "PATCH"
-                },
-                csrfToken
-              );
-        progress.current.version = version;
-        const savedBand =
-          currentBand ??
-          version.rateBands.find(
-            (candidate) => candidate.displayPriority === ratePayload.displayPriority
-          );
-        if (savedBand)
-          setValues((current) => ({
-            ...current,
-            rateBands: current.rateBands.map((band) =>
-              band.key === bandValue.key ? { ...band, publicId: savedBand.publicId } : band
-            )
-          }));
+      if (completeRates) {
+        setValues(current => ({ ...current, rateBands: version.rateBands.map((band, index) =>
+        rateBandValues(band, { amountFrom: "", amountTo: "", termFromDays: "", termToDays: "" }, index)) }));
       }
 
       if (draftOnly) {
@@ -1242,6 +1201,7 @@ function ProductEditor({
             <button
               className="secondary-button"
               data-intent="draft"
+              formNoValidate
               disabled={pending || publicationPending}
               type="submit"
             >
@@ -1380,6 +1340,9 @@ function ProductEditor({
                       setValues((current) => ({
                         ...current,
                         productType: event.target.value as ProductFormValues["productType"],
+                        interestPaymentFrequency: event.target.value === "savings_account" ? "monthly" : current.interestPaymentFrequency,
+                        terms: { ...current.terms, balanceBasis: event.target.value === "savings_account" ? "unknown" : "standard" },
+                        rateBands: event.target.value === "savings_account" ? current.rateBands.map(band => ({ ...band, termFromDays: "1", termToDays: "36500" })) : current.rateBands,
                         categoryLabel: ["Вклад", "Счёт"].includes(current.categoryLabel)
                           ? event.target.value === "savings_account" ? "Счёт" : "Вклад"
                           : current.categoryLabel
@@ -1404,7 +1367,7 @@ function ProductEditor({
                       setValues((prev) => ({
                         ...prev,
                         interestPaymentFrequency: val,
-                        rateBands: prev.rateBands.map(band => ({ ...band, effectiveRate: "" }))
+              rateBands: prev.rateBands.map(band => ({ ...band, effectiveRate: "" }))
                       }));
                     }}
                     value={values.interestPaymentFrequency}
@@ -1419,21 +1382,10 @@ function ProductEditor({
                 </div>
 
                 {/* Валюта */}
-                <div>
-                  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', fontWeight: 500, marginBottom: '8px', color: '#374151' }}>
-                    <span>Валюта</span>
-                    <button type="button" style={{ background: 'none', border: 'none', color: '#16a34a', fontSize: '13px', fontWeight: 600, cursor: 'pointer', padding: 0 }} onClick={() => alert('Добавление других валют будет реализовано позже')}>
-                      + Добавить валюту
-                    </button>
-                  </label>
-                  <select
-                    disabled
-                    value={values.currencyCode}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none', backgroundColor: '#f3f4f6', cursor: 'not-allowed', color: '#6b7280' }}
-                  >
-                    <option value="RUB">Российский рубль (RUB)</option>
-                  </select>
-                </div>
+                <ProductCurrencyPicker
+                  value={values.currencyCode}
+                  onChange={(code) => setField("currencyCode", code)}
+                />
               </div>
             </section>
 
@@ -1450,6 +1402,8 @@ function ProductEditor({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <DepositTermsEditor value={values.terms} onChange={terms => setField("terms", terms)} savings={values.productType === "savings_account"} />
+                {values.productType === "savings_account" && <p>Счёт бессрочный. Задайте ставки по суммам и механизм начисления в «Особых правилах».</p>}
                 {values.rateBands.map((band, index) => (
                   <div key={band.key} style={{ background: '#f9fafb', padding: '20px', borderRadius: '12px', border: '1px solid #eaeaea', position: 'relative' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -1466,7 +1420,7 @@ function ProductEditor({
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '16px' }}>
-                      <div>
+                      <div hidden={values.productType === "savings_account"}>
                         <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
                           Срок от (дней)
                         </label>
@@ -1479,7 +1433,7 @@ function ProductEditor({
                           style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
                       </div>
-                      <div>
+                      <div hidden={values.productType === "savings_account"}>
                         <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
                           Срок до (дней)
                         </label>
@@ -1534,16 +1488,15 @@ function ProductEditor({
                       </div>
                       <div>
                         <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
-                          <span>Факт. процент, %</span>
-                          <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 400 }} title="Оставьте пустым для авторасчёта">Авторасчёт</span>
+                          <span>Доход за {values.productType === "savings_account" ? "30" : band.termToDays || "…"} дней, %</span>
+                          <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 400 }} title="Ориентировочный расчёт, точные даты и округления определяет банк">Авторасчёт</span>
                         </label>
                         <input
                           inputMode="decimal"
-                          onChange={(event) =>
-                            setRateBand(index, "effectiveRate", event.target.value.replace(/[^0-9.,]/g, ""))
-                          }
-                          placeholder={automaticEffectiveRate(band, values) || "Авторасчёт"}
-                          value={band.effectiveRate || ""}
+                          readOnly
+                          aria-label="Расчётная доходность за период"
+                          placeholder="Уточняется у банка"
+                          value={automaticEffectiveRate(values.productType === "savings_account" ? { ...band, termToDays: "30" } : band, values)}
                           style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '15px', outline: 'none' }}
                         />
                       </div>
@@ -1642,7 +1595,7 @@ function ProductEditor({
                                   Описание (Свой вариант)
                                 </label>
                                 <input
-                                  maxLength={150}
+                                  maxLength={97}
                                   onChange={(event) => setRateBand(index, "conditionGroup", customTitle + "|#|" + event.target.value)}
                                   placeholder="Например: Доступна для всех участников осенней акции"
                                   value={customDesc}
@@ -2180,6 +2133,8 @@ function ProductEditor({
                           <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: '#374151' }}>
                             Полное описание
                           </label>
+                          <label><input type="checkbox" checked={condition.required ?? false} onChange={event => setCondition(index, "required", event.target.checked)} />Обязательно для открытия</label>
+                          <label><input type="checkbox" checked={condition.affectsRate ?? false} onChange={event => setCondition(index, "affectsRate", event.target.checked)} />Влияет на ставку</label>
                           <textarea
                             maxLength={3000}
                             onChange={(event) => setCondition(index, "description", event.target.value)}
@@ -2441,11 +2396,11 @@ export function CatalogProductsWorkspace({
     window.requestAnimationFrame(() => window.scrollTo({ behavior: "smooth", top: 0 }));
   }
 
-  async function editProduct(product: CrmDepositProduct) {
+  async function editProduct(product: CrmDepositProduct, selectedOfferId?: string) {
     setOpeningId(product.publicId);
     setError(null);
     try {
-      const offer = offers.find((item) => item.product.publicId === product.publicId) ?? null;
+      const offer = offers.find((item) => item.product.publicId === product.publicId && (selectedOfferId === undefined || item.publicId === selectedOfferId)) ?? null;
       if (offer === null) {
         showEditor({
           offer: null,
@@ -2546,8 +2501,7 @@ export function CatalogProductsWorkspace({
   // ── Derived state ──────────────────────────────────────────────────────────
 
   const productStatus = (product: CrmDepositProduct): "active" | "draft" => {
-    const offer = offers.find((item) => item.product.publicId === product.publicId);
-    return offer?.currentPublishedVersionNumber !== null && offer !== undefined ? "active" : "draft";
+    return offers.some(item => item.product.publicId === product.publicId && item.currentPublishedVersionNumber !== null) ? "active" : "draft";
   };
 
   const summary = useMemo(
@@ -2726,12 +2680,25 @@ export function CatalogProductsWorkspace({
           </div>
         </aside>
         <div className="catalog-workspace__editor">
+          {editor.product && <div className="catalog-variant-controls">
+            <label>Вариант продукта (валюта / канал)
+              <select value={editor.offer?.publicId ?? ""} disabled={openingId !== null} onChange={event => {
+                if (editor.product && window.confirm("Открыть другой вариант? Сначала сохраните текущие изменения.")) void editProduct(editor.product, event.target.value);
+              }}>
+                {!editor.offer && <option value="">Новый вариант</option>}
+                {offers.filter(offer => offer.product.publicId === editor.product!.publicId).map(offer => <option key={offer.publicId} value={offer.publicId}>{offer.slug === "main" ? "Основной" : offer.slug}</option>)}
+              </select>
+            </label>
+            <button type="button" className="secondary-button" onClick={() => {
+              if (window.confirm("Создать отдельный вариант со своими ставками? Сначала сохраните текущие изменения.")) showEditor({ product: editor.product, offer: null, version: null, publishedVersion: null, templateProduct: null });
+            }}>Добавить валюту / вариант</button>
+          </div>}
           <ProductEditor
             banks={banks}
             context={editor}
             csrfToken={csrfToken}
             currentUser={currentUser}
-            key={editor.product?.publicId ?? editor.templateProduct?.publicId ?? "new-product"}
+            key={`${editor.product?.publicId ?? editor.templateProduct?.publicId ?? "new-product"}:${editor.offer?.publicId ?? "new-variant"}:${editor.version?.versionNumber ?? 0}`}
             onCancel={() => setEditor(null)}
             onDelete={deleteProduct}
             onSaved={async (message, newContext) => {

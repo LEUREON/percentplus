@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { calculateNominalIncome } from "./deposit-income";
 
 describe("calculateNominalIncome", () => {
+  it("uses quarterly capitalization instead of monthly", () => {
+    expect(calculateNominalIncome({ amount: 100_000, nominalRate: 12, termDays: 365, includeCapitalization: true, interestPaymentFrequency: "quarterly" })).toBe(12551);
+  });
+  it("ignores stale stored yield and calculates for the requested term", () => {
+    expect(calculateNominalIncome({ amount: 100_000, nominalRate: 15, termDays: 30, effectiveRate: 56.3944 })).toBe(1233);
+  });
   it("calculates simple nominal income for the selected amount and term", () => {
     expect(calculateNominalIncome({ amount: 500_000, nominalRate: 16.53, termDays: 365 })).toBe(
       82_650

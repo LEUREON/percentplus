@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { CrmDepositOffer, CrmListResponse } from "@bank-scanner/contracts/crm-catalog";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
@@ -27,7 +27,7 @@ export class CrmOffersService {
     private readonly connection: DatabaseConnection
   ) {}
 
-  async list(): Promise<CrmListResponse<CrmDepositOffer>> {
+  async list(cursor?: string): Promise<CrmListResponse<CrmDepositOffer>> {
     const rows = await this.connection.database
       .select({
         bankName: banks.name,
@@ -43,12 +43,13 @@ export class CrmOffersService {
         depositOfferVersions,
         eq(depositOfferVersions.id, depositOffers.currentPublishedVersionId)
       )
-      .where(isNull(depositOffers.archivedAt))
-      .orderBy(desc(depositOffers.updatedAt))
-      .limit(100);
+      .where(and(isNull(depositOffers.archivedAt), cursor ? sql`${depositOffers.publicId} > ${cursor}::uuid` : undefined))
+      .orderBy(asc(depositOffers.publicId))
+      .limit(101);
 
     return {
-      items: rows.map((row) =>
+      nextCursor: rows.length > 100 ? rows[99]!.offer.publicId : null,
+      items: rows.slice(0, 100).map((row) =>
         offerView(
           row.offer,
           {
