@@ -1,124 +1,214 @@
-import type { CrmBankReviewListItem, CrmBankReviewPage } from "@bank-scanner/contracts/crm-reviews";
-import { useCallback, useEffect, useState } from "react";
+import type { CrmBankReviewListItem, CrmBankReviewPage, CrmReviewBank, UpdateCrmReviewRequest, UpdatedCrmReview } from "@bank-scanner/contracts/crm-reviews";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../lib/api";
+import styles from "./reviews-workspace.module.css";
 
-function formatDate(dateStr: string) {
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"
-  }).format(new Date(dateStr));
+const dateFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"
+});
+const ratingLabels = [
+  ["openingRating", "Оформление"], ["productRating", "Условия продукта"],
+  ["serviceRating", "Обслуживание"], ["digitalRating", "Онлайн-сервисы"],
+  ["transparencyRating", "Прозрачность условий"]
+] as const;
+
+function ReviewEditor({ review, onSave, onCancel }: {
+  review: CrmBankReviewListItem; onSave: (input: UpdateCrmReviewRequest) => Promise<void>; onCancel: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (key: string) => String(data.get(key) ?? "").trim();
+    const title = text("title"), body = text("body"), pros = text("pros"), cons = text("cons");
+    if (!title || !body || (pros && pros.length < 3) || (cons && cons.length < 3)) {
+      setError("Заполните заголовок и текст. Плюсы и минусы — от 3 символов либо пустые.");
+      return;
+    }
+    setSaving(true); setError(null);
+    try {
+      await onSave({
+        title, body, ...(pros ? { pros } : {}), ...(cons ? { cons } : {}),
+        openingRating: Number(data.get("openingRating")), productRating: Number(data.get("productRating")),
+        serviceRating: Number(data.get("serviceRating")), digitalRating: Number(data.get("digitalRating")),
+        transparencyRating: Number(data.get("transparencyRating")), updatedAt: review.updatedAt
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось сохранить отзыв.");
+    } finally { setSaving(false); }
+  }
+  return <form className={styles.editor} aria-label="Редактирование отзыва" onSubmit={event => void submit(event)}>
+    <p>Изменения сразу появятся на сайте. Автор и банк сохранятся, правки попадут в журнал.</p>
+    <fieldset disabled={saving}>
+      <label>Заголовок<input autoFocus name="title" defaultValue={review.title} required maxLength={40} /></label>
+      <label>Текст отзыва<textarea aria-label="Текст отзыва" name="body" defaultValue={review.body} required maxLength={10000} rows={7} /></label>
+      <div className={styles.editorColumns}>
+        <label>Плюсы<textarea aria-label="Плюсы" name="pros" defaultValue={review.pros ?? ""} minLength={3} maxLength={1000} rows={3} /></label>
+        <label>Минусы<textarea aria-label="Минусы" name="cons" defaultValue={review.cons ?? ""} minLength={3} maxLength={1000} rows={3} /></label>
+      </div>
+      <div className={styles.ratings}>{ratingLabels.map(([key, label]) => <label key={key}>{label}<select aria-label={label} name={key} defaultValue={review[key]}>{[1,2,3,4,5].map(value => <option key={value} value={value}>{value}/5</option>)}</select></label>)}</div>
+    </fieldset>
+    {error ? <p role="alert" className="page-message page-message--error">{error}</p> : null}
+    <div className={styles.controls}>
+      <button className={styles.saveButton} type="submit" disabled={saving}>{saving ? "Сохраняем…" : "Сохранить изменения"}</button>
+      <button type="button" disabled={saving} onClick={() => { if (window.confirm("Отменить редактирование? Несохранённые изменения будут потеряны.")) onCancel(); }}>Отмена</button>
+    </div>
+  </form>;
 }
 
-function StatusBadge({ status }: { status: string }) {
-  if (status === 'published') return <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '4px', fontSize: '12px' }}>Опубликован</span>;
-  if (status === 'rejected') return <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '12px' }}>Отклонен</span>;
-  return <span style={{ background: '#fef08a', color: '#854d0e', padding: '2px 8px', borderRadius: '4px', fontSize: '12px' }}>На модерации</span>;
-}
-
-export function ReviewsWorkspace({ csrfToken }: { csrfToken: string }) {
+export function ReviewsWorkspace({ csrfToken, canManage, onReviewsChanged }: {
+  csrfToken: string; canManage: boolean; onReviewsChanged: () => void;
+}) {
   const [items, setItems] = useState<CrmBankReviewListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>("");
+  const [filter, setFilter] = useState("all");
+  const [bankPublicId, setBankPublicId] = useState("");
+  const [reviewBanks, setReviewBanks] = useState<CrmReviewBank[]>([]);
+  const [bankError, setBankError] = useState(false);
+  const [bankReload, setBankReload] = useState(0);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [retryCursor, setRetryCursor] = useState<string | undefined>();
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const requestId = useRef(0);
 
   const load = useCallback(async (cursor?: string) => {
+    const id = ++requestId.current;
+    setLoading(true);
+    setLoadError(null);
+    if (!cursor) { setItems([]); setNextCursor(null); }
     try {
-      const qs = new URLSearchParams();
+      const qs = new URLSearchParams({ filter });
+      if (bankPublicId) qs.set("bankPublicId", bankPublicId);
       if (cursor) qs.set("cursor", cursor);
-      if (filterStatus) qs.set("status", filterStatus);
-      const res = await apiRequest<CrmBankReviewPage>(`/crm/reviews?${qs.toString()}`);
-      if (cursor) setItems(prev => [...prev, ...res.items]);
-      else setItems(res.items);
+      const res = await apiRequest<CrmBankReviewPage>(`/crm/reviews?${qs}`);
+      if (id !== requestId.current) return;
+      setItems(prev => cursor ? [...prev, ...res.items] : res.items);
       setNextCursor(res.nextCursor);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      if (id !== requestId.current) return;
+      setRetryCursor(cursor);
+      setLoadError("Не удалось загрузить отзывы. Попробуйте ещё раз.");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [filterStatus]);
+  }, [filter, bankPublicId]);
 
   useEffect(() => {
-    setLoading(true);
-    void load();
+    let active = true;
+    void apiRequest<CrmReviewBank[]>("/crm/reviews/banks").then(result => {
+      if (active) { setReviewBanks(result); setBankError(false); }
+    }).catch(() => { if (active) setBankError(true); });
+    return () => { active = false; };
+  }, [bankReload]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => { window.clearTimeout(timer); requestId.current += 1; };
   }, [load]);
 
-  const handleUpdateStatus = async (publicId: string, status: "published" | "rejected") => {
-    if (!confirm(`Вы уверены, что хотите ${status === 'published' ? 'опубликовать' : 'отклонить'} этот отзыв?`)) return;
-    try {
-      await apiRequest(`/crm/reviews/${publicId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status })
-      }, csrfToken);
-      setItems(prev => prev.map(i => i.publicId === publicId ? { ...i, status } : i));
-    } catch (e) {
-      alert("Ошибка при обновлении статуса");
+  async function openReview(review: CrmBankReviewListItem) {
+    if (expanded.has(review.publicId)) {
+      setExpanded(prev => { const next = new Set(prev); next.delete(review.publicId); return next; });
+      return;
     }
-  };
+    setExpanded(prev => new Set(prev).add(review.publicId));
+    if (!review.isNew) return;
+    setBusy(review.publicId);
+    setActionError(null);
+    try {
+      await apiRequest(`/crm/reviews/${review.publicId}/read`, { method: "POST" }, csrfToken);
+      setItems(prev => prev.map(item => item.publicId === review.publicId ? { ...item, isNew: false } : item));
+      onReviewsChanged();
+    } catch {
+      setActionError("Не удалось отметить отзыв прочитанным. Закройте и откройте его ещё раз.");
+    } finally { setBusy(null); }
+  }
+
+  async function deleteReview(review: CrmBankReviewListItem) {
+    if (!window.confirm("Удалить отзыв «" + review.title + "»? Он исчезнет с сайта и больше не будет влиять на рейтинг банка.")) return;
+    setBusy(review.publicId);
+    setActionError(null);
+    try {
+      await apiRequest(`/crm/reviews/${review.publicId}`, { method: "DELETE" }, csrfToken);
+      setItems(prev => prev.filter(item => item.publicId !== review.publicId));
+      onReviewsChanged();
+    } catch {
+      setActionError("Не удалось удалить отзыв. Попробуйте ещё раз.");
+    } finally { setBusy(null); }
+  }
+
+  async function saveReview(review: CrmBankReviewListItem, input: UpdateCrmReviewRequest) {
+    setBusy(review.publicId);
+    try {
+      const saved = await apiRequest<UpdatedCrmReview>(`/crm/reviews/${review.publicId}`, {
+        method: "PATCH", body: JSON.stringify(input)
+      }, csrfToken);
+      setItems(prev => prev.map(item => item.publicId === review.publicId ? { ...item, ...saved } : item));
+      setExpanded(prev => new Set(prev).add(review.publicId));
+      setEditing(null); setNotice("Изменения отзыва сохранены.");
+    } finally { setBusy(null); }
+  }
 
   return (
-    <div className="crm-content" style={{ padding: "32px 40px", background: "#f9fafb", minHeight: "100vh" }}>
-      <div style={{ background: '#fff', borderRadius: '24px', padding: '24px 32px', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '28px', fontWeight: 700, margin: 0 }}>Отзывы</h1>
-        <select 
-          value={filterStatus} 
-          onChange={e => setFilterStatus(e.target.value)}
-          style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #ddd' }}
-        >
-          <option value="">Все статусы</option>
-          <option value="pending">На модерации</option>
-          <option value="published">Опубликованы</option>
-          <option value="rejected">Отклонены</option>
-        </select>
-      </div>
-
-      {loading && items.length === 0 ? <div style={{ padding: '24px' }}>Загрузка...</div> : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {items.map(review => (
-            <div key={review.publicId} style={{ background: '#fff', borderRadius: '16px', padding: '24px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <div style={{ fontSize: '18px', fontWeight: 600, color: '#111' }}>{review.title}</div>
-                  <div style={{ fontSize: '14px', color: '#666', marginTop: '4px' }}>
-                    {review.bankName} • Рейтинг: {review.rating}/5
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-                  <StatusBadge status={review.status} />
-                  <div style={{ fontSize: '13px', color: '#999' }}>{formatDate(review.createdAt)}</div>
-                </div>
-              </div>
-              
-              <div style={{ padding: '16px', background: '#f8fafc', borderRadius: '12px', fontSize: '15px', lineHeight: '1.5', color: '#333' }}>
-                {review.body}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px' }}>
-                <div style={{ display: 'flex', gap: '16px', fontSize: '14px', color: '#666' }}>
-                  <span>Автор: <strong>{review.customer.displayName}</strong> ({review.customer.email})</span>
-                  <span>👍 {review.likes} 👎 {review.dislikes}</span>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {review.status !== 'published' && (
-                    <button onClick={() => handleUpdateStatus(review.publicId, 'published')} style={{ padding: '6px 12px', background: '#16a34a', color: '#fff', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
-                      Опубликовать
-                    </button>
-                  )}
-                  {review.status !== 'rejected' && (
-                    <button onClick={() => handleUpdateStatus(review.publicId, 'rejected')} style={{ padding: '6px 12px', background: '#dc2626', color: '#fff', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '13px', fontWeight: 500 }}>
-                      Отклонить (Удалить)
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-          {items.length === 0 && <div style={{ padding: '24px', textAlign: 'center', color: '#666' }}>Нет отзывов</div>}
-          {nextCursor && (
-            <button onClick={() => load(nextCursor)} disabled={loading} style={{ padding: '12px', background: '#f1f5f9', border: 'none', borderRadius: '8px', cursor: 'pointer', color: '#334155', fontWeight: 600 }}>
-              {loading ? 'Загрузка...' : 'Показать еще'}
-            </button>
-          )}
+    <section className={styles.workspace} aria-label="Управление отзывами">
+      <div className={styles.toolbar}>
+        <div><h2>Отзывы клиентов</h2><p>Публикуются на сайте сразу. Новые отмечаются прочитанными при открытии.</p></div>
+        <div className={styles.controls}>
+          <select aria-label="Банк" value={bankPublicId} disabled={busy !== null || editing !== null} onChange={e => setBankPublicId(e.target.value)}>
+            <option value="">Все банки</option>
+            {reviewBanks.map(bank => <option key={bank.publicId} value={bank.publicId}>{bank.name}</option>)}
+          </select>
+          <select aria-label="Фильтр отзывов" value={filter} disabled={busy !== null || editing !== null} onChange={e => setFilter(e.target.value)}>
+            <option value="all">Все отзывы</option><option value="new">Непрочитанные</option>
+          </select>
+          <button type="button" disabled={loading || busy !== null || editing !== null} onClick={() => { void load(); onReviewsChanged(); setBankReload(value => value + 1); }}>Обновить</button>
         </div>
-      )}
-    </div>
+      </div>
+      {bankError ? <div className="page-message page-message--error" role="alert">Не удалось загрузить список банков. <button type="button" onClick={() => setBankReload(value => value + 1)}>Повторить загрузку банков</button></div> : null}
+      {notice ? <p role="status">{notice}</p> : null}
+      {loadError ? <div className="page-message page-message--error" role="alert">
+        <span>{loadError}</span><button type="button" disabled={loading} onClick={() => void load(retryCursor)}>Повторить загрузку</button>
+      </div> : null}
+      {actionError ? <p className="page-message page-message--error" role="alert">{actionError}</p> : null}
+      {loading && items.length === 0 ? <p role="status">Загрузка отзывов…</p> : null}
+      <div className={styles.list}>
+        {items.map(review => {
+          const isOpen = expanded.has(review.publicId);
+          return <article key={review.publicId} className={styles.card} aria-label={review.title}>
+            <header className={styles.cardHeader}>
+              <div><div className={styles.tags}>
+                {review.isNew ? <span className={styles.newBadge}>Новый</span> : null}
+                <span>{review.status === "published" ? "Опубликован" : "Не опубликован"}</span>
+              </div><h3>{review.title}</h3><p>{review.bankName} · Оценка {review.rating}/5</p></div>
+              <time dateTime={review.createdAt}>{dateFormat.format(new Date(review.createdAt))}</time>
+            </header>
+            {editing === review.publicId ? <ReviewEditor review={review} onSave={input => saveReview(review, input)} onCancel={() => setEditing(null)} /> : <p className={styles.body}>{isOpen || review.body.length <= 280 ? review.body : review.body.slice(0, 280) + "…"}</p>}
+            {isOpen && editing !== review.publicId ? <div id={"review-" + review.publicId} className={styles.details}>
+              <div><h4>Плюсы</h4><p>{review.pros || "Не указаны"}</p></div>
+              <div><h4>Минусы</h4><p>{review.cons || "Не указаны"}</p></div>
+              <dl className={styles.ratings}>{ratingLabels.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{review[key]}/5</dd></div>)}</dl>
+            </div> : null}
+            <footer className={styles.cardFooter}>
+              <div><strong>{review.customer.displayName}</strong><p>{review.customer.email}</p><small>Полезно: {review.likes} · Не полезно: {review.dislikes}</small></div>
+              <div className={styles.controls}>
+                <button type="button" aria-expanded={isOpen} aria-controls={"review-" + review.publicId} disabled={busy !== null || loading || editing !== null} onClick={() => void openReview(review)}>{isOpen ? "Свернуть" : "Полный отзыв"}</button>
+                {canManage ? <>
+                  <button type="button" disabled={busy !== null || loading || editing !== null} onClick={() => { setEditing(review.publicId); setNotice(null); setActionError(null); }}>Редактировать</button>
+                  <button className={styles.deleteButton} type="button" disabled={busy !== null || loading || editing !== null} onClick={() => void deleteReview(review)}>Удалить отзыв</button>
+                </> : null}
+              </div>
+            </footer>
+          </article>;
+        })}
+      </div>
+      {!loading && !loadError && items.length === 0 ? <p className={styles.empty}>{filter === "new" ? "Непрочитанных отзывов нет" : "Отзывов пока нет"}</p> : null}
+      {nextCursor && !loadError ? <button className={styles.more} type="button" disabled={loading || busy !== null || editing !== null} onClick={() => void load(nextCursor)}>{loading ? "Загрузка…" : "Показать ещё"}</button> : null}
+    </section>
   );
 }

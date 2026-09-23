@@ -76,8 +76,9 @@ const permissionGroups = [
   { prefix: "advisory.", title: "Инвестиционные рекомендации" }
 ] as const;
 
-function NavIcon({ name }: { name: "bank" | "briefcase" | "requests" | "settings" | "users" | "file" }) {
+function NavIcon({ name }: { name: "bank" | "briefcase" | "requests" | "settings" | "users" | "file" | "reviews" }) {
   const paths = {
+    reviews: <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />,
     file: (
       <>
         <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
@@ -683,6 +684,27 @@ export function CrmApplication() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [newConsultationsCount, setNewConsultationsCount] = useState<number>(0);
+  const [newReviewsCount, setNewReviewsCount] = useState(0);
+  const [reviewsRevision, setReviewsRevision] = useState(0);
+  const refreshReviewCount = useCallback(() => setReviewsRevision(value => value + 1), []);
+
+  useEffect(() => {
+    if (!currentUser?.permissions.includes("catalog.read")) return;
+    let active = true;
+    let latestRequest = 0;
+    const check = async () => {
+      const id = ++latestRequest;
+      try {
+        const result = await apiRequest<{ count: number }>("/crm/reviews/unread-count");
+        if (active && id === latestRequest) setNewReviewsCount(result.count);
+      } catch { /* Keep the last confirmed count during a temporary network failure. */ }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 30000);
+    const onFocus = () => { void check(); };
+    window.addEventListener("focus", onFocus);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+  }, [currentUser, reviewsRevision]);
 
   useEffect(() => {
     if (!initializing && activeSection) {
@@ -744,7 +766,8 @@ export function CrmApplication() {
         let section = firstAvailableSection(response.user);
         const hash = window.location.hash.replace("#", "") as WorkspaceSection;
         const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews"];
-        if (hash && validSections.includes(hash)) {
+        if (hash && validSections.includes(hash) &&
+          (hash !== "reviews" || response.user.permissions.includes("catalog.read"))) {
           section = hash;
         }
         setActiveSection(section);
@@ -902,6 +925,7 @@ export function CrmApplication() {
   }
 
   const canManageUsers = currentUser.permissions.includes("identity.users.manage");
+  const canReadReviews = currentUser.permissions.includes("catalog.read");
   const canReadConsultations = currentUser.permissions.includes("consultations.read");
   const canManageSettings =
     currentUser.permissions.includes("site.settings.manage") ||
@@ -946,10 +970,23 @@ export function CrmApplication() {
             type="button"
           >
             <NavIcon name="bank" />
-            <span>Банки</span>
+              <span>Банки</span>
           </button>
 
-
+          {canReadReviews ? (
+            <button
+              aria-label="Отзывы"
+              aria-current={activeSection === "reviews" ? "page" : undefined}
+              className={`sidebar__item${activeSection === "reviews" ? " sidebar__item--active" : ""}`}
+              onClick={() => { setDrawer(null); setActiveSection("reviews"); setSidebarOpen(false); }}
+              type="button"
+              title="Отзывы"
+            >
+              <NavIcon name="reviews" />
+              <span>Отзывы</span>
+              {newReviewsCount > 0 ? <span className="sidebar__badge" aria-label={`Новых отзывов: ${newReviewsCount}`}>{newReviewsCount > 99 ? "99+" : newReviewsCount}</span> : null}
+            </button>
+          ) : null}
 
           {canReadConsultations ? (
             <button
@@ -1072,6 +1109,8 @@ export function CrmApplication() {
                 ? "Карточки вкладов"
                 : activeSection === "consultations"
                   ? "Заявки на консультацию"
+                  : activeSection === "reviews"
+                    ? "Отзывы"
                   : activeSection === "settings"
                     ? "Настройки"
                     : activeSection === "files"
@@ -1090,7 +1129,7 @@ export function CrmApplication() {
           <ConsultationsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         
         ) : activeSection === "reviews" ? (
-          <ReviewsWorkspace csrfToken={csrfToken!} />
+          canReadReviews ? <ReviewsWorkspace csrfToken={csrfToken!} canManage={currentUser.permissions.includes("catalog.bank.write")} onReviewsChanged={refreshReviewCount} /> : <p role="alert">Нет доступа к отзывам.</p>
 ) : activeSection === "settings" ? (
           <SettingsWorkspace csrfToken={csrfToken!} />
         ) : activeSection === "files" ? (

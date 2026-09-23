@@ -1,8 +1,9 @@
-
 export interface PublicBankReviewComment {
   publicId: string;
+  replyTo?: { publicId: string | null; displayName: string } | null;
   author: {
     displayName: string;
+    avatarUrl?: string | null;
     isBankEmployee?: boolean;
   };
   body: string;
@@ -10,12 +11,16 @@ export interface PublicBankReviewComment {
   likes: number;
   dislikes: number;
   userReaction: "like" | "dislike" | null;
+  replies: PublicBankReviewComment[];
 }
 export type BankReviewStatus = "pending" | "published" | "rejected";
+export const bankReviewSortOptions = ["newest", "positive", "negative", "most_rated"] as const;
+export type BankReviewSort = (typeof bankReviewSortOptions)[number];
 
 export interface PublicBankReview {
   author: {
     displayName: string;
+    avatarUrl?: string | null;
   };
   body: string;
   cons: string | null;
@@ -36,6 +41,10 @@ export interface PublicBankReview {
 }
 
 export interface BankReviewSummary {
+  criteria?: Record<
+    "productRating" | "openingRating" | "serviceRating" | "digitalRating" | "transparencyRating",
+    number | null
+  >;
   averageRating: string | null;
   distribution: Record<"1" | "2" | "3" | "4" | "5", number>;
   totalCount: number;
@@ -46,7 +55,23 @@ export interface BankReviewsResponse {
   summary: BankReviewSummary;
 }
 
+export interface BankReviewActivity {
+  ownedCommentIds: string[];
+  reviews: Record<string, "like" | "dislike">;
+  comments: Record<string, "like" | "dislike">;
+}
+
+export interface SetReactionRequest {
+  type: "like" | "dislike" | "none";
+}
+
+export interface AddCommentRequest {
+  body: string;
+  parentId?: string;
+}
+
 export interface CustomerBankReview {
+  updatedAt: string;
   body: string;
   cons: string | null;
   createdAt: string;
@@ -73,4 +98,8 @@ export interface CreateBankReviewRequest {
   serviceRating: number;
   title: string;
   transparencyRating: number;
+}
+
+export interface UpdateCustomerBankReviewRequest extends CreateBankReviewRequest {
+  updatedAt: string;
 }

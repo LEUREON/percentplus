@@ -2,9 +2,11 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   check,
+  foreignKey,
   index,
   integer,
   numeric,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -64,11 +66,11 @@ export const bankReviews = catalogSchema.table(
     check("bank_review_transparency_rating_chk", sql`${table.transparencyRating} between 1 and 5`),
     check(
       "bank_review_title_length_chk",
-      sql`char_length(btrim(${table.title})) between 5 and 120`
+      sql`char_length(btrim(${table.title})) between 1 and 120`
     ),
     check(
       "bank_review_body_length_chk",
-      sql`char_length(btrim(${table.body})) between 30 and 3000`
+      sql`char_length(btrim(${table.body})) between 1 and 10000`
     ),
     check(
       "bank_review_pros_length_chk",
@@ -105,6 +107,18 @@ export const bankReviewReactions = catalogSchema.table(
   ]
 );
 
+export const bankReviewReads = catalogSchema.table(
+  "bank_review_read",
+  {
+    reviewId: bigint("review_id", { mode: "bigint" }).notNull()
+      .references(() => bankReviews.id, { onDelete: "cascade" }),
+    crmUserId: bigint("crm_user_id", { mode: "bigint" }).notNull()
+      .references(() => crmUsers.id, { onDelete: "cascade" }),
+    readAt: timestamp("read_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [primaryKey({ columns: [table.crmUserId, table.reviewId] })]
+);
+
 export const bankReviewComments = catalogSchema.table(
   "bank_review_comment",
   {
@@ -116,6 +130,7 @@ export const bankReviewComments = catalogSchema.table(
     customerId: bigint("customer_id", { mode: "bigint" })
       .notNull()
       .references(() => customerAccounts.id, { onDelete: "cascade" }),
+    parentId: bigint("parent_id", { mode: "bigint" }),
     body: text("body").notNull(),
     status: text("status").default("published").notNull(), // 'pending', 'published', 'rejected'
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
@@ -127,9 +142,14 @@ export const bankReviewComments = catalogSchema.table(
     index("bank_review_comment_review_idx").on(table.reviewId, table.createdAt.asc()),
     check(
       "bank_review_comment_body_length_chk",
-      sql`char_length(btrim(${table.body})) between 2 and 2000`
+      sql`char_length(btrim(${table.body})) between 1 and 2000`
     ),
-    check("bank_review_comment_status_chk", sql`${table.status} in ('pending', 'published', 'rejected')`)
+    check("bank_review_comment_status_chk", sql`${table.status} in ('pending', 'published', 'rejected')`),
+    foreignKey({
+      columns: [table.parentId],
+      foreignColumns: [table.id],
+      name: "bank_review_comment_parent_id_fk"
+    }).onDelete("cascade")
   ]
 );
 

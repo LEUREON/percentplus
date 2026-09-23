@@ -4,14 +4,12 @@ import type {
   DepositInterestPaymentFrequency,
   DepositProductType,
   DepositSort,
-  InvestmentCapitalProtection,
-  InvestmentSort,
   PublicBankDirectoryItem,
   PublicBankDetails,
   PublicDepositOfferDetails,
-  PublicDepositOfferListItem,
+  PublicDepositOfferListItem
 } from "@bank-scanner/contracts/catalog";
-import type { BankReviewsResponse } from "@bank-scanner/contracts/reviews";
+import type { BankReviewSort, BankReviewsResponse } from "@bank-scanner/contracts/reviews";
 import { cache } from "react";
 
 const apiBaseUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
@@ -136,11 +134,18 @@ export const getBank = cache(async function getBank(
   }
 });
 
-export async function getBankReviews(slug: string): Promise<BankReviewsResponse | null> {
+export async function getBankReviews(
+  slug: string,
+  sort: BankReviewSort = "newest",
+  page = 1
+): Promise<BankReviewsResponse | null> {
   try {
-    const response = await fetch(`${apiBaseUrl}/banks/${encodeURIComponent(slug)}/reviews`, {
-      cache: "no-store"
-    });
+    const response = await fetch(
+      `${apiBaseUrl}/banks/${encodeURIComponent(slug)}/reviews?${new URLSearchParams({ sort, page: String(page) })}`,
+      {
+        cache: "no-store"
+      }
+    );
     if (!response.ok) return null;
     return (await response.json()) as BankReviewsResponse;
   } catch {
@@ -163,4 +168,3 @@ export const getDeposit = cache(async function getDeposit(
     return null;
   }
 });
-

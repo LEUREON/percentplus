@@ -153,6 +153,7 @@ export function SiteSelect({
           : (nextIndex + 1) % options.length;
       attempts += 1;
     }
+    shouldFocusOptionRef.current = true;
     setHighlightedIndex(nextIndex);
   }
 

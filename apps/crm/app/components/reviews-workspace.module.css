@@ -1,0 +1,41 @@
+.workspace { padding: 28px; min-width: 0; }
+.toolbar, .card { background: #fff; border: 1px solid #e6ebe8; border-radius: 18px; padding: 24px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
+.toolbar h2 { margin: 0 0 8px; font-size: 24px; }
+.toolbar p, .cardHeader p, .cardFooter p { margin: 5px 0; color: #59665e; font-size: 14px; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; }
+.controls button, .controls select, .more { border: 1px solid #cad5ce; border-radius: 9px; padding: 10px 14px; color: #234833; background: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.controls button:disabled, .more:disabled { opacity: .5; cursor: wait; }
+.controls .deleteButton { color: #b42332; border-color: #edc4c8; }
+.list { display: grid; gap: 16px; }
+.card { overflow-wrap: anywhere; min-width: 0; }
+.cardHeader, .cardFooter { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.cardHeader h3 { margin: 10px 0 6px; font-size: 19px; }
+.cardHeader time { font-size: 13px; color: #59665e; }
+.tags { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #526259; }
+.newBadge { background: #e0f5e8; color: #146b37; padding: 4px 9px; border-radius: 6px; font-weight: 700; }
+.body { white-space: pre-wrap; line-height: 1.65; font-size: 15px; margin: 20px 0; }
+.details { border-top: 1px solid #e7ece9; padding-top: 16px; display: grid; gap: 14px; }
+.details h4 { margin: 0 0 6px; font-size: 14px; }
+.details p { margin: 0; white-space: pre-wrap; line-height: 1.6; font-size: 14px; }
+.ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 2px 0 18px; }
+.ratings div { padding: 12px; border-radius: 8px; background: #f4f7f5; font-size: 13px; }
+.ratings dd { margin: 5px 0 0; font-weight: 700; }
+.cardFooter { align-items: center; border-top: 1px solid #e7ece9; padding-top: 16px; }
+.cardFooter small { color: #59665e; }
+.empty { padding: 40px 16px; text-align: center; color: #59665e; }
+.more { margin-top: 20px; width: 100%; }
+.controls select { max-width: 100%; min-width: 0; }
+.editor { margin: 20px 0; }
+.editor > p { font-size: 14px; color: #59665e; }
+.editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 16px; }
+.editor label { display: grid; gap: 7px; font-size: 14px; min-width: 0; }
+.editor input, .editor textarea, .editor select { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #cad5ce; border-radius: 9px; padding: 10px 12px; font: inherit; background: white; color: #23352a; }
+.editor textarea { resize: vertical; }
+.editorColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+.controls .saveButton { background: #166534; color: white; border-color: #166534; }
+@media (max-width: 600px) { .workspace { padding: 16px; } .toolbar, .card { padding: 18px; border-radius: 14px; } .controls { width: 100%; } .controls button, .controls select { flex: 1; } }
+@media (max-width: 600px) {
+  .toolbar .controls { display: grid; grid-template-columns: 1fr; }
+  .cardFooter .controls button { flex-basis: 120px; }
+}

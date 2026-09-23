@@ -1,10 +1,13 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { bankReviewSortOptions, type BankReviewSort } from "@bank-scanner/contracts/reviews";
 
 import { BankMark, BankRating } from "../../components/bank-mark";
 import { BankReviewPanel } from "../../components/bank-review-panel";
+import { BankReviewList } from "../../components/bank-review-list";
+import { BankReviewSortSelect } from "../../components/bank-review-sort";
 import { ConfiguredAdSlot } from "../../components/configured-ad-slot";
 import { DepositOfferCard } from "../../components/deposit-offer-card";
 import { SiteFooter } from "../../components/site-footer";
@@ -40,14 +43,6 @@ export async function generateMetadata({ params }: BankPageProps): Promise<Metad
       };
 }
 
-function reviewDate(value: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  }).format(new Date(value));
-}
-
 function formatRating(value: number) {
   return new Intl.NumberFormat("ru-RU", {
     maximumFractionDigits: 2,
@@ -78,13 +73,18 @@ function websiteLabel(value: string): string {
 
 export default async function BankPage({ params, searchParams }: BankPageProps) {
   const { slug } = await params;
-  const { p } = await searchParams;
-  const currentPage = typeof p === "string" ? Math.max(1, parseInt(p, 10) || 1) : 1;
+  const { p, sort } = await searchParams;
+  const currentPage =
+    typeof p === "string" && /^[1-9]\d*$/.test(p) && Number(p) <= 100000 ? Number(p) : 1;
+  const reviewSort: BankReviewSort =
+    typeof sort === "string" && (bankReviewSortOptions as readonly string[]).includes(sort)
+      ? (sort as BankReviewSort)
+      : "newest";
   const pageSize = 10;
 
   const [bank, reviews, deposits, siteSettings] = await Promise.all([
     getBank(slug),
-    getBankReviews(slug),
+    getBankReviews(slug, reviewSort, currentPage),
     getDeposits({
       amount: "500000",
       autoRenewal: false,
@@ -120,6 +120,15 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
   };
 
   const bankDeposits = deposits?.items ?? [];
+  const totalPages = Math.max(1, Math.ceil(reviewData.summary.totalCount / pageSize));
+  const pageHref = (page: number) =>
+    `/banks/${encodeURIComponent(slug)}?sort=${reviewSort}&p=${page}#reviews`;
+  if (reviews !== null && currentPage > totalPages) redirect(pageHref(totalPages));
+  const paginationPages = [
+    ...new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1])
+  ]
+    .filter((page) => page >= 1 && page <= totalPages)
+    .sort((a, b) => a - b);
   const bankUrl = `${siteSettings.seo.siteUrl.replace(/\/$/, "")}/banks/${encodeURIComponent(bank.slug)}`;
   const structuredData = {
     "@context": "https://schema.org",
@@ -144,7 +153,8 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
       .map((review) => Number(review[criterion.key]))
       .filter((value) => Number.isFinite(value));
     const average =
-      values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length;
+      reviews?.summary.criteria?.[criterion.key] ??
+      (values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length);
 
     return { ...criterion, average };
   });
@@ -167,18 +177,25 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                 Все банки
               </Link>
               <div className="bank-profile-hero__identity">
-                <BankMark className="bank-profile-hero__logo" logoUrl={bank.logoUrl} name={bank.name} />
+                <BankMark
+                  className="bank-profile-hero__logo"
+                  logoUrl={bank.logoUrl}
+                  name={bank.name}
+                />
                 <div className="bank-profile-hero__content">
                   <div className="bank-profile-hero__title-row">
                     <h1>{bank.name}</h1>
                     {bank.rating !== null || reviewData.summary.averageRating !== null ? (
-                      <a className="bank-profile-hero__rating" href="#reviews" style={{ textDecoration: 'none' }}>
+                      <a
+                        className="bank-profile-hero__rating"
+                        href="#reviews"
+                        style={{ textDecoration: "none" }}
+                      >
                         <BankRating rating={bank.rating ?? reviewData.summary.averageRating} />
                       </a>
                     ) : null}
                   </div>
                   <div className="bank-profile-hero__meta">
-                    
                     {bank.websiteUrl ? (
                       <a
                         className="bank-profile-hero__website"
@@ -251,7 +268,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                 <h2>Отзывы клиентов</h2>
                 <small>
                   {reviewData.summary.totalCount > 0
-                    ? `Всего ${reviewData.summary.totalCount} проверенных отзывов`
+                    ? `Всего отзывов: ${reviewData.summary.totalCount}`
                     : "Пока нет отзывов"}
                 </small>
               </div>
@@ -297,6 +314,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                   <BankReviewPanel bankName={bank.shortName ?? bank.name} bankSlug={bank.slug} />
                 </div>
 
+                <BankReviewSortSelect sort={reviewSort} />
                 {reviewData.items.length === 0 ? (
                   <div className="bank-reviews-empty">
                     <strong>Опубликованных отзывов пока нет</strong>
@@ -304,61 +322,32 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                   </div>
                 ) : (
                   <>
-                    <div className="bank-review-list">
-                      {reviewData.items
-                        .slice((currentPage - 1) * pageSize, currentPage * pageSize)
-                        .map((review) => (
-                          <article className="bank-review-card" key={review.publicId}>
-                            <header className="bank-review-card__header">
-                              <div className="bank-review-author">
-                                <span aria-hidden="true">
-                                  {review.author.displayName.slice(0, 1).toUpperCase()}
-                                </span>
-                                <div>
-                                  <strong>{review.author.displayName}</strong>
-                                  <small>{reviewDate(review.createdAt)}</small>
-                                </div>
-                              </div>
-                              <RatingStars rating={review.rating} />
-                            </header>
-                            <h3>{review.title}</h3>
-                            <dl className="review-criteria">
-                              {reviewCriteria.map((criterion) => (
-                                <div key={criterion.key}>
-                                  <dt>{criterion.label}</dt>
-                                  <dd>{Number(review[criterion.key as keyof typeof review])}/5</dd>
-                                </div>
-                              ))}
-                            </dl>
-                            {review.pros === null ? null : (
-                              <p className="review-comment review-comment--pros">
-                                <strong>Плюсы:</strong> {review.pros}
-                              </p>
-                            )}
-                            {review.cons === null ? null : (
-                              <p className="review-comment review-comment--cons">
-                                <strong>Минусы:</strong> {review.cons}
-                              </p>
-                            )}
-                            <p className="bank-review-card__body">{review.body}</p>
-                          </article>
-                        ))}
-                    </div>
+                    <BankReviewList
+                      key={`${bank.slug}-${reviewSort}-${currentPage}`}
+                      bankSlug={bank.slug}
+                      sort={reviewSort}
+                      page={currentPage}
+                      initialItems={reviewData.items}
+                    />
 
-                    {Math.ceil(reviewData.items.length / pageSize) > 1 && (
-                      <div className="bank-reviews-pagination">
-                        {Array.from({ length: Math.ceil(reviewData.items.length / pageSize) }).map(
-                          (_, i) => (
+                    {totalPages > 1 && (
+                      <nav className="bank-reviews-pagination" aria-label="Страницы отзывов">
+                        {paginationPages.map((page, index) => (
+                          <span key={page}>
+                            {index > 0 && page - paginationPages[index - 1]! > 1 ? (
+                              <span aria-hidden="true"> … </span>
+                            ) : null}
                             <Link
-                              key={i}
-                              href={`/banks/${slug}?p=${i + 1}#reviews`}
-                              className={`pagination-link ${currentPage === i + 1 ? "pagination-link--active" : ""}`}
+                              href={pageHref(page)}
+                              aria-current={currentPage === page ? "page" : undefined}
+                              aria-label={`Страница ${page}`}
+                              className={`pagination-link ${currentPage === page ? "pagination-link--active" : ""}`}
                             >
-                              {i + 1}
+                              {page}
                             </Link>
-                          )
-                        )}
-                      </div>
+                          </span>
+                        ))}
+                      </nav>
                     )}
                   </>
                 )}

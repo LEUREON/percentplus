@@ -14513,7 +14513,7 @@ a:focus-visible {
 
 .bank-profile-review-panel-container .bank-review-form > div:first-child h2 {
   font-size: 28px;
-  color: #0a234d;
+  color: #183d25;
   font-weight: 800;
   letter-spacing: -0.02em;
   margin: 4px 0 10px;
@@ -14521,7 +14521,7 @@ a:focus-visible {
 
 .bank-profile-review-panel-container .bank-review-form > div:first-child p {
   font-size: 15px;
-  color: #6a7c95;
+  color: #647467;
 }
 
 .bank-profile-review-panel-container .bank-review-form__overall {
@@ -14529,33 +14529,33 @@ a:focus-visible {
   align-items: center;
   gap: 16px;
   padding: 24px 32px;
-  background: linear-gradient(135deg, #f0f6ff 0%, #e4efff 100%);
-  border: 1px solid rgba(33, 118, 255, 0.12);
+  background: #edf7ef;
+  border: 1px solid #cce5d2;
   border-radius: 18px;
-  box-shadow: inset 0 2px 10px rgba(255, 255, 255, 0.8);
+  box-shadow: none;
 }
 
 .bank-profile-review-panel-container .bank-review-form__overall span {
   font-size: 16px;
   font-weight: 650;
-  color: #0a234d;
+  color: #19652c;
 }
 
 .bank-profile-review-panel-container .bank-review-form__overall strong {
   margin-left: auto;
   font-size: 22px;
-  color: #125fcf;
+  color: #12802d;
 }
 
 .bank-profile-review-panel-container .bank-review-form__criteria {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 16px;
 }
 
 .bank-profile-review-panel-container .bank-review-form fieldset {
   padding: 20px 24px;
-  background: #f8fafc;
+  background: #f4f8f5;
   border: 1px solid transparent;
   border-radius: 16px;
   display: flex;
@@ -14566,14 +14566,14 @@ a:focus-visible {
 }
 
 .bank-profile-review-panel-container .bank-review-form fieldset:hover {
-  background: #f1f5f9;
+  background: #edf5ef;
   transform: translateY(-1px);
 }
 
 .bank-profile-review-panel-container .bank-review-form legend {
   font-size: 14px;
   font-weight: 650;
-  color: #475569;
+  color: #354d3d;
   text-align: center;
   width: 100%;
 }
@@ -14610,6 +14610,32 @@ a:focus-visible {
   flex-direction: column;
   gap: 20px;
   max-width: 680px;
+}
+
+.bank-profile-review-panel-container .review-criterion-description {
+  margin: 0;
+  color: #607166;
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+  flex: 1;
+}
+
+.bank-profile-review-panel-container .review-field-hint {
+  margin: -12px 0 0;
+  font-size: 13px;
+  color: #647467;
+}
+
+@media (max-width: 600px) {
+  .bank-profile-review-panel-container .bank-review-form__overall {
+    flex-wrap: wrap;
+    padding: 18px;
+    gap: 12px;
+  }
+  .bank-profile-review-panel-container .bank-review-form__criteria {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .bank-complaint-dialog__backdrop {

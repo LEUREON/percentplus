@@ -1,0 +1,2 @@
+ALTER TABLE "catalog"."bank_review_comment" ADD COLUMN "parent_id" bigint;--> statement-breakpoint
+ALTER TABLE "catalog"."bank_review_comment" ADD CONSTRAINT "bank_review_comment_parent_id_fk" FOREIGN KEY ("parent_id") REFERENCES "catalog"."bank_review_comment"("id") ON DELETE cascade ON UPDATE no action;
