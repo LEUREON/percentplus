@@ -81,7 +81,7 @@ done
 prod run --rm --no-deps -T tools pnpm --filter @bank-scanner/database db:migrate
 prod up -d --no-deps --no-build --wait --wait-timeout 180 api web crm
 # Check actual review queries, not just a shallow process health endpoint.
-prod exec -T api node -e '
+bank_path=$(prod exec -T api node -e '
   (async () => {
     const base = "http://127.0.0.1:4000/api/v1";
     const banks = await fetch(base + "/banks?limit=1");
@@ -97,10 +97,15 @@ prod exec -T api node -e '
     }
     const crm = await fetch(base + "/crm/reviews");
     if (crm.status !== 401) throw new Error("Anonymous CRM access not rejected");
-    console.log("API review queries OK; anonymous CRM access rejected (401).");
-  })().catch(e => { console.error(e.message); process.exit(1); });'
+    console.error("API review queries OK; anonymous CRM access rejected (401).");
+    console.log("/banks/" + encodeURIComponent(slug));
+  })().catch(e => { console.error(e.message); process.exit(1); });')
+case "$bank_path" in
+  /banks/?*) ;;
+  *) echo "Missing bank page path from API validation." >&2; exit 1 ;;
+esac
 PUBLIC_LAUNCH_ENABLED=true prod up -d --no-deps --no-build --force-recreate proxy
-for url in https://procentplus.ru/deposits https://procentplus.ru/banks/sberbank https://crm.procentplus.ru/; do
+for url in https://procentplus.ru/deposits "https://procentplus.ru$bank_path" https://crm.procentplus.ru/; do
   curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 3 \
     --connect-timeout 5 --max-time 20 --output /dev/null "$url"
   echo "HTTPS OK: $url"
