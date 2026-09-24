@@ -11,25 +11,25 @@ git_safe diff --quiet HEAD -- . || {
   echo "Tracked files have local changes. Review them before updating; nothing stopped." >&2
   exit 1
 }
-git_safe diff --quiet a3e1eac -- packages/database/migrations || {
-  echo "Migration files differ from the reviewed release a3e1eac. Review upgrade and rollback compatibility first." >&2
+git_safe diff --quiet 2711e2e -- packages/database/migrations || {
+  echo "Migration files differ from the reviewed release 2711e2e. Review upgrade and rollback compatibility first." >&2
   exit 1
 }
 RELEASE_TAG=$(git_safe rev-parse HEAD)
 export RELEASE_TAG
 prod() { docker compose --env-file "$root/.env.production" -f "$root/compose.production.yaml" "$@"; }
 mkdir -p backups
-exec 9> backups/production-update.lock
+exec 9>backups/production-update.lock
 flock -n 9 || { echo "Another update is running." >&2; exit 1; }
 prod config --quiet
 test "$(prod exec -T proxy printenv PUBLIC_LAUNCH_ENABLED)" = true || {
   echo "This updater requires an already launched site; launch settings are not changed." >&2
   exit 1
 }
-# These migrations were rehearsed from 0038 through 0045. Refuse unknown baselines.
+# These migrations were rehearsed from 0038 through 0047. Refuse unknown baselines.
 latest=$(prod exec -T postgres sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT max(created_at) FROM migrations.__drizzle_migrations"')
 case "$latest" in
-  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000) ;;
+  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878) ;;
   *) echo "Unreviewed migration baseline: $latest. Nothing stopped." >&2; exit 1 ;;
 esac
 backup_directory=$(mktemp -d "$root/backups/update-XXXXXXXX")
