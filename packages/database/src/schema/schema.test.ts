@@ -20,11 +20,13 @@ import {
   rolePermissions,
   roles
 } from "./identity.js";
-import { bankReviews,
+import {
+  bankReviews,
   bankReviewReactions,
   bankReviewReads,
   bankReviewComments,
-  bankReviewCommentReactions, bankReviewReactions, bankReviewReads, bankReviewComments, bankReviewCommentReactions } from "./reviews.js";
+  bankReviewCommentReactions
+} from "./reviews.js";
 import { bankLogoFiles, customerAvatarFiles, siteSettings } from "./content.js";
 import { customerDepositFavorites } from "./favorites.js";
 import {

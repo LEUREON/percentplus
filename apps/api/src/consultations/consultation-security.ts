@@ -9,12 +9,19 @@ export function phoneHmac(phone: string, key: string): string {
 }
 
 export function maskName(value: string | null): string | null {
-  return value;
+  if (value === null) return null;
+  const chars = [...value];
+  if (chars.length <= 1) return value;
+  return `${chars[0]}${"•".repeat(chars.length - 1)}`;
 }
 
 export function maskPhone(value: string | null): string | null {
   if (value === null) return null;
-  if (value.length > 4) return `+7${"•".repeat(value.length - 6 > 0 ? value.length - 6 : 5)}${value.slice(-4)}`;
+  // Keep +7 prefix and last 2 digits, mask the middle digits
+  if (value.length > 4) {
+    const middle = value.slice(2, -2);
+    return `+7${"•".repeat(middle.length - 1)}${value.slice(-2)}`;
+  }
   return value;
 }
 
