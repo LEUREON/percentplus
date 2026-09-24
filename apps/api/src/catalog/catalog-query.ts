@@ -237,6 +237,10 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
   const earlyTerminationRule = readSingle(query, "earlyTerminationRule");
   const insuredOnly = parseBoolean(readSingle(query, "insuredOnly"), "insuredOnly");
   const nonResident = parseBoolean(readSingle(query, "nonResident"), "nonResident");
+  const withoutSubscription = parseBoolean(readSingle(query, "withoutSubscription"), "withoutSubscription");
+  const withoutSpending = parseBoolean(readSingle(query, "withoutSpending"), "withoutSpending");
+  const withoutNewMoney = parseBoolean(readSingle(query, "withoutNewMoney"), "withoutNewMoney");
+  const withoutNewCustomer = parseBoolean(readSingle(query, "withoutNewCustomer"), "withoutNewCustomer");
   const interestPaymentFrequency = readSingle(query, "interestPaymentFrequency");
   const partialWithdrawal = parseBoolean(
     readSingle(query, "partialWithdrawal"),
@@ -352,7 +356,11 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
     sort: sortValue as DepositSort,
     ...(termDays === undefined ? {} : { termDays }),
     ...(termFromDays === undefined ? {} : { termFromDays }),
-    ...(termToDays === undefined ? {} : { termToDays })
+    ...(termToDays === undefined ? {} : { termToDays }),
+    ...(withoutSubscription === undefined ? {} : { withoutSubscription }),
+    ...(withoutSpending === undefined ? {} : { withoutSpending }),
+    ...(withoutNewMoney === undefined ? {} : { withoutNewMoney }),
+    ...(withoutNewCustomer === undefined ? {} : { withoutNewCustomer })
   };
 }
 

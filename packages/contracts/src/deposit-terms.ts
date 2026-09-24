@@ -11,6 +11,10 @@ export interface DepositTerms {
   newCustomer: string;
   spending: string;
   subscription: string;
+  requiresSubscription: boolean;
+  requiresSpending: boolean;
+  requiresNewMoney: boolean;
+  requiresNewCustomer: boolean;
   combination: string;
   replenishmentWindow: string;
   replenishmentMinimum: string;
@@ -23,6 +27,13 @@ export interface DepositTerms {
   validFrom: string;
   validTo: string;
 }
+
+export const depositTermBooleanLabels = {
+  requiresSubscription: "Обязательна платная подписка или пакет услуг",
+  requiresSpending: "Требуются регулярные покупки по карте",
+  requiresNewMoney: "Ставка действует только на новые деньги",
+  requiresNewCustomer: "Ставка только для новых клиентов"
+} as const;
 
 export const depositTermLabels = {
   followingRate: "Ставка после указанных периодов, % годовых",
@@ -46,6 +57,10 @@ export function readDepositTerms(value: unknown): DepositTerms {
   const row = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   return {
     ...Object.fromEntries(Object.keys(depositTermLabels).map(key => [key, typeof row[key] === "string" ? row[key] : ""])),
+    requiresSubscription: Boolean(row.requiresSubscription),
+    requiresSpending: Boolean(row.requiresSpending),
+    requiresNewMoney: Boolean(row.requiresNewMoney),
+    requiresNewCustomer: Boolean(row.requiresNewCustomer),
     rateModel: ["fixed", "stepped", "indexed"].includes(String(row.rateModel)) ? row.rateModel : "fixed",
     balanceBasis: ["standard", "daily", "minimum_monthly", "average_monthly", "unknown"].includes(String(row.balanceBasis)) ? row.balanceBasis : "standard",
     periods: Array.isArray(row.periods) ? row.periods.map(value => {
@@ -90,6 +105,10 @@ export function depositTermsSummary(terms: DepositTerms): string[] {
   const basis = { standard: "", daily: "Проценты на ежедневный остаток.", minimum_monthly: "Проценты на минимальный остаток за месяц.", average_monthly: "Проценты на среднемесячный остаток.", unknown: "Порядок начисления уточняется у банка." };
   return [basis[terms.balanceBasis],
     ...(terms.rateModel === "stepped" ? terms.periods.map(period => `Дни ${period.fromDay}–${period.toDay}: ${period.rate}% годовых.`) : []),
+    ...Object.entries(depositTermBooleanLabels).flatMap(([key, label]) => {
+      const value = terms[key as keyof typeof depositTermBooleanLabels];
+      return value ? [label] : [];
+    }),
     ...Object.entries(depositTermLabels).flatMap(([key, label]) => {
       if (terms.rateModel !== "indexed" && ["indexFormula", "indexReview"].includes(key)) return [];
       if (terms.rateModel !== "stepped" && key === "followingRate") return [];

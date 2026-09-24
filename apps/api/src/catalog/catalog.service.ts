@@ -864,6 +864,19 @@ export class CatalogService {
       conditions.push(eq(depositOfferVersions.partialWithdrawalAvailable, query.partialWithdrawal));
     }
 
+    if (query.withoutSubscription === true) {
+      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') != 'true'`);
+    }
+    if (query.withoutSpending === true) {
+      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') != 'true'`);
+    }
+    if (query.withoutNewMoney === true) {
+      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') != 'true'`);
+    }
+    if (query.withoutNewCustomer === true) {
+      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') != 'true'`);
+    }
+
     return this.connection.database
       .select({
         allRegions: depositOfferVersions.allRegions,

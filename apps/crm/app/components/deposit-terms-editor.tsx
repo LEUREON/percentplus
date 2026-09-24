@@ -1,6 +1,7 @@
 "use client";
 
-import { depositTermLabels, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import { Fragment } from "react";
+import { depositTermLabels, depositTermBooleanLabels, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
 
 export function DepositTermsEditor({ value, onChange, savings }: {
   value: DepositTerms; onChange: (value: DepositTerms) => void; savings: boolean;
@@ -43,6 +44,20 @@ export function DepositTermsEditor({ value, onChange, savings }: {
       {groups.map(group => <details className="catalog-term-group" key={group.title} open={group.keys.some(key => Boolean(value[key]))}>
         <summary>{group.title}</summary>
         <div className="catalog-form-grid">{group.keys.map(key => {
+          if (key === "subscription" || key === "spending" || key === "newMoney" || key === "newCustomer") {
+            const boolKey = `requires${key.charAt(0).toUpperCase()}${key.slice(1)}` as keyof typeof depositTermBooleanLabels;
+            return <Fragment key={key}>
+              <label className="checkbox-label" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input type="checkbox" checked={Boolean(value[boolKey])} onChange={e => field(boolKey, e.target.checked as any)} />
+                {depositTermBooleanLabels[boolKey]}
+              </label>
+              {value[boolKey] && (
+                <label>Подробности:
+                  <textarea rows={2} maxLength={1000} value={value[key] || ""} onChange={e => field(key, e.target.value)} />
+                </label>
+              )}
+            </Fragment>;
+          }
           return <label key={key}>{depositTermLabels[key]}{key === "validFrom" || key === "validTo"
             ? <input type="date" value={value[key] || ""} onChange={e => field(key, e.target.value)} />
             : <textarea rows={2} maxLength={1000} value={value[key] || ""} onChange={e => field(key, e.target.value)} />}</label>;

@@ -230,6 +230,10 @@ export interface PublicDepositListQuery {
   termDays?: number[];
   termFromDays?: number;
   termToDays?: number;
+  withoutSubscription?: boolean;
+  withoutSpending?: boolean;
+  withoutNewMoney?: boolean;
+  withoutNewCustomer?: boolean;
 }
 
 export type DepositProductType = "deposit" | "savings_account";
