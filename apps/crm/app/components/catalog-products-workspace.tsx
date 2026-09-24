@@ -818,26 +818,27 @@ function ProductEditor({
     if (pending) return;
     const draftOnly =
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-intent") === "draft";
-    const validationError =
-      (!values.bankPublicId || !values.name.trim() ? "Укажите банк и название продукта." : null) ??
-      (!draftOnly ? rateBandsError(values.rateBands) ?? depositTermsError(values.terms, Number(values.maxTermDays)) : null) ??
-      (values.conditions.some(
-        (condition) => !condition.title.trim() || !condition.description.trim()
-      )
-        ? "Заполните название и объяснение каждого условия или удалите пустое условие."
-        : null) ??
-      (values.minAmountOffline.trim() && !validAmount(values.minAmountOffline)
-        ? "Проверьте минимальную сумму в офисе."
-        : null) ??
-      (values.earlyTerminationRate.trim() && !validRate(values.earlyTerminationRate)
-        ? "Ставка при досрочном закрытии должна быть от 0 до 100%."
-        : null) ??
-      (values.productLinks.some(link => link.url.trim() && !validHttpUrl(link.url))
-        ? "Ссылки должны начинаться с https:// или http://."
-        : null) ??
-      (!draftOnly && (!values.sourceCheckedAt || !values.productLinks.some(link => validHttpUrl(link.url)))
-        ? "Для публикации укажите хотя бы одну корректную ссылку и дату проверки. Пока можно сохранить черновик."
-        : null);
+    const validationError = draftOnly
+      ? (!values.bankPublicId || !values.name.trim() ? "Укажите банк и название продукта." : null)
+      : ((!values.bankPublicId || !values.name.trim() ? "Укажите банк и название продукта." : null) ??
+        (rateBandsError(values.rateBands) ?? depositTermsError(values.terms, Number(values.maxTermDays))) ??
+        (values.conditions.some(
+          (condition) => !condition.title.trim() || !condition.description.trim()
+        )
+          ? "Заполните название и объяснение каждого условия или удалите пустое условие."
+          : null) ??
+        (values.minAmountOffline.trim() && !validAmount(values.minAmountOffline)
+          ? "Проверьте минимальную сумму в офисе."
+          : null) ??
+        (values.earlyTerminationRate.trim() && !validRate(values.earlyTerminationRate)
+          ? "Ставка при досрочном закрытии должна быть от 0 до 100%."
+          : null) ??
+        (values.productLinks.some(link => link.url.trim() && !validHttpUrl(link.url))
+          ? "Ссылки должны начинаться с https:// или http://."
+          : null) ??
+        (!values.sourceCheckedAt || !values.productLinks.some(link => validHttpUrl(link.url))
+          ? "Для публикации укажите хотя бы одну корректную ссылку и дату проверки. Пока можно сохранить черновик."
+          : null));
     if (validationError) {
       setError(validationError);
       window.scrollTo({ top: 0, behavior: "smooth" });
