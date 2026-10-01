@@ -63,7 +63,7 @@ const AUDIENCE_FILTERS = [
     id: "premium",
     icon: "star",
     label: "Премиум-клиентам",
-    description: "Показывать специальные продукты независимо от суммы"
+    description: "Специальные ставки для Premium-клиентов"
   },
   {
     id: "salary",
@@ -74,8 +74,8 @@ const AUDIENCE_FILTERS = [
   {
     id: "pension",
     icon: "calendar",
-    label: "Пенсионерам",
-    description: "Специальные условия для пенсионеров"
+    label: "Получающим пенсию в банке",
+    description: "Ставки при зачислении пенсии в выбранный банк"
   }
 ] as const satisfies ReadonlyArray<{
   description: string;

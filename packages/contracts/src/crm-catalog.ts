@@ -120,7 +120,7 @@ export interface CrmDepositOfferVersion {
   minAmountOffline: string | null;
   premium: boolean;
   premiumOnly: boolean;
-  productLinks: { label: string; url: string }[];
+  productLinks: { label: string; url: string; isPrimary?: boolean; showOnCard?: boolean }[];
   showEffectiveRate: boolean;
   replenishmentConditionText: string | null;
   partialWithdrawalConditionText: string | null;

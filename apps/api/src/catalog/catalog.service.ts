@@ -27,15 +27,24 @@ import type {
   PublicDepositProductDetails,
   PublicRateBand
 } from "@bank-scanner/contracts/catalog";
-import { effectiveDepositRateDecimal, readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import {
+  effectiveDepositRateDecimal,
+  readDepositTerms
+} from "@bank-scanner/contracts/deposit-rate";
+import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor";
+import {
+  editorCalculation,
+  headlineRate,
+  matchingEditorRows
+} from "@bank-scanner/contracts/product-editor-public";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   banks,
   depositOffers,
   depositOfferVersions,
   depositProducts,
-  interestRateBands,
-  } from "@bank-scanner/database/schema";
+  interestRateBands
+} from "@bank-scanner/database/schema";
 
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
 import { findMatchingBankSlugs } from "./bank-aliases.js";
@@ -131,13 +140,26 @@ interface RateRow {
   termToDays: number;
 }
 
-function resolveEffectiveRate(row: OfferRow, rateBand: PublicRateBand, termDays = Math.min(rateBand.termToDays, Math.max(rateBand.termFromDays, row.productType === "savings_account" ? 30 : rateBand.termFromDays))): PublicRateBand {
+function resolveEffectiveRate(
+  row: OfferRow,
+  rateBand: PublicRateBand,
+  termDays = Math.min(
+    rateBand.termToDays,
+    Math.max(
+      rateBand.termFromDays,
+      row.productType === "savings_account" ? 30 : rateBand.termFromDays
+    )
+  )
+): PublicRateBand {
   return {
     ...rateBand,
     effectiveRate: effectiveDepositRateDecimal({
       capitalizationAvailable: row.capitalizationAvailable && row.includeCapitalizationInRate,
       capitalizationInterval: row.capitalizationInterval,
-      terms: readDepositTerms((row.extraConditions as Record<string, unknown> | null)?.terms ?? (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})),
+      terms: readDepositTerms(
+        (row.extraConditions as Record<string, unknown> | null)?.terms ??
+          (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})
+      ),
       interestPaymentFrequency: row.interestPaymentFrequency,
       nominalRate: rateBand.nominalRate,
       termDays
@@ -405,7 +427,7 @@ export class CatalogService {
         )`,
         isDepositInsuranceMember: banks.isDepositInsuranceMember,
         legalName: banks.legalName,
-                logoUrl: banks.logoUrl,
+        logoUrl: banks.logoUrl,
         name: banks.name,
         publicId: banks.publicId,
         productCount: sql<number>`(
@@ -476,7 +498,7 @@ export class CatalogService {
         )`,
         isDepositInsuranceMember: banks.isDepositInsuranceMember,
         legalName: banks.legalName,
-                logoUrl: banks.logoUrl,
+        logoUrl: banks.logoUrl,
         name: banks.name,
         publicId: banks.publicId,
         rating: publishedReviewAverageRating(),
@@ -491,9 +513,76 @@ export class CatalogService {
     return rows[0];
   }
 
+  private async listByCalculatedIncome(
+    query: PublicDepositListQuery
+  ): Promise<CursorPage<PublicDepositOfferListItem>> {
+    // Period schedules and per-row capitalization use the same engine as the CRM
+    // and calculator. Sort before slicing so every page has the correct order.
+    const cursor = decodeCatalogSortCursor(query.cursor, "deposits", query.sort);
+    const withoutCursor = { ...query };
+    delete withoutCursor.cursor;
+    const rows = await this.selectOfferRows(withoutCursor, []);
+    const rates = await this.loadRates(
+      rows.map((r) => r.versionId),
+      query
+    );
+    const entries = rows
+      .map((row) => {
+        const item = this.toListItem(row, rates.get(row.versionId.toString()) ?? [], query);
+        const values = item.offer.editorValues;
+        let income = Math.max(0, Number(row.sortValue));
+        if (values) {
+          const r = matchingEditorRows(
+            values,
+            Number(query.amount ?? 500000),
+            item.offer.editorTermDays,
+            item.offer.editorChannel
+          )
+            .filter((r) => item.offer.editorRateIds?.includes(r.id))
+            .sort((a, b) => (headlineRate(b) ?? -1) - (headlineRate(a) ?? -1))[0];
+          const days =
+            item.offer.editorTermDays ??
+            (values.productType === "deposit" && r?.termMode === "exact"
+              ? r.termFromDays
+              : (r?.calculationDays ?? r?.termFromDays)) ??
+            30;
+          const value = r ? editorCalculation(values, r, days).value : null;
+          income = value === null ? 0 : Math.round((Number(query.amount ?? 500000) * value) / 100);
+        }
+        return { item, income };
+      })
+      .sort((a, b) => b.income - a.income || a.item.publicId.localeCompare(b.item.publicId));
+    const after = cursor
+      ? entries.filter(
+          (e) =>
+            e.income < Number(cursor.value) ||
+            (e.income === Number(cursor.value) && e.item.publicId > cursor.publicId)
+        )
+      : entries;
+    const page = after.slice(0, query.limit),
+      last = page.at(-1);
+    const hasNextPage = after.length > query.limit;
+    return {
+      items: page.map((e) => e.item),
+      pageInfo: {
+        hasNextPage,
+        nextCursor:
+          hasNextPage && last
+            ? encodeCatalogSortCursor(
+                "deposits",
+                query.sort,
+                String(last.income),
+                last.item.publicId
+              )
+            : null
+      }
+    };
+  }
+
   async listDepositOffers(
     query: PublicDepositListQuery
   ): Promise<CursorPage<PublicDepositOfferListItem>> {
+    if (query.sort === "income_desc") return this.listByCalculatedIncome(query);
     const rows = await this.selectOfferRows(query, [], query.limit + 1);
     const hasNextPage = rows.length > query.limit;
     const pageRows = rows.slice(0, query.limit);
@@ -651,6 +740,27 @@ export class CatalogService {
     };
   }
 
+  private editorBandCondition(query: PublicDepositListQuery, bandId: SQL): SQL {
+    const values = sql`${depositOfferVersions.extraConditions}->'editorValues'`;
+    const channel = sql`case when editor_row->>'channelEnabled' = 'false' then 'any' else coalesce(editor_row->>'openingChannel', 'any') end`;
+    const productChannel = sql`${values}->>'openingChannel'`;
+    const actualChannel =
+      query.openingChannel === "online" || query.openingChannel === "branch"
+        ? sql`${query.openingChannel}`
+        : sql`case when ${channel} = 'any' then ${productChannel} else ${channel} end`;
+    const minimum = sql`case ${actualChannel}
+      when 'online' then (${values}->>'minAmountOnline')::numeric
+      when 'branch' then (${values}->>'minAmountBranch')::numeric
+      else least((${values}->>'minAmountOnline')::numeric, (${values}->>'minAmountBranch')::numeric) end`;
+    return sql`(${values} is null or exists (
+      select 1 from jsonb_array_elements(${values}->'rates') editor_row
+      where editor_row->>'id' = ${bandId}
+        and (${channel} = 'any' or ${productChannel} = 'any' or ${channel} = ${productChannel})
+        ${query.openingChannel === "online" || query.openingChannel === "branch" ? sql`and (${channel} = 'any' or ${channel} = ${query.openingChannel})` : sql``}
+        ${query.amount !== undefined ? sql`and ${query.amount}::numeric >= ${minimum}` : sql``}
+    ))`;
+  }
+
   private buildRateConditions(query: PublicDepositListQuery, correlateToVersion: boolean): SQL[] {
     const conditions: SQL[] = [];
 
@@ -699,11 +809,15 @@ export class CatalogService {
       conditions.push(lte(interestRateBands.nominalRate, query.rateTo));
     }
 
+    conditions.push(this.editorBandCondition(query, sql`${interestRateBands.conditionGroup}`));
     return conditions;
   }
 
   private matchedRateExpression(query: PublicDepositListQuery, income = false): SQL<string> {
-    const conditions: SQL[] = [sql`rate.offer_version_id = ${depositOfferVersions.id}`];
+    const conditions: SQL[] = [
+      sql`rate.offer_version_id = ${depositOfferVersions.id}`,
+      this.editorBandCondition(query, sql`rate.condition_group`)
+    ];
 
     if (query.currency !== undefined) {
       conditions.push(sql`rate.currency_code = ${query.currency}`);
@@ -735,11 +849,16 @@ export class CatalogService {
       conditions.push(sql`rate.nominal_rate <= ${query.rateTo}`);
     }
 
-    const selectedTerm = query.termDays?.length ? sql`coalesce(${sql.join(query.termDays.map(days => {
-      const range = depositTermDayRange(days);
-      return sql`case when rate.term_from_days <= ${range.toDays} and rate.term_to_days >= ${range.fromDays}
+    const selectedTerm = query.termDays?.length
+      ? sql`coalesce(${sql.join(
+          query.termDays.map((days) => {
+            const range = depositTermDayRange(days);
+            return sql`case when rate.term_from_days <= ${range.toDays} and rate.term_to_days >= ${range.fromDays}
         then least(rate.term_to_days, greatest(rate.term_from_days, ${days}::numeric)) end`;
-    }), sql`, `)}, rate.term_from_days)` : sql`least(rate.term_to_days, greatest(rate.term_from_days, ${query.termFromDays ?? sql`case when ${depositProducts.productType} = 'savings_account' then 30 else 1 end`}::numeric))`;
+          }),
+          sql`, `
+        )}, rate.term_from_days)`
+      : sql`least(rate.term_to_days, greatest(rate.term_from_days, ${query.termFromDays ?? sql`case when ${depositProducts.productType} = 'savings_account' then 30 else 1 end`}::numeric))`;
     const interval = sql`coalesce(${depositOfferVersions.capitalizationInterval}::numeric,
       case ${depositOfferVersions.interestPaymentFrequency}
         when 'monthly' then 365.0/12 when 'quarterly' then 365.0/4 when 'annually' then 365.0 end)`;
@@ -762,7 +881,9 @@ export class CatalogService {
           from jsonb_array_elements(${terms}->'periods') p)
           + greatest(0, ${selectedTerm} - (${terms}->'periods'->-1->>'toDay')::numeric) * coalesce(nullif(${terms}->>'followingRate', '')::numeric, 0) / 36500 end
       else ${yieldValue} end`;
-    const result = income ? sql`coalesce(round(${query.amount ?? sql`${depositOfferVersions.minAmount}`}::numeric * (${incomeYield}), 0), -1)` : sql`rate.nominal_rate`;
+    const result = income
+      ? sql`coalesce(round(${query.amount ?? sql`${depositOfferVersions.minAmount}`}::numeric * (${incomeYield}), 0), -1)`
+      : sql`rate.nominal_rate`;
     return sql<string>`(
       select ${result}
       from catalog.interest_rate_band rate
@@ -775,7 +896,7 @@ export class CatalogService {
   private async selectOfferRows(
     query: PublicDepositListQuery,
     extraConditions: SQL[],
-    limit: number
+    limit?: number
   ): Promise<OfferRow[]> {
     const cursor = decodeCatalogSortCursor(query.cursor, "deposits", query.sort);
     const matchedRate = this.matchedRateExpression(query);
@@ -784,7 +905,9 @@ export class CatalogService {
         ? sql<string>`${depositOfferVersions.minAmount}`
         : query.sort === "term_asc"
           ? sql<string>`${depositOfferVersions.minTermDays}`
-          : query.sort === "income_desc" ? this.matchedRateExpression(query, true) : matchedRate;
+          : query.sort === "income_desc"
+            ? this.matchedRateExpression(query, true)
+            : matchedRate;
     const descending = query.sort === "rate_desc" || query.sort === "income_desc";
     const rateMatch = this.connection.database
       .select({ id: interestRateBands.id })
@@ -865,19 +988,27 @@ export class CatalogService {
     }
 
     if (query.withoutSubscription === true) {
-      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') != 'true'`);
+      conditions.push(
+        sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSubscription') != 'true'`
+      );
     }
     if (query.withoutSpending === true) {
-      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') != 'true'`);
+      conditions.push(
+        sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresSpending') != 'true'`
+      );
     }
     if (query.withoutNewMoney === true) {
-      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') != 'true'`);
+      conditions.push(
+        sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewMoney') != 'true'`
+      );
     }
     if (query.withoutNewCustomer === true) {
-      conditions.push(sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') != 'true'`);
+      conditions.push(
+        sql`(${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') IS NULL OR (${depositOfferVersions.extraConditions}->'terms'->>'requiresNewCustomer') != 'true'`
+      );
     }
 
-    return this.connection.database
+    const selection = this.connection.database
       .select({
         allRegions: depositOfferVersions.allRegions,
         autoRenewalAvailable: depositOfferVersions.autoRenewalAvailable,
@@ -943,8 +1074,11 @@ export class CatalogService {
       .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
       .innerJoin(banks, eq(banks.id, depositProducts.bankId))
       .where(and(...conditions))
-      .orderBy(descending ? desc(sortExpression) : asc(sortExpression), asc(depositOffers.publicId))
-      .limit(limit);
+      .orderBy(
+        descending ? desc(sortExpression) : asc(sortExpression),
+        asc(depositOffers.publicId)
+      );
+    return limit === undefined ? selection : selection.limit(limit);
   }
 
   private async loadRates(
@@ -972,6 +1106,10 @@ export class CatalogService {
         termToDays: interestRateBands.termToDays
       })
       .from(interestRateBands)
+      .innerJoin(
+        depositOfferVersions,
+        eq(depositOfferVersions.id, interestRateBands.offerVersionId)
+      )
       .where(and(...conditions))
       .orderBy(
         asc(interestRateBands.offerVersionId),
@@ -1020,9 +1158,32 @@ export class CatalogService {
         sourceRate.termFromDays <= termRange.toDays && sourceRate.termToDays >= termRange.fromDays
       );
     });
-    const matchedTermDays = Math.min(sourceRate.termToDays, Math.max(sourceRate.termFromDays,
-      selectedTermDays ?? query?.termFromDays ?? (row.productType === "savings_account" ? 30 : sourceRate.termFromDays)));
-    const matchedRate = resolveEffectiveRate(row, sourceRate, matchedTermDays);
+    const matchedTermDays = Math.min(
+      sourceRate.termToDays,
+      Math.max(
+        sourceRate.termFromDays,
+        selectedTermDays ??
+          query?.termFromDays ??
+          (row.productType === "savings_account" ? 30 : sourceRate.termFromDays)
+      )
+    );
+    const editorValues = objectValue(row.extraConditions).editorValues as
+      ProductEditorValues | undefined;
+    const editorRow = editorValues?.rates.find((r) => r.id === sourceRate.conditionGroup);
+    const editorDays =
+      editorRow && editorValues
+        ? query?.termDays || query?.termFromDays
+          ? matchedTermDays
+          : ((editorValues.productType === "deposit" && editorRow.termMode === "exact"
+              ? editorRow.termFromDays
+              : (editorRow.calculationDays ?? editorRow.termFromDays)) ?? 30)
+        : matchedTermDays;
+    const editorResult =
+      editorValues && editorRow ? editorCalculation(editorValues, editorRow, editorDays) : null;
+    const yieldValue = editorResult?.value ?? null;
+    const matchedRate = editorRow
+      ? { ...sourceRate, effectiveRate: yieldValue === null ? null : yieldValue.toFixed(4) }
+      : resolveEffectiveRate(row, sourceRate, matchedTermDays);
 
     return {
       bank: {
@@ -1033,14 +1194,36 @@ export class CatalogService {
         slug: row.bankSlug
       },
       offer: {
+        ...((
+          objectValue(row.extraConditions).editorValues as
+            import("@bank-scanner/contracts/product-editor").ProductEditorValues | undefined
+        )?.schemaVersion === 1
+          ? {
+              editorValues: objectValue(row.extraConditions)
+                .editorValues as import("@bank-scanner/contracts/product-editor").ProductEditorValues,
+              editorRateIds: rateBands.map((b) => b.conditionGroup ?? ""),
+              editorChannel:
+                query?.openingChannel === "branch"
+                  ? ("branch" as const)
+                  : query?.openingChannel === "online"
+                    ? ("online" as const)
+                    : ("any" as const),
+              ...(query?.termDays || query?.termFromDays ? { editorTermDays: matchedTermDays } : {})
+            }
+          : {}),
         audiences: {
           pension: row.pensionersAllowed ?? details.audiences.pension,
           premium: row.premium ?? details.audiences.premium,
-          salary: row.salaryClientsAllowed ?? details.audiences.salary,
+          salary: row.salaryClientsAllowed ?? details.audiences.salary
         },
         showEffectiveRate: row.showEffectiveRate ?? details.showEffectiveRate,
-        terms: readDepositTerms((row.extraConditions as Record<string, unknown> | null)?.terms ?? (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})),
-        productLinks: Array.isArray(row.productLinks) ? row.productLinks as { label: string; url: string; isPrimary?: boolean }[] : [],
+        terms: readDepositTerms(
+          (row.extraConditions as Record<string, unknown> | null)?.terms ??
+            (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})
+        ),
+        productLinks: Array.isArray(row.productLinks)
+          ? (row.productLinks as { label: string; url: string; isPrimary?: boolean }[])
+          : [],
         autoRenewalAvailable: row.autoRenewalAvailable,
         branchMinAmount: row.minAmountOffline ?? details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,
@@ -1056,7 +1239,7 @@ export class CatalogService {
         effectiveRate: matchedRate.effectiveRate,
         interestPaymentFrequency: row.interestPaymentFrequency,
         matchedRate: matchedRate.nominalRate,
-        matchedTermDays,
+        matchedTermDays: editorResult?.days ?? editorDays,
         maxAmount: row.maxAmount,
         maxTermDays: row.maxTermDays,
         minAmount: row.minAmount,
@@ -1069,7 +1252,7 @@ export class CatalogService {
         replenishmentAvailable: row.replenishmentAvailable,
         sourceNeedsReview: row.sourceNeedsReview,
         sourceUrl: requirePublishedString(row.sourceUrl, "source_url"),
-          specialConditions: row.specialConditions,
+        specialConditions: row.specialConditions,
         premium: row.premium,
         premiumOnly: row.premiumOnly,
         minAmountOffline: row.minAmountOffline,
@@ -1167,5 +1350,4 @@ export class CatalogService {
       nominalRate: row.nominalRate
     }));
   }
-
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CookiePreferencesProvider } from "./components/cookie-preferences";
+import { SiteSettingsProvider } from "./components/site-settings-provider";
 import { getPublicSiteSettings } from "../lib/site-settings";
 
 import "./globals.css";
@@ -13,6 +14,7 @@ import "./deposit-finder-advanced.css";
 import "./account.css";
 import "./legal.css";
 import "./brand.css";
+import "./deposit-polish.css";
 import "flag-icons/css/flag-icons.min.css";
 
 export const dynamic = "force-dynamic";
@@ -73,9 +75,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           }}
           type="application/ld+json"
         />
-        <CookiePreferencesProvider>
-          {children}
-          {settings.analytics.yandexMetrikaId ? (
+        <SiteSettingsProvider settings={settings}>
+          <CookiePreferencesProvider>
+            {children}
+            {settings.analytics.yandexMetrikaId ? (
             <>
               <script
                 dangerouslySetInnerHTML={{
@@ -97,12 +100,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               />
               <noscript>
                 <div>
-                  <img src={`https://mc.yandex.ru/watch/${settings.analytics.yandexMetrikaId}`} style={{ position: "absolute", left: "-9999px" }} alt="" />
+                  <img
+                    src={`https://mc.yandex.ru/watch/${settings.analytics.yandexMetrikaId}`}
+                    style={{ position: "absolute", left: "-9999px" }}
+                    alt=""
+                  />
                 </div>
               </noscript>
             </>
           ) : null}
-        </CookiePreferencesProvider>
+          </CookiePreferencesProvider>
+        </SiteSettingsProvider>
       </body>
     </html>
   );

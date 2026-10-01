@@ -1,3 +1,4 @@
+import { ProductEditorController } from "./product-editor.controller.js";
 import { Module } from "@nestjs/common";
 
 import { AuthModule } from "../auth/auth.module.js";
@@ -12,6 +13,7 @@ import { CrmBanksSyncService } from "./crm-banks-sync.service.js";
 
 @Module({
   controllers: [
+    ProductEditorController,
     BankLogoController,
     CrmBankController,
     CrmDepositProductController,

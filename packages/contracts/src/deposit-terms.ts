@@ -1,5 +1,6 @@
 /** Versioned editorial rules. Empty values mean "not specified", never "no restriction". */
 export interface DepositTerms {
+  manualCalculation: boolean;
   rateModel: "fixed" | "stepped" | "indexed";
   balanceBasis: "standard" | "daily" | "minimum_monthly" | "average_monthly" | "unknown";
   periods: { fromDay: number; toDay: number; rate: number }[];
@@ -56,6 +57,7 @@ export const depositTermLabels = {
 export function readDepositTerms(value: unknown): DepositTerms {
   const row = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   return {
+    manualCalculation: row.manualCalculation === true,
     ...Object.fromEntries(Object.keys(depositTermLabels).map(key => [key, typeof row[key] === "string" ? row[key] : ""])),
     requiresSubscription: Boolean(row.requiresSubscription),
     requiresSpending: Boolean(row.requiresSpending),
@@ -95,7 +97,7 @@ export function depositTermsError(terms: DepositTerms, maxTermDays?: number): st
 
 export function depositCalculationUnavailable(terms?: DepositTerms | null, capitalization = false): boolean {
   if (!terms) return false;
-  return terms.rateModel === "indexed" ||
+  return terms.manualCalculation || terms.rateModel === "indexed" ||
     !["standard", "daily"].includes(terms.balanceBasis) ||
     Boolean(terms.maximumInterestBalance || terms.calendarTerm) ||
     (terms.rateModel === "stepped" && capitalization) || depositTermsError(terms) !== null;

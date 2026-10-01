@@ -1738,19 +1738,8 @@ body.app-shell:has(> .favorites-page) {
 }
 
 .deposit-offer-card[data-premium="true"] {
-  --color-brand-primary: var(--color-ref-premium-action);
-  --color-action-fill: var(--color-ref-premium-action);
-  --color-action-fill-hover: var(--color-ref-premium-hover);
-  --color-action-fill-pressed: var(--color-ref-premium-pressed);
-  --color-action-primary: var(--color-ref-premium-action);
-  --color-action-primary-hover: var(--color-ref-premium-hover);
-  --color-action-primary-pressed: var(--color-ref-premium-pressed);
-  --color-selection-outline: var(--color-ref-premium-action);
-  --color-success: var(--color-ref-premium-action);
-  --color-success-surface: var(--color-ref-premium-tint);
-  --color-action-on-primary: var(--color-ref-white);
-  --preview-tint: var(--color-ref-premium-tint);
   border-color: color-mix(in srgb, var(--color-ref-premium-action) 26%, var(--color-border-subtle));
+  background: white;
 }
 
 .deposit-finder-opening-mode {

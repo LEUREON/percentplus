@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import type { ProductEditorValues, ProductRateRow } from "@bank-scanner/contracts/product-editor";
+import {
+  editorCalculation,
+  matchingEditorRows,
+  earlyClosureText,
+  effectiveOpeningChannel
+} from "@bank-scanner/contracts/product-editor-public";
+import { publicationData } from "./product-editor-publication.js";
+const operation = { enabled: false, text: "Доступно", hasConditions: false, conditions: "" };
+const rate = (): ProductRateRow => ({
+  id: "base",
+  tableVersion: 1,
+  variantName: "Основная",
+  rateKind: "base",
+  termMode: "exact",
+  termFromDays: 180,
+  termToDays: null,
+  amountFrom: 10000,
+  amountTo: 1000000,
+  ratePercent: 12,
+  openingChannel: "any",
+  includeCapitalization: false,
+  capitalizationFrequency: "monthly",
+  calculationDays: null,
+  manualReturn: null,
+  titles: {},
+  descriptions: {},
+  customTitle: ""
+});
+const values = (): ProductEditorValues => ({
+  schemaVersion: 1,
+  bankPublicId: "bank",
+  name: "Демо",
+  productType: "deposit",
+  openingChannel: "any",
+  minAmountOnline: 10000,
+  minAmountBranch: 50000,
+  currencyCode: "RUB",
+  interestPayment: {
+    frequency: "at_maturity",
+    destination: "separate_account",
+    frequencyDescription: "",
+    destinationDescription: ""
+  },
+  rates: [rate()],
+  operations: {
+    replenishment: { ...operation },
+    withdrawal: { ...operation },
+    renewal: { ...operation }
+  },
+  earlyClosure: { kind: "recalculate", rate: 0.01, rateInput: "0,01", descriptions: {} },
+  conditions: {
+    enabled: true,
+    items: [{ id: "terms", title: "Учебный пример", description: "Вымышленные ставки" }]
+  },
+  actionLinks: [
+    { id: "main", label: "Открыть", url: "https://bank.example/open?ref=abc", showOnCard: true },
+    { id: "extra", label: "Условия", url: "https://bank.example/terms", showOnCard: false }
+  ]
+});
+describe("editor publication and public calculation", () => {
+  it.each([
+    ["premium", "Особая программа", "premium"],
+    ["salary", "Партнёрская ставка", "salary"],
+    ["pensioner", "Получающим пенсию в банке", "pensioner"],
+    ["new_customer", "Приветственная", "promotional"],
+    ["conditional", "При выполнении условий", "conditional"],
+    ["custom", "Premium — мой собственный вариант", "custom"],
+    ["base", "Premium", "premium"],
+    ["base", "ЗП клиентам", "salary"]
+  ] as const)(
+    "projects saved category %s independently of display title %s",
+    (rateKind, variantName, expected) => {
+      const v = values();
+      v.rates = [{ ...rate(), rateKind, variantName }];
+      const data = publicationData(v);
+      expect(data.bands[0]?.rateKind).toBe(expected);
+      expect(data.version.premium).toBe(expected === "premium");
+      expect(data.version.extraConditions.conditions).toHaveLength(1);
+    }
+  );
+  it("preserves every editor value and link visibility in the published snapshot", () => {
+    const v = values(),
+      data = publicationData(v);
+    expect(data.version.extraConditions.editorValues).toEqual(v);
+    expect(data.links).toEqual(v.actionLinks);
+    expect(data.version.earlyTerminationText).toContain("0,01% годовых");
+    expect(data.version.minAmountOffline).toBe("50000");
+  });
+  it("keeps distinct online and branch rows even when their numeric bounds coincide", () => {
+    const v = values();
+    v.rates.push({ ...rate(), id: "office", openingChannel: "branch" });
+    expect(publicationData(v).bands.map((b) => b.conditionGroup)).toEqual(["base", "office"]);
+  });
+  it.each([
+    { minAmountOnline: null },
+    { interestPayment: { frequency: "", destination: "" } },
+    { rates: [] },
+    { conditions: { enabled: true, items: [{ id: "x", title: "", description: "" }] } },
+    { actionLinks: [{ id: "x", label: "", url: "https://bank.example", showOnCard: true }] },
+    { earlyClosure: { kind: "custom", rate: 0.01, rateInput: "0,01", descriptions: {} } }
+  ])("rejects incomplete publication %j", (patch) => {
+    expect(() => publicationData({ ...values(), ...patch } as ProductEditorValues)).toThrow();
+  });
+  it("filters by the minimum of the requested opening channel and inclusive rate bounds", () => {
+    const v = values();
+    expect(matchingEditorRows(v, 10000, 180, "online")).toHaveLength(1);
+    expect(matchingEditorRows(v, 10000, 180, "branch")).toHaveLength(0);
+    expect(matchingEditorRows(v, 50000, 180, "branch")).toHaveLength(1);
+    expect(matchingEditorRows(v, 1000001, 180)).toHaveLength(0);
+    expect(matchingEditorRows(v, 50000, 181)).toHaveLength(0);
+  });
+  it("restricts an unrestricted row to the product's online opening channel", () => {
+    const v = { ...values(), openingChannel: "online" as const };
+    expect(effectiveOpeningChannel(v, rate())).toBe("online");
+    expect(matchingEditorRows(v, 50000, 180, "branch")).toHaveLength(0);
+  });
+  it("uses editable closure text with the standard fallback", () => {
+    const v = values();
+    expect(earlyClosureText(v)).toContain("0,01%");
+    v.earlyClosure.descriptions.recalculate = "Авторское описание";
+    expect(earlyClosureText(v)).toBe("Авторское описание");
+  });
+  it("uses the same day-based yield on the public card and calculator", () => {
+    const v = values();
+    expect(editorCalculation(v, v.rates[0]!, 180).value).toBeCloseTo((12 * 180) / 365, 8);
+  });
+  it("does not apply a manual return to another calculation horizon", () => {
+    const v = values();
+    v.productType = "savings_account";
+    const r = v.rates[0]!;
+    r.calculationDays = 180;
+    r.manualReturn = { input: "7", value: 7 };
+    expect(editorCalculation(v, r, 180).value).toBe(7);
+    expect(editorCalculation(v, r, 90).value).toBeNull();
+    r.openingDate = "2026-09-15";
+    expect(editorCalculation(v, r, 180, "2026-10-01").value).toBeNull();
+  });
+  it("does not project a future base rate beyond the welcome period", () => {
+    const v = values();
+    v.productType = "savings_account";
+    const base = {
+      ...rate(),
+      ratePercent: 10,
+      calculationDays: 180,
+      openingDate: "2026-09-15",
+      includeCapitalization: true
+    };
+    const promo: ProductRateRow = {
+      ...base,
+      id: "promo",
+      variantName: "Новые клиенты",
+      rateKind: "new_customer",
+      durationMode: "periods",
+      periods: [
+        {
+          id: "intro",
+          unit: "calendar_months",
+          duration: 2,
+          ratePercent: 18,
+          countStartMonth: true,
+          bankCanChange: false,
+          rateSource: "fixed"
+        },
+        {
+          id: "tail",
+          unit: "remainder",
+          duration: null,
+          ratePercent: null,
+          countStartMonth: false,
+          bankCanChange: true,
+          rateSource: "base"
+        }
+      ]
+    };
+    v.accrualRules = {
+      balance: "minimum_monthly",
+      dayCount: "365",
+      openingMonth: "partial",
+      start: "opening",
+      capitalizationTiming: "month_end"
+    };
+    v.rates = [base, promo];
+    expect(publicationData(v).bands[1]?.nominalRate).toBe("18");
+    const expected = ((1 + (16 * 18) / 36500) * (1 + (31 * 18) / 36500) - 1) * 100;
+    expect(editorCalculation(v, promo, 180, "2026-09-15")).toMatchObject({ days: 47, error: "" });
+    expect(editorCalculation(v, promo, 180, "2026-09-15").value).toBeCloseTo(expected, 9);
+    base.ratePercent = 11;
+    expect(editorCalculation(v, promo, 180, "2026-09-15").value).toBeCloseTo(expected, 9);
+  });
+});

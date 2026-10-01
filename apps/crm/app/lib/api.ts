@@ -5,6 +5,15 @@ interface ApiErrorBody {
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -22,7 +31,10 @@ export async function apiRequest<T>(
   const body = text.length === 0 ? undefined : (JSON.parse(text) as T | ApiErrorBody);
   if (!response.ok) {
     const error = body as ApiErrorBody | undefined;
-    throw new Error(error?.detail ?? error?.message ?? `Ошибка API: ${response.status}`);
+    throw new ApiRequestError(
+      error?.detail ?? error?.message ?? `Ошибка API: ${response.status}`,
+      response.status
+    );
   }
   return body as T;
 }

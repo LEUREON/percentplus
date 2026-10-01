@@ -1,0 +1,105 @@
+.product-period-mode {
+  margin-bottom: 18px;
+}
+.product-rate-card .product-period-mode input[type="radio"] {
+  width: 17px;
+  min-height: 0;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  accent-color: #16833a;
+  outline: none;
+  box-shadow: none;
+}
+.product-rate-main.has-periods {
+  grid-template-columns: 1.2fr 1fr 1fr 1.4fr;
+}
+.product-rate-main.is-savings.has-periods {
+  grid-template-columns: 1fr 1fr 1.4fr;
+}
+.product-periods {
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.product-period {
+  padding: 14px;
+  border: 1px solid #dce6df;
+  border-radius: 8px;
+  background: #f9fbfa;
+}
+.product-period header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 10px;
+}
+.product-period h5 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.product-period-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.product-periods label:not(.product-rate-capitalization) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.product-period-remainder {
+  grid-column: span 2;
+  align-self: center;
+  margin: 0;
+  font-size: 14px;
+}
+.product-period-calendar {
+  margin-bottom: 10px;
+}
+.product-periods .product-rate-add {
+  align-self: flex-start;
+  margin: 0;
+}
+.product-period-dates {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 2fr;
+  gap: 18px;
+  padding: 12px;
+  background: #f2f7f4;
+  border-radius: 8px;
+}
+.product-period-example {
+  font-size: 12px;
+  color: #55645a;
+  line-height: 1.6;
+}
+.product-period-example p {
+  margin: 4px 0 0;
+}
+.product-period-description textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+@media (max-width: 1100px) {
+  .product-rate-main.has-periods,
+  .product-rate-main.is-savings.has-periods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .product-period-mode .deposit-product-type-options,
+  .product-period-fields,
+  .product-period-dates {
+    grid-template-columns: 1fr;
+  }
+  .product-period-remainder {
+    grid-column: auto;
+  }
+}

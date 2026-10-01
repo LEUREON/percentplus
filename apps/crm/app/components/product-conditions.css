@@ -1,0 +1,51 @@
+.product-conditions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+.product-condition-item {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #e0e7e2;
+  border-radius: 8px;
+  background: #f8faf9;
+  min-width: 0;
+}
+.product-condition-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.product-condition-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.product-condition-remove {
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #9e3838;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.product-condition-add {
+  align-self: flex-start;
+}
+.product-conditions textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.product-conditions textarea::placeholder {
+  color: #7b8980;
+}
+.product-conditions textarea:focus-visible {
+  outline: 2px solid #a9d7b7;
+  outline-offset: 1px;
+  border-color: #16833a;
+}

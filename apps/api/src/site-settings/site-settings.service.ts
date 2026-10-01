@@ -19,6 +19,7 @@ import {
   defaultSiteAdvertisingSettings,
   defaultSiteAiAccessSettings,
   defaultSiteAnalyticsSettings,
+  defaultSiteFeaturesSettings,
   defaultSiteSeoSettings
 } from "./site-settings.defaults.js";
 
@@ -42,6 +43,10 @@ function view(row: SettingRow): SiteSettings {
       summary: currentBrandText((row.aiAccess as unknown as SiteAiAccessSettings).summary)
     },
     analytics: row.analytics as unknown as SiteAnalyticsSettings,
+    features: {
+      ...defaultSiteFeaturesSettings,
+      ...(row.features as unknown as import("@bank-scanner/contracts/site-settings").SiteFeaturesSettings)
+    },
     publicId: row.publicId,
     revision: row.revision.toString(),
     seo: currentBrandSeo(row.seo as unknown as SiteSeoSettings),
@@ -71,6 +76,7 @@ export class SiteSettingsService {
         advertising: jsonRecord(defaultSiteAdvertisingSettings),
         aiAccess: jsonRecord(defaultSiteAiAccessSettings),
         analytics: jsonRecord(defaultSiteAnalyticsSettings),
+        features: jsonRecord(defaultSiteFeaturesSettings),
         key: "primary",
         seo: jsonRecord(defaultSiteSeoSettings)
       })
@@ -97,6 +103,7 @@ export class SiteSettingsService {
       advertising: settings.advertising,
       aiAccess: settings.aiAccess,
       analytics: settings.analytics,
+      features: settings.features,
       seo: settings.seo,
       updatedAt: settings.updatedAt
     };
@@ -116,6 +123,7 @@ export class SiteSettingsService {
           advertising: jsonRecord(input.advertising),
           aiAccess: jsonRecord(input.aiAccess),
           analytics: jsonRecord(input.analytics),
+          features: jsonRecord(input.features),
           revision: sql`${siteSettings.revision} + 1`,
           seo: jsonRecord(input.seo),
           updatedAt: new Date(),

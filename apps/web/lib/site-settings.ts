@@ -129,10 +129,16 @@ const fallbackAnalytics: SiteAnalyticsSettings = {
   yandexMetrikaId: ""
 };
 
+const fallbackFeaturesSettings = {
+  loginEnabled: true,
+  consultationEnabled: true
+};
+
 export const fallbackSiteSettings: PublicSiteSettings = {
   advertising: fallbackAdvertising,
   aiAccess: fallbackAiAccess,
   analytics: fallbackAnalytics,
+  features: fallbackFeaturesSettings,
   seo: fallbackSeo,
   updatedAt: new Date(0).toISOString()
 };

@@ -64,10 +64,16 @@ export interface SiteAnalyticsSettings {
   yandexMetrikaId: string;
 }
 
+export interface SiteFeaturesSettings {
+  loginEnabled: boolean;
+  consultationEnabled: boolean;
+}
+
 export interface SiteSettings {
   advertising: SiteAdvertisingSettings;
   aiAccess: SiteAiAccessSettings;
   analytics: SiteAnalyticsSettings;
+  features: SiteFeaturesSettings;
   publicId: string;
   revision: string;
   seo: SiteSeoSettings;
@@ -80,6 +86,7 @@ export interface SiteSettingsUpdateRequest {
   advertising: SiteAdvertisingSettings;
   aiAccess: SiteAiAccessSettings;
   analytics: SiteAnalyticsSettings;
+  features: SiteFeaturesSettings;
   revision: string;
   seo: SiteSeoSettings;
 }

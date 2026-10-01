@@ -59,6 +59,22 @@
     "./crm-reviews": {
       "types": "./dist/crm-reviews.d.ts",
       "import": "./dist/crm-reviews.js"
+    },
+    "./product-editor": {
+      "types": "./dist/product-editor.d.ts",
+      "import": "./dist/product-editor.js"
+    },
+    "./product-editor-calculation": {
+      "types": "./dist/product-editor-calculation.d.ts",
+      "import": "./dist/product-editor-calculation.js"
+    },
+    "./product-editor-periods": {
+      "types": "./dist/product-editor-periods.d.ts",
+      "import": "./dist/product-editor-periods.js"
+    },
+    "./product-editor-public": {
+      "types": "./dist/product-editor-public.d.ts",
+      "import": "./dist/product-editor-public.js"
     }
   },
   "scripts": {

@@ -29,9 +29,13 @@ describe("indicative Actual/365 deposit income", () => {
     expect(calculate({ ...basic, terms, termDays: 60, capitalizationAvailable: true })).toBeNull();
   });
   it("does not promise income without future rates, dates or monthly balances", () => {
-    for (const raw of [{ rateModel: "indexed", indexFormula: "Key + 1%", indexReview: "Next day" }, { balanceBasis: "minimum_monthly" }, { balanceBasis: "unknown" }, { calendarTerm: "6 months" }]) {
+    for (const raw of [{ manualCalculation: true }, { rateModel: "indexed", indexFormula: "Key + 1%", indexReview: "Next day" }, { balanceBasis: "minimum_monthly" }, { balanceBasis: "unknown" }, { calendarTerm: "6 months" }]) {
       expect(calculate({ ...basic, terms: readDepositTerms(raw) })).toBeNull();
     }
+  });
+  it("keeps ordinary legacy products calculable when no manual override exists", () => {
+    expect(readDepositTerms({}).manualCalculation).toBe(false);
+    expect(calculate({ ...basic, terms: readDepositTerms({}), termDays: 365 })).toBe(12);
   });
   it("continues with the explicit post-promo rate on an open-ended account", () => {
     const terms = readDepositTerms({ rateModel: "stepped", balanceBasis: "daily", followingRate: "8", periods: [{ fromDay: 1, toDay: 90, rate: 15 }] });

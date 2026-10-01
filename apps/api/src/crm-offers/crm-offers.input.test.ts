@@ -9,6 +9,13 @@ import {
 } from "./crm-offers.input.js";
 
 describe("CRM offer input", () => {
+  it("preserves full operation explanations and manual calculation choice", () => {
+    const explanation = "Подробные условия пополнения. ".repeat(30);
+    const parsed = parseVersionPatch({ revision: "2", replenishmentConditionText: explanation, extraConditions: { terms: { manualCalculation: true } } });
+    expect(parsed.replenishmentConditionText).toBe(explanation.trim());
+    expect(parsed.extraConditions).toMatchObject({ terms: { manualCalculation: true } });
+    expect(() => parseVersionPatch({ revision: "2", replenishmentConditionText: "x".repeat(2001) })).toThrow();
+  });
   it("parses a currency and complete tariff replacement as one patch", () => {
     const rate = { amountFrom: "1000", nominalRate: "4", termFromDays: 30, termToDays: 90 };
     expect(parseVersionPatch({ revision: "2", currencyCode: "CNY", rateBands: [rate] })).toMatchObject({ revision: 2n, currencyCode: "CNY", rateBands: [rate] });

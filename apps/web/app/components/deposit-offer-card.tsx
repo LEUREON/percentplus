@@ -2,10 +2,16 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
 
+import {
+  currentOpeningDate,
+  introductoryHorizon,
+  calculationRateCanChange
+} from "@bank-scanner/contracts/product-editor-periods";
 import { calculateNominalIncome } from "../../lib/deposit-income";
 import { calculateEffectiveDepositRate } from "@bank-scanner/contracts/deposit-rate";
 import { formatCurrency } from "../../lib/currency";
-import { isPremiumDepositOffer } from "../../lib/premium-deposit";
+import { operationContent, interestContent } from "../../lib/product-detail-content";
+import { publishedCalculation } from "../../lib/published-deposit";
 import { BankMark, BankRating } from "./bank-mark";
 import type { CatalogFavoriteItem } from "./catalog-favorites";
 import { DepositOfferModals } from "./deposit-offer-modals";
@@ -107,7 +113,7 @@ function DepositMetric({
 }: {
   accent?: boolean;
   borderColor: string;
-  caption: string;
+  caption: React.ReactNode;
   defaultBorderColor: string;
   label: string;
   kind: string;
@@ -141,7 +147,7 @@ function DepositFeature({
 }) {
   return (
     <div
-      className={`deposit-feature${value === "Нет" ? " is-unavailable" : ""}${warning ? " is-warning" : ""}`}
+      className={`deposit-feature${value === "Нет" ? " is-unavailable" : ""}${warning ? " is-warning" : ""}${value.length > 40 ? " is-detailed" : ""}`}
       style={customBorder(borderColor, DEFAULT_FEATURE_BORDER)}
     >
       <span>
@@ -166,8 +172,22 @@ export function DepositOfferCard({
   item: PublicDepositOfferListItem;
   savedHref?: string | undefined;
 }) {
-  const rate = Number(item.offer.matchedRate);
-  const selectedTerm = item.offer.matchedTermDays;
+  const published = publishedCalculation(item, amount || 500000);
+  const editor = item.offer.editorValues;
+  const rate = published ? published.rate : Number(item.offer.matchedRate);
+  const selectedTerm = published?.days ?? item.offer.matchedTermDays;
+  const introductory =
+    published?.row && item.offer.editorValues
+      ? introductoryHorizon(
+          published.row,
+          item.product.productType === "deposit",
+          currentOpeningDate(),
+          item.offer.editorValues.accrualRules ?? { start: "opening" }
+        )
+      : null;
+  const changingRate = published?.row
+    ? calculationRateCanChange(published.row, item.product.productType === "deposit")
+    : false;
   const premium = item.offer.premium;
   const requestedAmount = amount || 500_000;
   const minimumAmount = Number(item.offer.minAmount);
@@ -175,31 +195,47 @@ export function DepositOfferCard({
     premium && Number.isFinite(minimumAmount) && requestedAmount < minimumAmount
       ? minimumAmount
       : requestedAmount;
-  const income = calculateNominalIncome({
-    amount: calculationAmount,
-    nominalRate: rate,
-    termDays: selectedTerm,
-    interestPaymentFrequency: item.offer.interestPaymentFrequency,
-    capitalizationInterval: item.offer.capitalizationInterval,
-    terms: item.offer.terms,
-    includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate
-  });
-  const canEstimateIncome = calculateEffectiveDepositRate({
-    nominalRate: rate, termDays: selectedTerm, terms: item.offer.terms,
-    capitalizationAvailable: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
-    interestPaymentFrequency: item.offer.interestPaymentFrequency,
-    capitalizationInterval: item.offer.capitalizationInterval
-  }) !== null;
-  const hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
+  const income = published
+    ? (calculationAmount * (published.result?.value ?? 0)) / 100
+    : calculateNominalIncome({
+        amount: calculationAmount,
+        nominalRate: rate ?? 0,
+        termDays: selectedTerm,
+        interestPaymentFrequency: item.offer.interestPaymentFrequency,
+        capitalizationInterval: item.offer.capitalizationInterval,
+        terms: item.offer.terms,
+        includeCapitalization:
+          item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate
+      });
+  const canEstimateIncome = published
+    ? published.result?.value != null
+    : calculateEffectiveDepositRate({
+        nominalRate: rate ?? 0,
+        termDays: selectedTerm,
+        terms: item.offer.terms,
+        capitalizationAvailable:
+          item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
+        interestPaymentFrequency: item.offer.interestPaymentFrequency,
+        capitalizationInterval: item.offer.capitalizationInterval
+      }) !== null;
+  const editorConditions = editor
+    ? editor.conditions.enabled
+      ? editor.conditions.items
+      : []
+    : null;
+  const hasConditions = editorConditions
+    ? editorConditions.length > 0
+    : item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
   const availableTerm =
     item.offer.minTermDays === item.offer.maxTermDays
       ? formatDays(item.offer.minTermDays)
       : item.offer.minTermDays >= 28 && item.offer.maxTermDays >= 28
         ? `${Math.max(1, Math.round(item.offer.minTermDays / 30.4))}–${Math.max(1, Math.round(item.offer.maxTermDays / 30.4))} мес.`
         : `${formatDays(item.offer.minTermDays)}–${formatDays(item.offer.maxTermDays)}`;
-  const conditionLines =
-    item.offer.conditions.length > 0
-      ? item.offer.conditions.map(({ title }) => title).slice(0, 2)
+  const conditionLines = editorConditions
+    ? editorConditions.map((c) => c.title)
+    : item.offer.conditions.length > 0
+      ? item.offer.conditions.map(({ title }) => title)
       : item.offer.specialConditions === null
         ? []
         : [item.offer.specialConditions];
@@ -208,7 +244,10 @@ export function DepositOfferCard({
     item.offer.openingChannels
   );
   const onlineMinimum = hasOnline
-    ? formatCurrency(Number(item.offer.minAmount), item.offer.currencyCode)
+    ? formatCurrency(
+        Number(editor?.minAmountOnline ?? item.offer.minAmount),
+        item.offer.currencyCode
+      )
     : "Недоступно";
   const branchMinimum = hasBranch
     ? formatCurrency(
@@ -227,34 +266,66 @@ export function DepositOfferCard({
     income: {
       caption:
         calculationAmount === requestedAmount
-          ? `за ${formatDays(selectedTerm)}`
+          ? `за ${introductory ? `${selectedTerm} дн. · приветственный период` : formatDays(selectedTerm)}`
           : `при сумме ${formatCurrency(calculationAmount, item.offer.currencyCode)}`,
-      value: canEstimateIncome ? formatCurrency(income, item.offer.currencyCode) : "По условиям банка"
+      value: canEstimateIncome
+        ? formatCurrency(income, item.offer.currencyCode)
+        : "По условиям банка"
     },
-    rate: { caption: "годовых", value: `${RATE_FORMATTER.format(rate)}%` },
-    term: { caption: item.product.productType === "savings_account" ? "накопительный счёт" : availableTerm, value: item.product.productType === "savings_account" ? "Бессрочно" : formatDays(selectedTerm) }
+    rate: {
+      caption: (
+        <>
+          <span>{published?.row?.durationMode === "periods" ? "годовых сначала" : "годовых"}</span>
+          {changingRate ? (
+            <span className="changing-rate-badge">
+              Может меняться
+            </span>
+          ) : null}
+        </>
+      ),
+      value: rate === null ? "По условиям" : `${RATE_FORMATTER.format(rate)}%`
+    },
+    term: {
+      caption:
+        item.product.productType === "savings_account"
+          ? "накопительный счёт"
+          : item.offer.minTermDays === item.offer.maxTermDays
+            ? `${selectedTerm} дней`
+            : availableTerm,
+      value: item.product.productType === "savings_account" ? "Бессрочно" : formatDays(selectedTerm)
+    }
+  };
+  const compactOperation = (enabled: boolean, warning: boolean) => ({
+    value: enabled ? (warning ? "Доступно, но есть условия" : "Доступно") : "Нет",
+    warning: enabled && warning
+  });
+  const editorOperation = (key: "renewal" | "replenishment" | "withdrawal") => {
+    const content = operationContent(editor!.operations[key], key === "renewal");
+    return { value: content.compact, warning: content.warning };
   };
   const featureValues: Record<string, { value: string; warning: boolean }> = {
-    auto_renewal: {
-      value: !item.offer.autoRenewalAvailable ? "Нет" : (item.offer.autoRenewalConditionText || "Доступно"),
-      warning: item.offer.autoRenewalHasAddl
-    },
-    capitalization: {
-      value: !item.offer.capitalizationAvailable ? "Нет" : (item.offer.capitalizationConditionText || "Доступно"),
-      warning: item.offer.capitalizationHasAddl
-    },
+    auto_renewal: editor
+      ? editorOperation("renewal")
+      : compactOperation(item.offer.autoRenewalAvailable, item.offer.autoRenewalHasAddl),
+    capitalization: compactOperation(
+      item.offer.capitalizationAvailable,
+      item.offer.capitalizationHasAddl
+    ),
     interest_payment: {
-      value: paymentFrequency(item.offer.interestPaymentFrequency),
+      value: editor
+        ? interestContent(editor).frequency
+        : paymentFrequency(item.offer.interestPaymentFrequency),
       warning: false
     },
-    partial_withdrawal: {
-      value: !item.offer.partialWithdrawalAvailable ? "Нет" : (item.offer.partialWithdrawalConditionText || "Доступно"),
-      warning: item.offer.partialWithdrawalHasAddl
-    },
-    replenishment: {
-      value: !item.offer.replenishmentAvailable ? "Нет" : (item.offer.replenishmentConditionText || "Доступно"),
-      warning: item.offer.replenishmentHasAddl
-    }
+    partial_withdrawal: editor
+      ? editorOperation("withdrawal")
+      : compactOperation(
+          item.offer.partialWithdrawalAvailable,
+          item.offer.partialWithdrawalHasAddl
+        ),
+    replenishment: editor
+      ? editorOperation("replenishment")
+      : compactOperation(item.offer.replenishmentAvailable, item.offer.replenishmentHasAddl)
   };
 
   return (
@@ -295,6 +366,9 @@ export function DepositOfferCard({
               {item.offer.presentation.categoryLabel ||
                 (item.product.productType === "savings_account" ? "Счёт" : "Вклад")}
             </span>
+            {item.offer.variantName && !premium && (
+              <span className="deposit-variant-badge">{item.offer.variantName}</span>
+            )}
             {premium ? (
               <span className="deposit-premium-badge">
                 <SystemIcon name="star" size="xs" /> Premium
@@ -334,13 +408,17 @@ export function DepositOfferCard({
         </span>
         <div>
           <strong>{hasConditions ? "Есть условия" : item.offer.presentation.conditionLabel}</strong>
-          {conditionLines.map((line) => (
-            <small key={line}>{line}</small>
-          ))}
+          {conditionLines.length > 0 && (
+            <ol className="deposit-condition-list">
+              {conditionLines.map((line, index) => (
+                <li key={`${index}-${line}`}>{line}</li>
+              ))}
+            </ol>
+          )}
         </div>
       </div>
 
-            <div className="deposit-feature-grid">
+      <div className="deposit-feature-grid">
         <DepositFeature
           borderColor={DEFAULT_FEATURE_BORDER}
           icon="calendar"

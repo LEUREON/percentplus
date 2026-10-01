@@ -1,0 +1,34 @@
+import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
+import {
+  editorCalculation,
+  headlineRate,
+  matchingEditorRows
+} from "@bank-scanner/contracts/product-editor-public";
+export function publishedCalculation(item: PublicDepositOfferListItem, amount: number) {
+  const values = item.offer.editorValues;
+  if (!values) return null;
+  const row = matchingEditorRows(
+    values,
+    amount,
+    item.offer.editorTermDays,
+    item.offer.editorChannel
+  )
+    .filter((r) => !item.offer.editorRateIds || item.offer.editorRateIds.includes(r.id))
+    .sort((a, b) => (headlineRate(b) ?? -1) - (headlineRate(a) ?? -1))[0];
+  const isDeposit = values.productType === "deposit";
+  const days =
+    !isDeposit
+      ? 30
+      : (item.offer.editorTermDays ??
+        (row?.termMode === "exact"
+          ? row.termFromDays
+          : (row?.calculationDays ?? row?.termFromDays)) ??
+        30);
+  const result = row ? editorCalculation(values, row, days) : null;
+  return {
+    row,
+    days: result?.days ?? days,
+    result,
+    rate: row ? headlineRate(row) : null
+  };
+}

@@ -1,0 +1,278 @@
+.deposit-panel.deposit-rates-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.product-rates-heading {
+  margin-bottom: 20px;
+}
+.product-rates-heading h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.product-rates-heading p,
+.product-rates-empty {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #707d75;
+}
+.product-rates-fields {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.product-rate-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.product-rate-card {
+  min-width: 0;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #d7e2da;
+  border-radius: 12px;
+  box-shadow: 0 2px 5px #163b2405;
+}
+.product-rate-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e7ede9;
+}
+.product-rate-card-header h4 {
+  margin: 0;
+  color: #202b24;
+  font-size: 18px;
+  font-weight: 650;
+}
+.product-rate-main {
+  display: grid;
+  grid-template-columns: 1.2fr 0.85fr 1fr 0.8fr 1.4fr;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+.product-rate-main.is-savings {
+  grid-template-columns: 1fr 1fr 1fr 1.5fr;
+}
+.product-rate-main > div {
+  min-width: 0;
+}
+.product-rate-field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #55645a;
+  margin-bottom: 6px;
+}
+.product-rate-card input,
+.product-rate-card select,
+.product-rate-card textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #d9e1dc;
+  border-radius: 7px;
+  padding: 8px 9px;
+  color: #202b24;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+.product-rate-card input::placeholder,
+.product-rate-card textarea::placeholder {
+  color: #7b8980;
+}
+.product-rate-card :is(input, select, textarea, button):focus-visible,
+.product-rate-add:focus-visible {
+  outline: 2px solid #16833a;
+  outline-offset: 2px;
+}
+.product-rate-term select {
+  min-height: 28px;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 0;
+  color: #65736a;
+  background: transparent;
+}
+.product-rate-term-inputs {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.product-rate-term-inputs > span {
+  color: #8a968e;
+}
+.product-rate-term-inputs input {
+  flex: 1;
+  width: 0;
+}
+.product-rate-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  border: 0;
+  padding: 4px 0 4px 8px;
+  background: transparent;
+  color: #7b8980;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.product-rate-remove:hover {
+  color: #b43838;
+}
+.product-rate-details {
+  margin-top: 14px;
+}
+.product-rate-details label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.product-rate-details label + label {
+  margin-top: 10px;
+}
+.product-rate-card-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #707d75;
+}
+.product-rate-details textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.product-rate-return {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(0, 2fr);
+  gap: 20px;
+  padding: 12px;
+  background: #f5f8f6;
+  border-radius: 8px;
+}
+.product-rate-return label:not(.product-rate-capitalization) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.product-rate-return p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #707d75;
+}
+.product-rate-return-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #607368;
+}
+.product-rate-return-status button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #167635;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.product-rate-capitalization {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.product-rate-card .product-rate-capitalization input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 17px;
+  accent-color: #16833a;
+}
+.product-rate-return-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.product-rate-return-settings > label {
+  flex: 1 1 160px;
+}
+
+.product-rate-errors {
+  margin: 14px 0 0;
+  padding-left: 18px;
+  color: #b43838;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.product-rate-add {
+  margin-top: 20px;
+  border: 1px solid #bddac6;
+  border-radius: 8px;
+  padding: 11px 16px;
+  min-height: 44px;
+  background: #f4faf6;
+  color: #167635;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.product-rate-add:hover {
+  background: #eaf5ee;
+}
+.product-rate-add:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+@media (max-width: 1100px) {
+  .product-rate-main,
+  .product-rate-main.is-savings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .product-rate-term {
+    grid-column: 1 / -1;
+  }
+  .product-rate-term select {
+    max-width: 200px;
+  }
+}
+@media (max-width: 600px) {
+  .product-rate-card {
+    padding: 16px;
+  }
+  .product-rate-return {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 12px;
+  }
+}
+@media (max-width: 450px) {
+  .product-rate-audience {
+    grid-column: 1 / -1;
+  }
+}

@@ -3,6 +3,7 @@ import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog
 export const PREMIUM_DEPOSIT_THRESHOLD = 3_000_000;
 
 export function isPremiumDepositOffer(item: PublicDepositOfferListItem): boolean {
+  if (item.offer.variantRateKind) return item.offer.variantRateKind === "premium";
   const offerText = [
     item.product.name,
     item.product.seoDescription,
@@ -15,5 +16,9 @@ export function isPremiumDepositOffer(item: PublicDepositOfferListItem): boolean
     .toLocaleLowerCase("ru-RU");
 
   const hasPremiumRates = item.offer.rates?.some((r) => r.rateKind === "premium") ?? false;
-  return (item.offer as any).premium === true || hasPremiumRates || /преми|premium|привилег|а-клуб/.test(offerText);
+  return (
+    item.offer.premium === true ||
+    hasPremiumRates ||
+    /преми|premium|привилег|а-клуб/.test(offerText)
+  );
 }

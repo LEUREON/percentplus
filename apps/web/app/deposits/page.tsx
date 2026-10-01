@@ -10,18 +10,18 @@ import type {
 import { BankUiDepositFinder } from "../components/bank-ui-deposit-finder";
 import { CatalogSearch } from "../components/catalog-search";
 import { ConfiguredAdSlot } from "../components/configured-ad-slot";
+import { DepositOfferModals } from "../components/deposit-offer-modals";
 import { DepositOfferCard } from "../components/deposit-offer-card";
 import { PaginationControls } from "../components/pagination-controls";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { SiteSelect } from "../components/site-select";
 import { SystemIcon } from "../components/system-icon";
-import { getBanks, getDepositCurrencies, getDeposits } from "../../lib/catalog";
+import { getBanks, getDeposit, getDepositCurrencies, getDeposits } from "../../lib/catalog";
 import { matchesBankSearch } from "../../lib/bank-aliases";
-import { isPremiumDepositOffer } from "../../lib/premium-deposit";
+import { depositCardKey, productModalTarget } from "../../lib/deposit-variants";
 import { pageMetadata } from "../../lib/site-settings";
 import { formatCurrency } from "../../lib/currency";
-import { calculateNominalIncome } from "../../lib/deposit-income";
 
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Promise<Metadata> {
@@ -188,8 +188,14 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     termToDays: first(params.termToDays, "")
   };
   const cursor = first(params.cursor, "");
-  const catalogFilters = filters.premium ? { ...filters, amount: "" } : filters;
-  const deposits = await getDeposits(catalogFilters, cursor.length > 0 ? cursor : undefined);
+  const modalId = first(params.modal, first(params.deposit, ""));
+  const modalVariant = first(params.variant, "");
+  const [deposits, modalOffer] = await Promise.all([
+    getDeposits(filters, cursor.length > 0 ? cursor : undefined),
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(modalId)
+      ? getDeposit(modalId)
+      : Promise.resolve(null)
+  ]);
   const banks = allBanks.filter((bank) => bank.hasActiveDeposits);
   const bankOptions = banks.map(({ logoUrl, name, publicId, shortName, slug }) => ({
     logoUrl,
@@ -289,7 +295,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
       ? {
           href: removeFilterHref(params, ["pension"]),
           id: "pension",
-          label: "Для пенсионеров"
+          label: "Получающим пенсию в банке"
         }
       : null,
     filters.openingChannel === "online"
@@ -368,129 +374,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
         label: bank.shortName ?? bank.name
       }))
   ].filter((item): item is ActiveFilter => item !== null);
-  const termFilterSet =
-    hasQueryParameter(params, "termDays") ||
-    hasQueryParameter(params, "termFromDays") ||
-    hasQueryParameter(params, "termToDays");
-
   let displayItems = deposits?.items ?? [];
-
-  // Разделение на базовые и премиум карточки
-  const splitItems: typeof displayItems = [];
-  for (const item of displayItems) {
-    if (item.offer.premium && !item.offer.premiumOnly) {
-      // Карточка с надбавкой для премиума (две плашки)
-      
-      // Премиум плашка (бордовая)
-      splitItems.push({
-        ...item,
-        publicId: `${item.publicId}-premium`,
-        offer: {
-          ...item.offer,
-          premium: true // Оставляем true, будет бордовой
-        }
-      });
-
-      // Базовая плашка (обычная) - показываем только если не включен фильтр премиум
-      if (!filters.premium) {
-        const baseRates = item.offer.rates.filter(r => r.rateKind !== "premium");
-        let baseMatchedRate = item.offer.matchedRate;
-        const matchedBaseRate = baseRates.find(r => 
-          r.termFromDays <= item.offer.matchedTermDays && r.termToDays >= item.offer.matchedTermDays
-        ) || baseRates[0];
-
-        if (matchedBaseRate) {
-          baseMatchedRate = matchedBaseRate.nominalRate;
-        }
-
-        splitItems.push({
-          ...item,
-          offer: {
-            ...item.offer,
-            premium: false, // Обычная плашка (НЕ бордовая)
-            rates: baseRates,
-            matchedRate: baseMatchedRate
-          }
-        });
-      }
-    } else {
-      splitItems.push(item);
-    }
-  }
-  displayItems = splitItems;
-
-  if (deposits && !termFilterSet) {
-    const exploded: typeof displayItems = [];
-    for (const item of displayItems) {
-      const termMap = new Map<number, typeof item>();
-      for (const rate of item.offer.rates) {
-        const term = rate.termFromDays;
-        const existing = termMap.get(term);
-        if (!existing || Number(rate.nominalRate) > Number(existing.offer.matchedRate)) {
-          termMap.set(term, {
-            ...item,
-            publicId: `${item.publicId}-${term}`,
-            offer: {
-              ...item.offer,
-              matchedRate: rate.nominalRate,
-              matchedTermDays: term
-            }
-          });
-        }
-      }
-      if (termMap.size === 0) {
-        exploded.push(item);
-      } else {
-        exploded.push(...Array.from(termMap.values()));
-      }
-    }
-
-    exploded.sort((a, b) => {
-      if (filters.sort === "income_desc") {
-        const income = (item: typeof a) => calculateNominalIncome({
-          amount: Number(filters.amount) || Number(item.offer.minAmount),
-          nominalRate: Number(item.offer.matchedRate), termDays: item.offer.matchedTermDays,
-          includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
-          interestPaymentFrequency: item.offer.interestPaymentFrequency,
-          capitalizationInterval: item.offer.capitalizationInterval,
-          terms: item.offer.terms
-        });
-        return income(b) - income(a);
-      } else if (filters.sort === "rate_desc") {
-        return Number(b.offer.matchedRate) - Number(a.offer.matchedRate);
-      } else if (filters.sort === "rate_asc") {
-        return Number(a.offer.matchedRate) - Number(b.offer.matchedRate);
-      } else if (filters.sort === "amount_asc") {
-        return Number(a.offer.minAmount) - Number(b.offer.minAmount);
-      } else if (filters.sort === "term_asc") {
-        return a.offer.matchedTermDays - b.offer.matchedTermDays;
-      }
-      return 0;
-    });
-
-    displayItems = exploded;
-  }
-
-  if (filters.premium || filters.salary || filters.pension) {
-    displayItems = displayItems.filter((item) => {
-      const segmentText = [
-        item.product.name,
-        item.product.seoDescription,
-        item.offer.conditionTitle,
-        item.offer.specialConditions,
-        ...item.offer.conditions.flatMap((condition) => [condition.title, condition.description])
-      ]
-        .filter((value): value is string => typeof value === "string")
-        .join(" ")
-        .toLocaleLowerCase("ru-RU");
-
-      return (
-        (!filters.premium || item.offer.audiences?.premium || isPremiumDepositOffer(item)) &&
-        (!filters.salary || item.offer.audiences?.salary || /зарплат/.test(segmentText)) &&
-        (!filters.pension || item.offer.audiences?.pension || /пенси/.test(segmentText))
-      );
-    });
-  }
 
   const q = first(params.q, "");
   if (q) {
@@ -507,6 +391,21 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, totalPages) : 1;
   const startIndex = (currentPage - 1) * 20;
   const pageItems = displayItems.slice(startIndex, startIndex + 20);
+  const linkedModal = modalOffer
+    ? productModalTarget(modalOffer, {
+        ...(modalVariant ? { variantId: modalVariant } : {}),
+        ...(Number(filters.termDays) > 0 ? { termDays: Number(filters.termDays) } : {})
+      })
+    : null;
+  const needsLinkedModal =
+    linkedModal &&
+    !pageItems.some(
+      (item) =>
+        item.publicId === modalId &&
+        (modalVariant
+          ? item.offer.variantKey === modalVariant
+          : item.offer.primaryVariant !== false)
+    );
 
   return (
     <>
@@ -614,7 +513,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                         amount={amount}
                         featured={index === 0 && currentPage === 1}
                         item={item}
-                        key={item.publicId}
+                        key={depositCardKey(item)}
                       />
                     );
                     const showAd = (index + 1) % 5 === 0 && index < pageItems.length - 1;
@@ -645,6 +544,11 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
           </div>
         </section>
       </main>
+      {needsLinkedModal && (
+        <div hidden>
+          <DepositOfferModals item={linkedModal} amount={amount || 500000} />
+        </div>
+      )}
       <SiteFooter />
     </>
   );

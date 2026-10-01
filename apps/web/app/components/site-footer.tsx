@@ -3,6 +3,7 @@ import Image from "next/image";
 
 import { SystemIcon } from "./system-icon";
 import { CookieSettingsButton } from "./cookie-preferences";
+import { getPublicSiteSettings } from "../../lib/site-settings";
 
 const productLinks = [
   { href: "/deposits", label: "Вклады" },
@@ -18,7 +19,8 @@ const serviceLinks = [
   { href: "/account", label: "Личный кабинет" }
 ];
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const settings = await getPublicSiteSettings();
   const year = new Date().getFullYear();
 
   return (
@@ -48,7 +50,14 @@ export function SiteFooter() {
               </div>
               <div className="site-footer__links">
                 <strong>Сервис</strong>
-                {serviceLinks.map((item) => (
+                {serviceLinks
+                  .filter((item) => {
+                    if (item.href === "/consultation" && !settings.features.consultationEnabled) return false;
+                    if (item.href === "/auth" && !settings.features.loginEnabled) return false;
+                    if (item.href === "/account" && !settings.features.loginEnabled) return false;
+                    return true;
+                  })
+                  .map((item) => (
                   <Link href={item.href} key={item.href}>
                     {item.label}
                   </Link>
@@ -56,7 +65,7 @@ export function SiteFooter() {
               </div>
             </nav>
 
-            <div className="site-footer__support">
+            {settings.features.consultationEnabled ? (<div className="site-footer__support">
               <span aria-hidden="true" className="site-footer__support-icon">
                 <SystemIcon name="support" />
               </span>
@@ -68,7 +77,7 @@ export function SiteFooter() {
                 Консультация
                 <SystemIcon name="chevronRight" size="xs" />
               </Link>
-            </div>
+            </div>) : null}
           </div>
 
           <div className="site-footer__bottom">

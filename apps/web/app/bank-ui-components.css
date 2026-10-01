@@ -5481,7 +5481,7 @@ button {
 .deposit-detail-card.is-conditional .deposit-detail-card-icon,
 .deposit-detail-card.is-warning .deposit-detail-card-icon {
   color: var(--color-warning);
-  background: var(--color-warning-surface);
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-warning-surface));
 }
 
 .deposit-detail-card details {

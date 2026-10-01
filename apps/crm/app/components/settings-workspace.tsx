@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type {
   SiteAdPlacementId,
+  SiteFeaturesSettings,
   SitePageSeoSettings,
   SiteSeoPageKey,
   SiteSettings
@@ -11,7 +12,14 @@ import type {
 
 import { apiRequest } from "../lib/api";
 
-type SettingsTab = "advertising" | "ai" | "analytics" | "seo";
+function normalizeFeatures(features?: Partial<SiteFeaturesSettings> | null): SiteFeaturesSettings {
+  return {
+    loginEnabled: Boolean(features?.loginEnabled ?? true),
+    consultationEnabled: Boolean(features?.consultationEnabled ?? true)
+  };
+}
+
+type SettingsTab = "advertising" | "ai" | "analytics" | "features" | "seo";
 
 const pageLabels: Record<SiteSeoPageKey, string> = {
   banks: "Банки",
@@ -112,8 +120,12 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
     void apiRequest<SiteSettings>("/crm/site-settings")
       .then((response) => {
         if (cancelled) return;
-        setSettings(response);
-        setSavedSnapshot(JSON.stringify(response));
+        const normalized: SiteSettings = {
+          ...response,
+          features: normalizeFeatures(response.features)
+        };
+        setSettings(normalized);
+        setSavedSnapshot(JSON.stringify(normalized));
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
@@ -165,6 +177,24 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
   ) {
     setSettings((current) =>
       current === null ? current : { ...current, aiAccess: { ...current.aiAccess, [key]: value } }
+    );
+    setNotice(null);
+  }
+
+  function updateFeatures<Key extends keyof SiteSettings["features"]>(
+    key: Key,
+    value: SiteSettings["features"][Key]
+  ) {
+    setSettings((current) =>
+      current === null
+        ? current
+        : {
+            ...current,
+            features: {
+              ...normalizeFeatures(current.features),
+              [key]: value
+            }
+          }
     );
     setNotice(null);
   }
@@ -237,6 +267,7 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
             advertising: settings.advertising,
             aiAccess: settings.aiAccess,
             analytics: settings.analytics,
+            features: normalizeFeatures(settings.features),
             revision: settings.revision,
             seo: settings.seo
           }),
@@ -244,8 +275,12 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
         },
         csrfToken
       );
-      setSettings(response);
-      setSavedSnapshot(JSON.stringify(response));
+      const normalized: SiteSettings = {
+        ...response,
+        features: normalizeFeatures(response.features)
+      };
+      setSettings(normalized);
+      setSavedSnapshot(JSON.stringify(normalized));
       setNotice("Настройки сохранены и применены к публичному сайту.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Не удалось сохранить настройки.");
@@ -295,6 +330,7 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
       <div aria-label="Разделы настроек" className="settings-tabs" role="tablist">
         {(
           [
+            ["features", "Функции"],
             ["seo", "SEO"],
             ["ai", "Доступ для ИИ"],
             ["advertising", "Реклама"],
@@ -319,7 +355,28 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
 
       <div className="settings-layout">
         <div className="settings-main">
-          {activeTab === "seo" ? (
+          {activeTab === "features" ? (
+            <section className="settings-panel">
+              <header>
+                <h3>Основные функции сайта</h3>
+                <p>Управление доступностью разделов для пользователей на сайте.</p>
+              </header>
+              <div className="settings-toggle-list">
+                <Toggle
+                  checked={settings.features?.loginEnabled ?? true}
+                  description="Разрешить пользователям входить в личный кабинет на сайте."
+                  label="Вход на сайт"
+                  onChange={(value) => updateFeatures("loginEnabled", value)}
+                />
+                <Toggle
+                  checked={settings.features?.consultationEnabled ?? true}
+                  description="Отображать пункты меню и кнопки для записи на финансовую консультацию."
+                  label="Консультация"
+                  onChange={(value) => updateFeatures("consultationEnabled", value)}
+                />
+              </div>
+            </section>
+          ) : activeTab === "seo" ? (
             <>
               <section className="settings-panel">
                 <header>

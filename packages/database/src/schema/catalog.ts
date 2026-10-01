@@ -441,3 +441,44 @@ export const depositOfferConditions = catalogSchema.table(
     )
   ]
 );
+
+// Incomplete editor drafts are separate from publishable catalogue records.
+export const productEditorDrafts = catalogSchema.table(
+  "product_editor_draft",
+  {
+    publishedRevision: bigint("published_revision", { mode: "bigint" }),
+    publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),
+    offerPublicId: uuid("offer_public_id").references(() => depositOffers.publicId, {
+      onDelete: "set null"
+    }),
+    publicId: uuid("public_id").primaryKey(),
+    productPublicId: uuid("product_public_id").references(() => depositProducts.publicId, {
+      onDelete: "cascade"
+    }),
+    values: jsonb("values").notNull(),
+    status: text("status").default("draft").notNull(),
+    revision: bigint("revision", { mode: "bigint" })
+      .default(sql`1`)
+      .notNull(),
+    lastMutationId: uuid("last_mutation_id").notNull(),
+    createdBy: bigint("created_by", { mode: "bigint" }).references(() => crmUsers.id, {
+      onDelete: "set null"
+    }),
+    updatedBy: bigint("updated_by", { mode: "bigint" }).references(() => crmUsers.id, {
+      onDelete: "set null"
+    }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [
+    uniqueIndex("product_editor_draft_product_uidx").on(table.productPublicId),
+    index("product_editor_draft_status_cursor_idx").on(table.status, table.publicId),
+    index("product_editor_draft_created_by_idx").on(table.createdBy),
+    index("product_editor_draft_updated_by_idx").on(table.updatedBy),
+    check(
+      "product_editor_draft_status_chk",
+      sql`${table.status} in ('draft', 'archived', 'deleted')`
+    ),
+    check("product_editor_draft_revision_chk", sql`${table.revision} > 0`)
+  ]
+);

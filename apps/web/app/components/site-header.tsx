@@ -10,6 +10,7 @@ import { PublicApiError, publicApiRequest } from "../../lib/customer-api";
 import type { MarketRatesResponse } from "../../lib/market-rates";
 import { setCatalogFavoritesAuthenticated, useCatalogFavorites } from "./catalog-favorites";
 import { SystemIcon } from "./system-icon";
+import { useSiteSettings } from "./site-settings-provider";
 
 const RATE_FORMATTER = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 4,
@@ -77,6 +78,7 @@ function MarketStrip({
 }
 
 export function SiteHeader() {
+  const settings = useSiteSettings();
   const pathname = usePathname();
   const [user, setUser] = useState<CustomerUser | null>(null);
   const [marketRates, setMarketRates] = useState<MarketRatesResponse | null>(null);
@@ -198,17 +200,17 @@ export function SiteHeader() {
                   </span>
                 ) : null}
               </Link>
-              <Link
+              {settings.features.loginEnabled ? (<Link
                 aria-label="Открыть профиль"
                 className="bank-nav-icon-action"
                 href={user === null ? "/auth" : "/account"}
               >
                 <SystemIcon name="user" />
-              </Link>
-              <Link className="bank-consultation-action" href="/consultation">
+              </Link>) : null}
+              {settings.features.consultationEnabled ? (<Link className="bank-consultation-action" href="/consultation">
                 <SystemIcon name="support" />
                 <span>Консультация</span>
-              </Link>
+              </Link>) : null}
             </div>
           </div>
           <MarketStrip market={marketRates} />

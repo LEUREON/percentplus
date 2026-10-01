@@ -9,6 +9,7 @@ import { BankReviewPanel } from "../../components/bank-review-panel";
 import { BankReviewList } from "../../components/bank-review-list";
 import { BankReviewSortSelect } from "../../components/bank-review-sort";
 import { ConfiguredAdSlot } from "../../components/configured-ad-slot";
+import { depositCardKey } from "../../../lib/deposit-variants";
 import { DepositOfferCard } from "../../components/deposit-offer-card";
 import { SiteFooter } from "../../components/site-footer";
 import { SiteHeader } from "../../components/site-header";
@@ -255,7 +256,7 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
                     amount={Number(item.offer.minAmount)}
                     featured={false}
                     item={item}
-                    key={item.publicId}
+                    key={depositCardKey(item)}
                   />
                 ))}
               </div>

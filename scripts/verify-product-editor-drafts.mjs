@@ -1,0 +1,38 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+const base = process.env.CRM_API_BASE_URL ?? "http://127.0.0.1:4000/api/v1";
+if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(base)) throw new Error("This verification is local only.");
+const origin="http://127.0.0.1:3001";
+let cookie="", csrf="";
+async function request(path, method="GET", body, token=true) {
+  const headers={origin,...(cookie?{cookie}:{}),...(body?{"content-type":"application/json"}:{}),...(token && csrf?{"x-csrf-token":csrf}:{})};
+  const res=await fetch(base+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
+  const setCookie=res.headers.get("set-cookie");if(setCookie)cookie=setCookie.split(";",1)[0];
+  const text=await res.text();return {status:res.status,body:text?JSON.parse(text):null};
+}
+assert.equal((await request('/crm/product-editor-drafts')).status,401);
+const credentials=JSON.parse(await readFile('.local/admin-credentials.json','utf8'));
+const login=await request('/crm/auth/login','POST',{email:credentials.email,password:credentials.password});
+assert.equal(login.status,200);csrf=login.body.csrfToken;
+const id=randomUUID(), mutationId=randomUUID();
+const operation={enabled:false,text:"Доступно",hasConditions:false,conditions:""};
+const values={conditions:{enabled:true,items:[{id:"test-condition",title:"Получать зарплату",description:"Зарплата должна поступать в выбранный банк."}]},schemaVersion:1,bankPublicId:"",name:"Автопроверка API черновика",productType:"deposit",openingChannel:"any",minAmountOnline:null,minAmountBranch:0,rates:[],operations:{replenishment:operation,withdrawal:operation,renewal:operation},earlyClosure:{kind:"recalculate",rate:0.01,rateInput:"0,01",descriptions:{}}};
+const path='/crm/product-editor-drafts/'+id;
+const input={values,revision:null,productPublicId:null,mutationId};
+assert.equal((await request(path,'PUT',input,false)).status,403);
+const created=await request(path,'PUT',input);assert.equal(created.status,200);assert.equal(created.body.revision,'1');
+const retry=await request(path,'PUT',input);assert.equal(retry.status,200);assert.equal(retry.body.revision,'1');
+const concurrent=await Promise.all(['one','two'].map(name=>request(path,'PUT',{...input,mutationId:randomUUID(),revision:'1',values:{...values,name}})));
+assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409]);
+const current=(await request(path)).body;assert.equal(current.revision,'2');assert.deepEqual(current.values.conditions,values.conditions);
+assert.equal((await request(path,'PUT',{...input,revision:'2',mutationId:randomUUID(),values:{...values,minAmountOnline:-1}})).status,400);
+const archived=await request(path+'/status','PATCH',{revision:'2',status:'archived'});assert.equal(archived.status,200);assert.equal(archived.body.status,'archived');
+assert.equal((await request(path,'PUT',{...input,revision:'3',mutationId:randomUUID()})).status,409);
+const restored=await request(path+'/status','PATCH',{revision:'3',status:'draft'});assert.equal(restored.body.status,'draft');
+const deleted=await request(path+'/status','PATCH',{revision:'4',status:'deleted'});assert.equal(deleted.body.status,'deleted');
+assert.equal((await request(path+'/status','PATCH',{revision:'4',status:'draft'})).status,409);
+const recovered=await request(path+'/status','PATCH',{revision:'5',status:'draft'});assert.equal(recovered.body.values.minAmountBranch,0);
+await request(path+'/status','PATCH',{revision:'6',status:'deleted'});
+await writeFile('/tmp/procentplus-api-test-draft-id',id);
+console.log('PASS: auth, CSRF, incomplete draft, idempotent retry, concurrent revision conflict, validation, archive, trash, restore.');

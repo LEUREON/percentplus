@@ -1,0 +1,288 @@
+.deposit-panel.unified-rates {
+  padding: 22px;
+  background: #fff;
+  border: 1px solid #dce5df;
+  border-radius: 12px;
+}
+.rate-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.rate-table-toolbar h3 {
+  margin: 0;
+  font-size: 22px;
+}
+.rate-table-toolbar > select {
+  max-width: 230px;
+}
+.rate-table-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.unified-rates :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #d6dfd9;
+  border-radius: 7px;
+  padding: 8px 9px;
+  background: white;
+  color: #233129;
+  font: inherit;
+  font-size: 13px;
+}
+.unified-rates textarea {
+  resize: vertical;
+}
+.unified-rates input::placeholder {
+  color: #8a958e;
+}
+.unified-rates :is(input, select, textarea, button):focus-visible {
+  outline: 2px solid #16833a;
+  outline-offset: 2px;
+}
+.unified-rates button {
+  font: inherit;
+  cursor: pointer;
+}
+.unified-rates button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rate-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+.rate-editor-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 780px;
+  font-size: 13px;
+}
+.rate-editor-table th {
+  padding: 10px 10px;
+  background: #f5f7f5;
+  color: #526257;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom: 1px solid #dce5df;
+}
+.rate-editor-table td {
+  padding: 14px 10px;
+  vertical-align: top;
+  min-width: 135px;
+}
+.rate-editor-table td:first-child {
+  min-width: 175px;
+}
+.rate-editor-table td.rate-row-actions {
+  min-width: 38px;
+  width: 38px;
+}
+.rate-editor-table tbody:not(:last-child) tr:last-child td {
+  border-bottom: 1px solid #dce5df;
+}
+.rate-editor-table td > :is(input, select) + :is(input, select, .rate-two-inputs) {
+  margin-top: 7px;
+}
+.rate-editor-table td[colspan] {
+  padding-top: 0;
+}
+.rate-editor-table th button,
+.rate-row-actions button,
+.rate-row-conditions > div > button,
+.rate-period-line > button {
+  border: 0;
+  background: transparent;
+  color: #7d8980;
+  padding: 3px 6px;
+  font-size: 19px;
+}
+.rate-row-actions button {
+  display: block;
+  margin-bottom: 6px;
+}
+.rate-row-actions button:hover {
+  background: #f0f4f1;
+  color: #177e37;
+  border-radius: 6px;
+}
+.rate-two-inputs {
+  display: flex;
+  gap: 6px;
+}
+.rate-small-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: #647569;
+  margin-top: 8px;
+}
+.rate-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin: 9px 0;
+}
+.rate-checkbox input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #148332;
+}
+.rate-text-button {
+  border: 0;
+  background: transparent;
+  color: #16833a;
+  font-size: 12px !important;
+  padding: 0;
+  margin-top: 8px;
+}
+.rate-add-row {
+  border: 1px solid #c6dccd;
+  border-radius: 8px;
+  padding: 10px 15px;
+  color: #157333;
+  background: #f4faf5;
+  margin-top: 16px;
+}
+.rate-cell-note {
+  font-size: 12px;
+  color: #7b887f;
+  line-height: 1.5;
+}
+.rate-yield-field {
+  position: relative;
+}
+.unified-rates .rate-yield-field input {
+  padding-right: 28px;
+}
+.rate-yield-approximate {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  color: #647569;
+  cursor: help;
+}
+.rate-cell-error {
+  font-size: 11px;
+  color: #9a5d16;
+  line-height: 1.45;
+  margin: 6px 0 0;
+  max-width: 240px;
+}
+.rate-accrual {
+  margin-bottom: 18px;
+}
+.rate-accrual summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #697b6e;
+}
+.rate-accrual-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.rate-accrual-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.rate-parameter-create {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  background: #f6f8f6;
+  border-radius: 8px;
+}
+.rate-parameter-create button {
+  border: 1px solid #d6dfd9;
+  border-radius: 7px;
+  background: white;
+  padding: 8px;
+}
+.rate-row-conditions {
+  padding: 12px;
+  background: #f7f9f7;
+  border-radius: 8px;
+}
+.rate-row-conditions > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 3fr 30px;
+  gap: 10px;
+  margin-bottom: 8px;
+  align-items: start;
+}
+.rate-period-table {
+  border: 1px solid #e3e9e5;
+  padding: 12px;
+  border-radius: 8px;
+}
+.rate-period-line {
+  display: grid;
+  grid-template-columns: 22px minmax(200px, 2fr) minmax(180px, 1.5fr) minmax(145px, 1fr) 28px;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.rate-period-index {
+  font-size: 12px;
+  color: #8a968e;
+}
+.rate-period-duration {
+  display: grid;
+  grid-template-columns: 75px 1fr;
+  gap: 6px;
+}
+.rate-period-duration select:last-child:nth-child(3) {
+  grid-column: 1/-1;
+}
+.rate-period-line > strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.rate-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 600px) {
+  .deposit-panel.unified-rates {
+    padding: 14px;
+  }
+  .rate-table-toolbar {
+    flex-wrap: wrap;
+  }
+  .rate-table-toolbar h3 {
+    font-size: 20px;
+  }
+  .rate-parameter-create {
+    flex-wrap: wrap;
+  }
+}
+.rate-editor-table th {
+  position: relative;
+}
+
+.rate-period-value {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}

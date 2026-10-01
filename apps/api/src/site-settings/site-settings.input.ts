@@ -268,9 +268,24 @@ function analytics(value: unknown): SiteAnalyticsSettings {
   };
 }
 
+function features(value: unknown): import("@bank-scanner/contracts/site-settings").SiteFeaturesSettings {
+  if (value === undefined || value === null) {
+    return {
+      loginEnabled: true,
+      consultationEnabled: true
+    };
+  }
+  const body = record(value, "features");
+  exactKeys(body, ["loginEnabled", "consultationEnabled"], "features");
+  return {
+    loginEnabled: typeof body.loginEnabled === "boolean" ? bool(body, "loginEnabled") : true,
+    consultationEnabled: typeof body.consultationEnabled === "boolean" ? bool(body, "consultationEnabled") : true
+  };
+}
+
 export function parseSiteSettingsUpdate(value: unknown): SiteSettingsUpdateRequest {
   const body = record(value, "settings");
-  exactKeys(body, ["advertising", "aiAccess", "analytics", "revision", "seo"], "settings");
+  exactKeys(body, ["advertising", "aiAccess", "analytics", "features", "revision", "seo"], "settings");
   if (typeof body.revision !== "string" || !/^[1-9][0-9]*$/.test(body.revision)) {
     invalid('Field "revision" must be a positive integer encoded as a string.');
   }
@@ -278,6 +293,7 @@ export function parseSiteSettingsUpdate(value: unknown): SiteSettingsUpdateReque
     advertising: advertising(body.advertising),
     aiAccess: aiAccess(body.aiAccess),
     analytics: analytics(body.analytics),
+    features: features(body.features),
     revision: body.revision,
     seo: seo(body.seo)
   };

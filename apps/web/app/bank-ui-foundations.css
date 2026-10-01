@@ -199,10 +199,10 @@
   --color-ref-invest-hover: #0d6974;
   --color-ref-invest-pressed: #073b41;
 
-  --color-ref-premium-tint: #f7e3ec;
+  --color-ref-premium-tint: color-mix(in srgb, var(--color-ref-premium-action) 9%, white);
   --color-ref-premium-action: #a41461;
-  --color-ref-premium-hover: #781d52;
-  --color-ref-premium-pressed: #501436;
+  --color-ref-premium-hover: color-mix(in srgb, var(--color-ref-premium-action) 80%, black);
+  --color-ref-premium-pressed: color-mix(in srgb, var(--color-ref-premium-action) 65%, black);
 
   /* Color primitives: supporting and product accents */
   --color-ref-blue-500: #198cfe;

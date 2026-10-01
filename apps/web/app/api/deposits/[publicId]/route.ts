@@ -60,7 +60,7 @@ export async function GET(request: Request, { params }: DepositRouteContext) {
 
   return NextResponse.json(applySelectedVariant(deposit, request), {
     headers: {
-      "Cache-Control": "private, max-age=60"
+      "Cache-Control": "no-store"
     }
   });
 }

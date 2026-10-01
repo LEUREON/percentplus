@@ -1,0 +1,166 @@
+import { productRateKind } from "./product-editor.js";
+import type { ProductAccrualRules, ProductEditorValues, ProductRateRow } from "./product-editor.js";
+import { currentOpeningDate, introductoryHorizon } from "./product-editor-periods.js";
+import { tableYield } from "./product-editor-calculation.js";
+export const publicAccrualDefaults: ProductAccrualRules = {
+  balance: "daily",
+  dayCount: "365",
+  openingMonth: "partial",
+  start: "opening",
+  capitalizationTiming: "anniversary"
+};
+export const rateDurationMode = (row: ProductRateRow) =>
+  row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
+export function headlineRate(row: ProductRateRow): number | null {
+  return rateDurationMode(row) === "custom"
+    ? null
+    : rateDurationMode(row) === "all"
+      ? row.ratePercent
+      : (row.periods?.[0]?.ratePercent ?? null);
+}
+export function rowTitle(row: ProductRateRow): string {
+  return row.variantName?.trim() || row.customTitle || row.titles[row.rateKind] || "Основная";
+}
+export function minimumOpeningAmount(
+  values: ProductEditorValues,
+  channel: "any" | "online" | "branch" = "any"
+): number {
+  const available = channel === "any" ? values.openingChannel : channel;
+  const amounts =
+    available === "online"
+      ? [values.minAmountOnline]
+      : available === "branch"
+        ? [values.minAmountBranch]
+        : [values.minAmountOnline, values.minAmountBranch];
+  return Math.min(...amounts.filter((n): n is number => n !== null), Infinity);
+}
+export function matchingEditorRows(
+  values: ProductEditorValues,
+  amount?: number,
+  days?: number,
+  channel: "any" | "online" | "branch" = "any"
+): ProductRateRow[] {
+  if (channel !== "any" && values.openingChannel !== "any" && channel !== values.openingChannel)
+    return [];
+  return values.rates.filter((row) => {
+    const rowChannel = row.channelEnabled === false ? "any" : (row.openingChannel ?? "any");
+    if (channel !== "any" && rowChannel !== "any" && channel !== rowChannel) return false;
+    const actualChannel = channel === "any" ? rowChannel : channel;
+    if (
+      actualChannel !== "any" &&
+      values.openingChannel !== "any" &&
+      actualChannel !== values.openingChannel
+    )
+      return false;
+    if (
+      amount !== undefined &&
+      (amount < minimumOpeningAmount(values, actualChannel) ||
+        (row.amountEnabled !== false &&
+          ((row.amountFrom !== null && amount < row.amountFrom) ||
+            (row.amountTo !== null && amount > row.amountTo))))
+    )
+      return false;
+    if (
+      days !== undefined &&
+      values.productType === "deposit" &&
+      (row.termMode === "exact"
+        ? days !== row.termFromDays
+        : (row.termFromDays !== null && days < row.termFromDays) ||
+          (row.termToDays !== null && days > row.termToDays))
+    )
+      return false;
+    return true;
+  });
+}
+export function editorCalculation(
+  values: ProductEditorValues,
+  row: ProductRateRow,
+  days: number,
+  openingDate = currentOpeningDate()
+) {
+  const rules = values.accrualRules ?? publicAccrualDefaults;
+  days =
+    introductoryHorizon(row, values.productType === "deposit", openingDate, rules)?.days ?? days;
+  const originalDays =
+    values.productType === "deposit" && row.termMode === "exact"
+      ? row.termFromDays
+      : row.calculationDays;
+  if (row.manualReturn && row.openingDate && openingDate !== row.openingDate)
+    return { value: null, error: "Ручная доходность указана для другой даты открытия.", days };
+  if (row.manualReturn && originalDays !== days)
+    return { value: null, error: "Ручная доходность указана для другого срока.", days };
+  return tableYield(
+    { ...row, calculationDays: days, openingDate },
+    values.rates,
+    values.productType === "deposit",
+    values.accrualRules ?? publicAccrualDefaults
+  );
+}
+export function paymentLabel(values: ProductEditorValues): string {
+  return values.interestPayment.frequency === "custom"
+    ? values.interestPayment.frequencyDescription
+    : ({
+        "": "Не указано",
+        at_maturity: "В конце срока",
+        monthly: "Ежемесячно",
+        quarterly: "Ежеквартально",
+        annually: "Ежегодно",
+        daily: "Ежедневно"
+      }[values.interestPayment.frequency] ?? "Не указано");
+}
+export function destinationLabel(values: ProductEditorValues): string {
+  return values.interestPayment.destination === "custom"
+    ? values.interestPayment.destinationDescription
+    : ({
+        "": "Не указано",
+        separate_account: "На отдельный счёт",
+        capitalize: "Добавляются к сумме (капитализация)",
+        choice: "На выбор клиента"
+      }[values.interestPayment.destination] ?? "Не указано");
+}
+
+export function earlyClosureText(values: ProductEditorValues): string {
+  const { kind, rate, descriptions } = values.earlyClosure;
+  return (
+    descriptions[kind] ??
+    (kind === "recalculate" && rate !== null
+      ? `При досрочном закрытии проценты за фактический срок пересчитываются по ставке ${String(rate).replace(".", ",")}% годовых.`
+      : kind === "keep"
+        ? "При досрочном закрытии проценты выплачиваются за дни, когда деньги находились во вкладе. Ставка по вкладу сохраняется."
+        : "")
+  );
+}
+export function effectiveOpeningChannel(
+  values: ProductEditorValues,
+  row: ProductRateRow
+): "any" | "online" | "branch" {
+  const channel = row.channelEnabled === false ? "any" : (row.openingChannel ?? "any");
+  return channel === "any" ? values.openingChannel : channel;
+}
+
+export function rateVariantDescription(row: ProductRateRow, bankName: string): string {
+  const kind = productRateKind(row);
+  if (row.descriptions[kind]) return row.descriptions[kind]!;
+  const bank = bankName.trim() ? ` в банке «${bankName.trim()}»` : " в банке";
+  return {
+    base: "Без дополнительных требований к клиенту.",
+    premium: `Специальная ставка для Premium-клиентов${bank}.`,
+    salary: `Специальная ставка для зарплатных клиентов${bank}.`,
+    pensioner: `Специальная ставка для клиентов, получающих пенсию${bank}.`,
+    new_customer: `Специальная ставка для новых клиентов${bank}.`,
+    conditional: "Ставка доступна при выполнении указанных условий.",
+    custom: ""
+  }[kind];
+}
+
+export function followingRateLabel(row: ProductRateRow, rows: ProductRateRow[]): string {
+  const p = row.periods?.at(-1);
+  if (!p || p.rateSource === "base") return "Далее — базовая ставка";
+  if (p.rateSource === "row") {
+    const source = rows.find((r) => r.id === p.sourceRowId);
+    return source ? `Далее — ставка «${rowTitle(source)}»` : "Далее — ставка из выбранной строки";
+  }
+  return p.ratePercent === null
+    ? "Далее — по условиям банка"
+    : `Далее — ${String(p.ratePercent).replace(".", ",")}% годовых`;
+}

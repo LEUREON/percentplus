@@ -1,0 +1,206 @@
+.catalog-workspace.deposit-workspace {
+  display: block;
+  max-width: 1200px;
+  margin-inline: auto;
+}
+@media (min-width: 901px) {
+  .crm-main:has(.deposit-workspace) > .crm-topbar {
+    display: none;
+  }
+  .crm-main > .deposit-workspace {
+    padding-top: 32px;
+  }
+}
+.deposit-workspace .catalog-editor {
+  --deposit-green: #16833a;
+  --deposit-ink: #202b24;
+  --deposit-muted: #707d75;
+  --deposit-line: #e0e7e2;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  color: var(--deposit-ink);
+}
+.deposit-workspace .catalog-editor__header {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.deposit-workspace .catalog-editor__header h2 {
+  margin: 0;
+  font-size: clamp(25px, 2.5vw, 34px);
+  letter-spacing: -0.8px;
+  font-weight: 700;
+}
+.deposit-panel {
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  padding: 28px;
+  background: #fff;
+  border: 1px solid var(--deposit-line);
+  border-radius: 12px;
+}
+.deposit-basics {
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+}
+.deposit-fields {
+  --deposit-section-gap: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--deposit-section-gap);
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.deposit-fields > :not(.product-operations):not([hidden]),
+.product-operations > :not([hidden]) {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid #d7e2da;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 5px #163b2405;
+}
+.deposit-fields > fieldset > legend,
+.product-operations > fieldset > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.deposit-fields > fieldset > legend + *,
+.product-operations > fieldset > legend + * {
+  clear: both;
+}
+.deposit-fields > .deposit-field > span,
+.deposit-minimum-amounts > .deposit-field > span {
+  font-size: 16px;
+  font-weight: 650;
+}
+.deposit-basics .product-bank-dropdown {
+  top: calc(100% - 14px);
+  inset-inline: 20px;
+}
+.deposit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  color: var(--deposit-ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.deposit-workspace .deposit-fields input:not([type="radio"]):not([type="checkbox"]),
+.deposit-workspace .deposit-fields textarea {
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+  color: var(--deposit-ink);
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid #d9e1dc;
+  border-radius: 7px;
+  padding: 11px 12px;
+  min-height: 44px;
+  box-shadow: none;
+}
+.deposit-product-type {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.deposit-product-type legend {
+  padding: 0;
+  margin-bottom: 9px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.deposit-product-type-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.deposit-product-type-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 14px;
+  min-width: 0;
+  border: 1px solid #d9e1dc;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.deposit-product-type-options label:has(:checked) {
+  border-color: #16833a;
+  background: #f2f8f4;
+}
+.deposit-product-type-options input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  flex: 0 0 17px;
+  accent-color: #16833a;
+}
+.deposit-product-type-options label:has(:disabled) {
+  cursor: default;
+}
+.deposit-opening-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.deposit-minimum-amounts {
+  display: grid;
+  gap: 16px;
+}
+.deposit-minimum-amounts.has-both {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.deposit-workspace .deposit-fields input::placeholder {
+  color: #7b8980;
+}
+.deposit-workspace .deposit-fields input:not([type="radio"]):focus {
+  outline: 2px solid #a9d7b7;
+  outline-offset: 1px;
+  border-color: var(--deposit-green);
+}
+.deposit-workspace .deposit-fields input[type="radio"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+.deposit-product-type-options label:has(input[type="radio"]:focus-visible) {
+  outline: 2px solid #a9d7b7;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .deposit-fields {
+    --deposit-section-gap: 16px;
+  }
+  .deposit-fields > :not(.product-operations):not([hidden]),
+  .product-operations > :not([hidden]) {
+    padding: 16px;
+  }
+  .deposit-basics .product-bank-dropdown {
+    top: calc(100% - 10px);
+    inset-inline: 16px;
+  }
+  .deposit-panel {
+    padding: 20px;
+  }
+  .deposit-opening-options,
+  .deposit-minimum-amounts.has-both {
+    grid-template-columns: 1fr;
+  }
+}

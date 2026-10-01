@@ -122,3 +122,9 @@ export const defaultSiteAnalyticsSettings: SiteAnalyticsSettings = {
   maskIp: true,
   yandexMetrikaId: ""
 };
+
+import type { SiteFeaturesSettings } from "@bank-scanner/contracts/site-settings";
+export const defaultSiteFeaturesSettings: SiteFeaturesSettings = {
+  loginEnabled: true,
+  consultationEnabled: true
+};

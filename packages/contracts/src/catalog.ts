@@ -118,8 +118,16 @@ export interface PublicDepositOfferListItem {
     slug: string;
   };
   offer: {
+    variantKey?: string;
+    variantName?: string;
+    variantRateKind?: string;
+    primaryVariant?: boolean;
+    editorValues?: import("./product-editor.js").ProductEditorValues;
+    editorRateIds?: string[];
+    editorChannel?: "any" | "online" | "branch";
+    editorTermDays?: number;
     terms?: import("./deposit-terms.js").DepositTerms;
-    productLinks?: { label: string; url: string; isPrimary?: boolean }[];
+    productLinks?: { label: string; url: string; isPrimary?: boolean; showOnCard?: boolean }[];
     audiences: { pension: boolean; premium: boolean; salary: boolean };
     showEffectiveRate: boolean;
     autoRenewalAvailable: boolean;

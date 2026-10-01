@@ -12,11 +12,13 @@ export type DepositTaxEstimate = {
 export function calculateDepositTaxEstimate({
   currencyCode,
   interestIncome,
-  nominalRate
+  nominalRate,
+  taxFreeLimit
 }: {
   currencyCode: string;
   interestIncome: number;
   nominalRate: number;
+  taxFreeLimit: number;
 }): DepositTaxEstimate {
   if (
     !Number.isFinite(interestIncome) ||
@@ -47,16 +49,16 @@ export function calculateDepositTaxEstimate({
     };
   }
 
-  const taxableInterest = Math.max(0, interestIncome - DEPOSIT_TAX_FREE_LIMIT_2025);
+  if (!Number.isFinite(taxFreeLimit) || taxFreeLimit < 0) {
+    throw new Error("A valid annual tax-free limit is required.");
+  }
+  const taxableInterest = Math.max(0, interestIncome - taxFreeLimit);
   if (taxableInterest === 0) {
     return { isAvailable: true, isExempt: true, reason: "below_limit", tax: 0, taxableInterest: 0 };
   }
 
-  const interestAtBasicRate = Math.max(
-    0,
-    Math.min(interestIncome, DEPOSIT_TAX_HIGH_RATE_THRESHOLD) - DEPOSIT_TAX_FREE_LIMIT_2025
-  );
-  const interestAtHighRate = Math.max(0, interestIncome - DEPOSIT_TAX_HIGH_RATE_THRESHOLD);
+  const interestAtBasicRate = Math.min(taxableInterest, DEPOSIT_TAX_HIGH_RATE_THRESHOLD);
+  const interestAtHighRate = Math.max(0, taxableInterest - DEPOSIT_TAX_HIGH_RATE_THRESHOLD);
 
   return {
     isAvailable: true,

@@ -1,0 +1,53 @@
+.product-operations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--deposit-section-gap, 36px);
+  min-width: 0;
+}
+.product-operation-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+.product-operation-conditions-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.product-operation-conditions-toggle input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  flex: 0 0 17px;
+  accent-color: #16833a;
+}
+.product-operation.is-conditional .product-operation-conditions-toggle input {
+  accent-color: #b86409;
+}
+.product-operation-warning {
+  color: #a95c08;
+}
+.product-operation textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.product-operation textarea::placeholder {
+  color: #7b8980;
+}
+.product-operation textarea:focus-visible {
+  outline: 2px solid #a9d7b7;
+  outline-offset: 1px;
+  border-color: #16833a;
+}
+.product-operation label:has(:disabled) {
+  cursor: default;
+}
+@media (max-width: 450px) {
+  .product-operation .deposit-product-type-options {
+    grid-template-columns: 1fr;
+  }
+}

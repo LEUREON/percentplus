@@ -11,6 +11,7 @@ import { DepositRateHistoryChart } from "../../components/deposit-rate-history-c
 import { FavoriteButton } from "../../components/favorite-button";
 import { SiteFooter } from "../../components/site-footer";
 import { SiteHeader } from "../../components/site-header";
+import { PublishedDepositInformation } from "../../components/published-deposit";
 import { getDeposit } from "../../../lib/catalog";
 import { formatCurrency } from "../../../lib/currency";
 import { getPublicSiteSettings } from "../../../lib/site-settings";
@@ -36,10 +37,7 @@ export async function generateMetadata({ params }: DepositPageProps): Promise<Me
 
   return {
     alternates: { canonical: `/deposits/${deposit.publicId}` },
-    description:
-      deposit.product.seoDescription ??
-      deposit.product.description ??
-      undefined,
+    description: deposit.product.seoDescription ?? deposit.product.description ?? undefined,
     title: deposit.product.seoTitle ?? `${deposit.product.name} — ${deposit.bank.name}`
   };
 }
@@ -153,6 +151,21 @@ export default async function DepositPage({ params }: DepositPageProps) {
   if (deposit === null) notFound();
 
   const details = deposit.offer.details;
+  if (deposit.offer.editorValues)
+    return (
+      <>
+        <SiteHeader />
+        <main className="deposit-product-page">
+          <div className="deposit-product-shell">
+            <Link className="deposit-product-back" href="/deposits#catalog">
+              Все вклады и счета
+            </Link>
+            <PublishedDepositInformation item={deposit} />
+          </div>
+        </main>
+        <SiteFooter />
+      </>
+    );
   const rateBands = [...deposit.offer.rateBands].sort(
     (left, right) =>
       left.termFromDays - right.termFromDays ||
@@ -265,7 +278,11 @@ export default async function DepositPage({ params }: DepositPageProps) {
                   <DepositInfoIcon name="calendar" />
                 </span>
                 <dt>Срок</dt>
-                <dd>{deposit.product.productType === "savings_account" ? "Бессрочно" : term(deposit.offer.minTermDays, deposit.offer.maxTermDays)}</dd>
+                <dd>
+                  {deposit.product.productType === "savings_account"
+                    ? "Бессрочно"
+                    : term(deposit.offer.minTermDays, deposit.offer.maxTermDays)}
+                </dd>
                 <small>доступный диапазон</small>
               </div>
               <div>
@@ -445,9 +462,18 @@ export default async function DepositPage({ params }: DepositPageProps) {
           </section>
 
           {deposit.offer.terms && depositTermsSummary(deposit.offer.terms).length > 0 && (
-            <section className="deposit-product-section" aria-label="Правила начисления и ограничения">
-              <SectionHeading description="Особые условия из тарифа банка">Правила начисления и ограничения</SectionHeading>
-              <ul>{depositTermsSummary(deposit.offer.terms).map(text => <li key={text}>{text}</li>)}</ul>
+            <section
+              className="deposit-product-section"
+              aria-label="Правила начисления и ограничения"
+            >
+              <SectionHeading description="Особые условия из тарифа банка">
+                Правила начисления и ограничения
+              </SectionHeading>
+              <ul>
+                {depositTermsSummary(deposit.offer.terms).map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
             </section>
           )}
           <section className="deposit-product-section" aria-labelledby="deposit-income-title">
@@ -484,7 +510,8 @@ export default async function DepositPage({ params }: DepositPageProps) {
                   <h3>{earlyTerminationLabel(deposit.offer.earlyTerminationRule)}</h3>
                   {closeRate ? <strong>{closeRate}</strong> : null}
                   <p>
-                    {deposit.offer.earlyTerminationText ?? details.earlyTerminationNote ??
+                    {deposit.offer.earlyTerminationText ??
+                      details.earlyTerminationNote ??
                       "При досрочном закрытии фактический доход может быть ниже расчётного."}
                   </p>
                 </div>
@@ -521,7 +548,9 @@ export default async function DepositPage({ params }: DepositPageProps) {
                       <th scope="col">Сумма</th>
                       <th scope="col">Условия</th>
                       <th scope="col">Ставка</th>
-                      {deposit.offer.showEffectiveRate !== false && <th scope="col">Расчётный доход, %</th>}
+                      {deposit.offer.showEffectiveRate !== false && (
+                        <th scope="col">Расчётный доход, %</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -529,20 +558,30 @@ export default async function DepositPage({ params }: DepositPageProps) {
                       <tr
                         key={`${band.amountFrom}:${band.termFromDays}:${band.nominalRate}:${index}`}
                       >
-                        <td>{deposit.product.productType === "savings_account" ? "Бессрочно" : term(band.termFromDays, band.termToDays)}</td>
+                        <td>
+                          {deposit.product.productType === "savings_account"
+                            ? "Бессрочно"
+                            : term(band.termFromDays, band.termToDays)}
+                        </td>
                         <td>
                           от {formatCurrency(band.amountFrom, deposit.offer.currencyCode)}
                           {band.amountTo === null
                             ? ""
                             : ` до ${formatCurrency(band.amountTo, deposit.offer.currencyCode)}`}
                         </td>
-                        <td>{band.conditionGroup ? band.conditionGroup.replace("|#|", " — ") : rateKindLabel(band.rateKind)}</td>
+                        <td>
+                          {band.conditionGroup
+                            ? band.conditionGroup.replace("|#|", " — ")
+                            : rateKindLabel(band.rateKind)}
+                        </td>
                         <td>
                           <strong>{rate(band.nominalRate)}%</strong>
                         </td>
-                        {deposit.offer.showEffectiveRate !== false && <td>
-                          {band.effectiveRate === null ? "—" : `${rate(band.effectiveRate)}%`}
-                        </td>}
+                        {deposit.offer.showEffectiveRate !== false && (
+                          <td>
+                            {band.effectiveRate === null ? "—" : `${rate(band.effectiveRate)}%`}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

@@ -86,6 +86,7 @@ export const siteSettings = contentSchema.table(
     publicId: uuid("public_id").defaultRandom().notNull(),
     key: text("key").default("primary").notNull(),
     seo: jsonb("seo").$type<Record<string, unknown>>().notNull(),
+    features: jsonb("features").$type<Record<string, unknown>>().default(sql`'{}'::jsonb`).notNull(),
     aiAccess: jsonb("ai_access").$type<Record<string, unknown>>().notNull(),
     advertising: jsonb("advertising").$type<Record<string, unknown>>().notNull(),
     analytics: jsonb("analytics").$type<Record<string, unknown>>().notNull(),

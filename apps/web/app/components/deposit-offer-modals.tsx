@@ -1,6 +1,14 @@
 "use client";
+import {
+  SummaryItem,
+  DetailSection,
+  type DetailItem,
+  DepositSecondaryActions
+} from "./deposit-detail-presentation";
+import { PublishedDepositModals } from "./published-deposit";
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { visibleProductActionLinks } from "@bank-scanner/contracts/product-editor";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import type {
   PublicDepositOfferDetails,
@@ -10,12 +18,14 @@ import type {
 
 import { formatCurrency } from "../../lib/currency";
 import { calculateNominalIncome } from "../../lib/deposit-income";
-import { calculateEffectiveDepositRate, depositTermsSummary } from "@bank-scanner/contracts/deposit-rate";
+import {
+  calculateEffectiveDepositRate,
+  depositTermsSummary
+} from "@bank-scanner/contracts/deposit-rate";
 import { BankMark } from "./bank-mark";
 import type { CatalogFavoriteItem } from "./catalog-favorites";
-import { FavoriteButton } from "./favorite-button";
 import { Button } from "./ui/button";
-import { SystemIcon, type SystemIconName } from "./system-icon";
+import { SystemIcon } from "./system-icon";
 
 const RATE_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 const INTEGER_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
@@ -28,17 +38,6 @@ const MODAL_AMOUNT_QUERY_PARAM = "calcAmount";
 const MODAL_TERM_QUERY_PARAM = "calcTermDays";
 const MODAL_RATE_QUERY_PARAM = "calcRateBand";
 const MODAL_STATE_EVENT = "bank-scanner:deposit-modal-state";
-
-type DetailTone = "conditional" | "info" | "neutral" | "positive" | "unknown" | "warning";
-
-interface DetailItem {
-  description?: string | null | undefined;
-  details?: string[] | undefined;
-  icon: SystemIconName;
-  label: string;
-  tone: DetailTone;
-  value: React.ReactNode;
-}
 
 interface RateTermRow {
   bands: PublicRateBand[];
@@ -161,7 +160,9 @@ function initialRateBandKey(
 }
 
 function rateKindPriority(rateKind: string): number {
-  return { base: 0, conditional: 1, salary: 2, pensioner: 3, premium: 4, promotional: 5 }[rateKind] ?? 5;
+  return (
+    { base: 0, conditional: 1, salary: 2, pensioner: 3, premium: 4, promotional: 5 }[rateKind] ?? 5
+  );
 }
 
 function rateChoiceTitle(band: PublicRateBand): string {
@@ -194,7 +195,11 @@ function rateConditionLabel(band: PublicRateBand): string {
   );
 }
 
-function rateBandErrorMessage(amount: number, band: PublicRateBand, currencyCode: string): string | null {
+function rateBandErrorMessage(
+  amount: number,
+  band: PublicRateBand,
+  currencyCode: string
+): string | null {
   const amountFrom = Number(band.amountFrom);
   const amountTo = band.amountTo === null ? null : Number(band.amountTo);
   if (amount < amountFrom) {
@@ -219,7 +224,7 @@ function rateChoiceDescription(band: PublicRateBand): string {
     return "";
   }
   if (band.conditionGroup?.trim()) return band.conditionGroup;
-  
+
   if (band.rateKind === "base") {
     return "Подходит, если не хотите выполнять дополнительные требования.";
   }
@@ -262,8 +267,7 @@ function paymentFrequency(value: string): string {
   );
 }
 
-
-function formatMaxAmount(offer: any): React.ReactNode {
+function formatMaxAmount(offer: PublicDepositOfferListItem["offer"]): React.ReactNode {
   const kinds: Record<string, string> = {
     base: "Базовая",
     conditional: "При выполнении условий",
@@ -274,10 +278,19 @@ function formatMaxAmount(offer: any): React.ReactNode {
     new_client: "Новым клиентам"
   };
 
-    const maxByKind = new Map<string, { hasNull: boolean; max: number; originalKind: string }>();
-  for (const rate of (offer.rates || [])) {
-    const kindName = rate.rateKind === "custom" ? (rate.conditionGroup ? rate.conditionGroup.split("|#|")[0] : "Свой вариант") : (kinds[rate.rateKind] || "Базовая");
-    const current = maxByKind.get(kindName) || { hasNull: false, max: 0, originalKind: rate.rateKind };
+  const maxByKind = new Map<string, { hasNull: boolean; max: number; originalKind: string }>();
+  for (const rate of offer.rates || []) {
+    const kindName =
+      rate.rateKind === "custom"
+        ? rate.conditionGroup
+          ? (rate.conditionGroup.split("|#|")[0] ?? "Свой вариант")
+          : "Свой вариант"
+        : kinds[rate.rateKind] || "Базовая";
+    const current = maxByKind.get(kindName) || {
+      hasNull: false,
+      max: 0,
+      originalKind: rate.rateKind
+    };
     if (rate.amountTo === null) {
       current.hasNull = true;
     } else {
@@ -305,30 +318,67 @@ function formatMaxAmount(offer: any): React.ReactNode {
   });
 
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: "6px", fontWeight: "normal", marginTop: "4px" }}>
+    <span
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px",
+        fontWeight: "normal",
+        marginTop: "4px"
+      }}
+    >
       {sortedEntries.map(([kind, data], i) => (
         <span key={i} style={{ fontSize: "14px" }}>
-          {kind}: <strong style={{ fontWeight: 600 }}>{data.hasNull ? "Без ограничений" : `до ${formatCurrency(data.max, offer.currencyCode)}`}</strong>
+          {kind}:{" "}
+          <strong style={{ fontWeight: 600 }}>
+            {data.hasNull
+              ? "Без ограничений"
+              : `до ${formatCurrency(data.max, offer.currencyCode)}`}
+          </strong>
         </span>
       ))}
     </span>
   );
 }
 
-function formatOpeningAmount(offer: any): React.ReactNode {
+function formatOpeningAmount(offer: PublicDepositOfferListItem["offer"]): React.ReactNode {
   const normalized = new Set(offer.openingChannels.map((c: string) => c.toLowerCase()));
   const primary = offer.openingChannel.toLowerCase();
-  
-  const hasOnline = primary === "any" || primary === "online" || primary === "mobile" || normalized.has("online") || normalized.has("mobile");
+
+  const hasOnline =
+    primary === "any" ||
+    primary === "online" ||
+    primary === "mobile" ||
+    normalized.has("online") ||
+    normalized.has("mobile");
   const hasBranch = primary === "any" || primary === "branch" || normalized.has("branch");
-  
-  const onlineMin = hasOnline ? formatCurrency(Number(offer.minAmount), offer.currencyCode) : "Недоступно";
-  const branchMin = hasBranch ? formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode) : "Недоступно";
 
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: "6px", fontWeight: "normal", marginTop: "4px" }}>
-      <span style={{ fontSize: "14px" }}>Онлайн <strong style={{ fontWeight: 600 }}>{hasOnline ? `от ${formatCurrency(Number(offer.minAmount), offer.currencyCode)}` : "Недоступно"}</strong></span>
-      <span style={{ fontSize: "14px" }}>Отделение <strong style={{ fontWeight: 600 }}>{hasBranch ? `от ${formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode)}` : "Недоступно"}</strong></span>
+    <span
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px",
+        fontWeight: "normal",
+        marginTop: "4px"
+      }}
+    >
+      <span style={{ fontSize: "14px" }}>
+        Онлайн{" "}
+        <strong style={{ fontWeight: 600 }}>
+          {hasOnline
+            ? `от ${formatCurrency(Number(offer.minAmount), offer.currencyCode)}`
+            : "Недоступно"}
+        </strong>
+      </span>
+      <span style={{ fontSize: "14px" }}>
+        Отделение{" "}
+        <strong style={{ fontWeight: 600 }}>
+          {hasBranch
+            ? `от ${formatCurrency(Number(offer.branchMinAmount ?? offer.minAmount), offer.currencyCode)}`
+            : "Недоступно"}
+        </strong>
+      </span>
     </span>
   );
 }
@@ -343,101 +393,34 @@ function openingMethod(primary: string, channels: string[]): string {
 }
 
 function earlyTermination(value: string, rate?: string | null): string {
-  const baseText = (
+  const baseText =
     {
       custom: "Особые условия",
       demand_rate: "По ставке до востребования",
       preferential: "Льготное расторжение",
       special_conditions: "На специальных условиях",
       not_allowed: "Не предусмотрено"
-    }[value] ?? value
-  );
+    }[value] ?? value;
   if (rate && value !== "not_allowed") {
     return `${baseText} (${Number(rate)}%)`;
   }
   return baseText;
 }
 
-function SummaryItem({
-  accent = false,
-  small = false,
-  children,
-  icon,
-  label
-}: {
-  accent?: boolean;
-  small?: boolean;
-  children: ReactNode;
-  icon: SystemIconName;
-  label: ReactNode;
-}) {
-  return (
-    <div className={`deposit-details-summary-item${accent ? " is-accent" : ""}${small ? " is-small" : ""}`}>
-      <span aria-hidden="true" className="deposit-details-summary-icon">
-        <SystemIcon name={icon} size="sm" />
-      </span>
-      <div className="deposit-details-summary-copy">
-        <span>{label}</span>
-        <strong>{children}</strong>
-      </div>
-    </div>
-  );
-}
-
-function DetailCard({ item }: { item: DetailItem }) {
-  return (
-    <article className={`deposit-detail-card is-${item.tone}`} data-tone={item.tone}>
-      <span className="deposit-detail-card-icon">
-        <SystemIcon name={item.tone === "warning" ? "warning" : item.icon} size="md" />
-      </span>
-      <div className="deposit-detail-card-copy">
-        <span>{item.label}</span>
-        <strong>{item.value}</strong>
-        {item.description ? <p>{item.description}</p> : null}
-        {item.details?.length ? (
-          <details>
-            <summary>
-              Подробнее об условии
-              <SystemIcon name="chevronDown" size="xs" />
-            </summary>
-            <ul>
-              {item.details.map((detail) => (
-                <li key={detail}>{detail}</li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-function DetailSection({
-  items,
+function PrimaryActions({
+  links,
+  fallbackUrl,
   title,
-  variant
+  bank
 }: {
-  items: DetailItem[];
+  links?: { label: string; url: string; isPrimary?: boolean }[] | null;
+  fallbackUrl: string;
   title: string;
-  variant: "interest" | "lifecycle" | "money" | "opening";
+  bank: string;
 }) {
-  const titleId = useId();
-  return (
-    <section aria-labelledby={titleId} className="deposit-details-section">
-      <h3 id={titleId}>{title}</h3>
-      <div className={`deposit-detail-card-grid is-${variant}`}>
-        {items.map((item) => (
-          <DetailCard item={item} key={item.label} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function PrimaryActions({ links, fallbackUrl, title, bank }: { links?: { label: string; url: string; isPrimary?: boolean }[] | null; fallbackUrl: string; title: string; bank: string }) {
   if (links && links.length > 0) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', flex: 1 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%", flex: 1 }}>
         {links.map((link, i) => (
           <a
             key={i}
@@ -465,68 +448,6 @@ function PrimaryActions({ links, fallbackUrl, title, bank }: { links?: { label: 
       На сайт банка
       <SystemIcon name="chevronRight" size="xs" />
     </a>
-  );
-}
-
-function DepositSecondaryActions({
-  bank,
-  favoriteItem,
-  shareHref,
-  title
-}: {
-  bank: string;
-  favoriteItem: CatalogFavoriteItem;
-  shareHref: string;
-  title: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timeout = window.setTimeout(() => setCopied(false), 2_000);
-    return () => window.clearTimeout(timeout);
-  }, [copied]);
-
-  async function handleShare() {
-    const url = new URL(shareHref, window.location.origin).href;
-    const shareData = { title: `${title} — ${bank}`, url };
-
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      const input = document.createElement("textarea");
-      input.value = url;
-      input.style.position = "fixed";
-      input.style.opacity = "0";
-      document.body.append(input);
-      input.select();
-      document.execCommand("copy");
-      input.remove();
-    }
-    setCopied(true);
-  }
-
-  return (
-    <div className="deposit-details-secondary-actions">
-      <button
-        className="deposit-details-secondary-action"
-        onClick={() => void handleShare()}
-        type="button"
-      >
-        <SystemIcon name="share" />
-        <span aria-live="polite">{copied ? "Ссылка скопирована" : "Поделиться"}</span>
-      </button>
-      <FavoriteButton appearance="modal" item={favoriteItem} />
-    </div>
   );
 }
 
@@ -558,7 +479,6 @@ function DepositDetailsDialog({
   const [selectedTermDays, setSelectedTermDays] = useState(
     initialConfiguration.termDays ?? item.offer.matchedTermDays
   );
-  
 
   useEffect(() => {
     const selectedVariant = new URLSearchParams({
@@ -624,7 +544,6 @@ function DepositDetailsDialog({
     deposit?.offer.rateBands && deposit.offer.rateBands.length > 0
       ? deposit.offer.rateBands
       : item.offer.rates;
-  
 
   const sortedRateBands = [...publishedRateBands].sort(
     (left, right) =>
@@ -654,8 +573,9 @@ function DepositDetailsDialog({
     capitalizationAvailable: offer.capitalizationAvailable && offer.includeCapitalizationInRate,
     capitalizationInterval: offer.capitalizationInterval,
     interestPaymentFrequency: offer.interestPaymentFrequency,
-    nominalRate: rate, termDays: calculationTermDays
-    , terms: offer.terms
+    nominalRate: rate,
+    termDays: calculationTermDays,
+    terms: offer.terms
   });
   const selectedRateAvailable =
     selectedRateBand === null || amountFitsRateBand(amount, selectedRateBand);
@@ -684,10 +604,12 @@ function DepositDetailsDialog({
     interestPaymentFrequency: offer.interestPaymentFrequency,
     capitalizationInterval: offer.capitalizationInterval,
     terms: offer.terms,
-    includeCapitalization: item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
+    includeCapitalization:
+      item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
     effectiveRate: effectiveRate
   });
-  const incomeLabel = effectiveRate === null ? "Уточняется у банка" : formatCurrency(income, item.offer.currencyCode);
+  const incomeLabel =
+    effectiveRate === null ? "Уточняется у банка" : formatCurrency(income, item.offer.currencyCode);
   const termNotes = offer.terms ? depositTermsSummary(offer.terms) : [];
   const modalConfiguration: ResolvedDepositModalConfiguration = {
     amount,
@@ -747,14 +669,18 @@ function DepositDetailsDialog({
       icon: "refresh",
       label: "Пополнение",
       tone: item.offer.replenishmentHasAddl ? "warning" : "info",
-      value: item.offer.replenishmentAvailable ? (item.offer.replenishmentConditionText || "Доступно") : "Не предусмотрено"
+      value: item.offer.replenishmentAvailable
+        ? item.offer.replenishmentConditionText || "Доступно"
+        : "Не предусмотрено"
     },
     {
       description: editorial?.partialWithdrawalNote,
       icon: "wallet",
       label: "Частичное снятие",
       tone: item.offer.partialWithdrawalHasAddl ? "warning" : "info",
-      value: item.offer.partialWithdrawalAvailable ? (item.offer.partialWithdrawalConditionText || "Доступно") : "Не предусмотрено"
+      value: item.offer.partialWithdrawalAvailable
+        ? item.offer.partialWithdrawalConditionText || "Доступно"
+        : "Не предусмотрено"
     }
   ];
   const interestItems: DetailItem[] = [
@@ -767,7 +693,8 @@ function DepositDetailsDialog({
     },
     {
       description: item.offer.capitalizationAvailable
-        ? (item.offer.capitalizationConditionText || "Начисленные проценты добавляются к сумме вклада.")
+        ? item.offer.capitalizationConditionText ||
+          "Начисленные проценты добавляются к сумме вклада."
         : undefined,
       icon: "chart",
       label: "Капитализация",
@@ -781,14 +708,16 @@ function DepositDetailsDialog({
       icon: "refresh",
       label: "Автопродление",
       tone: item.offer.autoRenewalHasAddl ? "warning" : "info",
-      value: item.offer.autoRenewalAvailable ? (item.offer.autoRenewalConditionText || "Доступно") : "Не предусмотрено"
+      value: item.offer.autoRenewalAvailable
+        ? item.offer.autoRenewalConditionText || "Доступно"
+        : "Не предусмотрено"
     },
     {
       description: offer.earlyTerminationText ?? editorial?.earlyTerminationNote,
       icon: "warning",
       label: "Досрочное закрытие",
       tone: "info",
-      value: earlyTermination(item.offer.earlyTerminationRule, (deposit?.offer as any)?.earlyTerminationRate)
+      value: earlyTermination(item.offer.earlyTerminationRule, deposit?.offer.earlyTerminationRate)
     },
     {
       description:
@@ -850,6 +779,7 @@ function DepositDetailsDialog({
         aria-labelledby={titleId}
         aria-modal="true"
         className="deposit-details-dialog"
+        data-brand={selectedRateBand?.rateKind === "premium" ? "premium" : undefined}
         ref={dialogRef}
         role="dialog"
         tabIndex={-1}
@@ -889,7 +819,8 @@ function DepositDetailsDialog({
                     <span className="deposit-effective-rate-tooltip-wrap">
                       Расчётный доход <SystemIcon name="info" size="xs" />
                       <div className="deposit-effective-rate-tooltip" role="tooltip">
-                        Ориентировочный доход за выбранное число дней по базе 365 дней в году. Точные даты, остатки и округления определяет банк.
+                        Ориентировочный доход за выбранное число дней по базе 365 дней в году.
+                        Точные даты, остатки и округления определяет банк.
                       </div>
                     </span>
                   }
@@ -909,11 +840,27 @@ function DepositDetailsDialog({
             </div>
             <p className="deposit-details-calculation-note">
               <SystemIcon name="info" size="xs" />
-              {effectiveRate === null ? "Для этих условий нужны дополнительные данные или банковский расчёт. Доход не обещается." : "Расчёт ориентировочный: неизменная сумма, без пополнений и снятий; 365 дней в году."}
+              {effectiveRate === null
+                ? "Для этих условий нужны дополнительные данные или банковский расчёт. Доход не обещается."
+                : "Расчёт ориентировочный: неизменная сумма, без пополнений и снятий; 365 дней в году."}
             </p>
-            {termNotes.length > 0 && <details className="deposit-details-calculation-note"><summary>Правила начисления и ограничения</summary><ul>{termNotes.map((note, index) => <li key={index}>{note}</li>)}</ul></details>}
+            {termNotes.length > 0 && (
+              <details className="deposit-details-calculation-note">
+                <summary>Правила начисления и ограничения</summary>
+                <ul>
+                  {termNotes.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <div className="deposit-details-desktop-action">
-              <PrimaryActions bank={item.bank.name} fallbackUrl={sourceUrl} links={(item.offer as any).productLinks} title={item.product.name} />
+              <PrimaryActions
+                bank={item.bank.name}
+                fallbackUrl={sourceUrl}
+                links={item.offer.productLinks ?? null}
+                title={item.product.name}
+              />
               <DepositSecondaryActions
                 bank={item.bank.name}
                 favoriteItem={favoriteItem}
@@ -953,7 +900,7 @@ function DepositDetailsDialog({
                       </span>
                     </label>
                   </div>
-                  
+
                   {rateRows.length > 0 ? (
                     <div className="deposit-simple-step is-term">
                       <div className="deposit-simple-step-title">
@@ -1014,19 +961,33 @@ function DepositDetailsDialog({
                       })}
                     </div>
                     {!selectedRateAvailable && selectedRateBand ? (
-                      <div className="inline-alert" style={{ marginTop: '16px', gridTemplateColumns: '24px minmax(0, 1fr)' }}>
+                      <div
+                        className="inline-alert"
+                        style={{ marginTop: "16px", gridTemplateColumns: "24px minmax(0, 1fr)" }}
+                      >
                         <SystemIcon name="warning" size="md" tone="current" />
                         <div>
                           <strong>Ставка недоступна для этой суммы</strong>
-                          <span>{rateBandErrorMessage(amount, selectedRateBand, item.offer.currencyCode) || "Выберите другой вариант."}</span>
+                          <span>
+                            {rateBandErrorMessage(
+                              amount,
+                              selectedRateBand,
+                              item.offer.currencyCode
+                            ) || "Выберите другой вариант."}
+                          </span>
                         </div>
                       </div>
                     ) : !selectedRateAvailable ? (
-                      <div className="inline-alert" style={{ marginTop: '16px', gridTemplateColumns: '24px minmax(0, 1fr)' }}>
+                      <div
+                        className="inline-alert"
+                        style={{ marginTop: "16px", gridTemplateColumns: "24px minmax(0, 1fr)" }}
+                      >
                         <SystemIcon name="warning" size="md" tone="current" />
                         <div>
                           <strong>Ставка недоступна</strong>
-                          <span>Для этой суммы выбранная ставка недоступна. Выберите другой вариант.</span>
+                          <span>
+                            Для этой суммы выбранная ставка недоступна. Выберите другой вариант.
+                          </span>
                         </div>
                       </div>
                     ) : null}
@@ -1042,10 +1003,24 @@ function DepositDetailsDialog({
                   </div>
                   <div className="deposit-simple-result-total">
                     <span>Сумма и доход за весь период</span>
-                    <strong>{effectiveRate === null ? "Уточняется у банка" : formatCurrency(amount + income, item.offer.currencyCode)}</strong>
+                    <strong>
+                      {effectiveRate === null
+                        ? "Уточняется у банка"
+                        : formatCurrency(amount + income, item.offer.currencyCode)}
+                    </strong>
                     <small>Сумма вклада и начисленный доход</small>
                   </div>
-                  <p>Доход указан до налога. Персональный налог здесь не рассчитывается: он зависит от года получения процентов и доходов по другим вкладам. <a href="https://www.nalog.gov.ru/rn77/taxation/taxes/ndfl/ndfl_fl/onb_ndfl/" target="_blank" rel="noreferrer">Разъяснения ФНС</a></p>
+                  <p>
+                    Доход указан до налога. Персональный налог здесь не рассчитывается: он зависит
+                    от года получения процентов и доходов по другим вкладам.{" "}
+                    <a
+                      href="https://www.nalog.gov.ru/rn77/taxation/taxes/ndfl/ndfl_fl/onb_ndfl/"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Разъяснения ФНС
+                    </a>
+                  </p>
                 </div>
               </div>
             </section>
@@ -1166,7 +1141,12 @@ function DepositDetailsDialog({
           </div>
         </div>
         <footer className="deposit-details-mobile-action">
-          <PrimaryActions bank={item.bank.name} fallbackUrl={sourceUrl} links={(item.offer as any).productLinks} title={item.product.name} />
+          <PrimaryActions
+            bank={item.bank.name}
+            fallbackUrl={sourceUrl}
+            links={item.offer.productLinks ?? null}
+            title={item.product.name}
+          />
           <DepositSecondaryActions
             bank={item.bank.name}
             favoriteItem={favoriteItem}
@@ -1180,7 +1160,7 @@ function DepositDetailsDialog({
   );
 }
 
-export function DepositOfferModals({
+function LegacyDepositOfferModals({
   amount,
   item,
   savedHref
@@ -1194,9 +1174,16 @@ export function DepositOfferModals({
   useEffect(() => {
     const modalPublicId = new URLSearchParams(window.location.search).get(MODAL_QUERY_PARAM);
     if (!modalMatchesPublicId(modalPublicId, item.publicId)) return;
+    const configuredBand = new URLSearchParams(window.location.search).get(MODAL_RATE_QUERY_PARAM);
+    if (
+      configuredBand
+        ? !item.offer.rates.some((band) => rateBandKey(band) === configuredBand)
+        : item.offer.primaryVariant === false
+    )
+      return;
     const frame = window.requestAnimationFrame(() => setModalOpen(true));
     return () => window.cancelAnimationFrame(frame);
-  }, [item.publicId]);
+  }, [item.publicId, item.offer.primaryVariant, item.offer.rates]);
 
   function handleClose() {
     setModalOpen(false);
@@ -1214,20 +1201,21 @@ export function DepositOfferModals({
         Подробнее
       </Button>
       {(() => {
-        const links = (item.offer as any).productLinks || [];
-        const primaryLink = links.find((l: any) => l.isPrimary) || links[0];
-        if (primaryLink) {
-          return (
+        const configuredLinks = item.offer.productLinks ?? [];
+        const links = visibleProductActionLinks(configuredLinks, "card");
+        if (configuredLinks.length) {
+          return links.map((link, index) => (
             <Button
+              key={`${link.url}-${index}`}
               className="deposit-bank-link"
-              href={primaryLink.url}
+              href={link.url}
               rel="nofollow noreferrer"
               target="_blank"
               variant="secondary"
             >
-              {primaryLink.label || "На сайт банка"}
+              {link.label}
             </Button>
-          );
+          ));
         }
         return (
           <Button
@@ -1250,5 +1238,16 @@ export function DepositOfferModals({
         />
       ) : null}
     </>
+  );
+}
+export function DepositOfferModals(props: {
+  amount: number;
+  item: PublicDepositOfferListItem;
+  savedHref?: string | undefined;
+}) {
+  return props.item.offer.editorValues ? (
+    <PublishedDepositModals {...props} />
+  ) : (
+    <LegacyDepositOfferModals {...props} />
   );
 }

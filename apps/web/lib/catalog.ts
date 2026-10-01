@@ -10,11 +10,15 @@ import type {
   PublicDepositOfferListItem
 } from "@bank-scanner/contracts/catalog";
 import type { BankReviewSort, BankReviewsResponse } from "@bank-scanner/contracts/reviews";
+import { expandDepositVariants } from "./deposit-variants";
 import { cache } from "react";
 
 const apiBaseUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
 
 export interface DepositFilters {
+  premium?: boolean;
+  salary?: boolean;
+  pension?: boolean;
   amount: string;
   autoRenewal: boolean;
   bankSlugs: string[];
@@ -86,14 +90,17 @@ export async function getDeposits(
     do {
       const response = await fetch(`${apiBaseUrl}/deposits?${query}`, { cache: "no-store" });
       if (!response.ok) return null;
-      const page = await response.json() as CursorPage<PublicDepositOfferListItem>;
+      const page = (await response.json()) as CursorPage<PublicDepositOfferListItem>;
       items.push(...page.items);
       if (!page.pageInfo.hasNextPage || !page.pageInfo.nextCursor) break;
       if (visited.has(page.pageInfo.nextCursor)) return null;
       visited.add(page.pageInfo.nextCursor);
       query.set("cursor", page.pageInfo.nextCursor);
     } while (true);
-    return { items, pageInfo: { hasNextPage: false, nextCursor: null } };
+    return {
+      items: expandDepositVariants(items, filters),
+      pageInfo: { hasNextPage: false, nextCursor: null }
+    };
   } catch {
     return null;
   }
