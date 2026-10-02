@@ -25,6 +25,34 @@ import { ReviewsWorkspace } from "./reviews-workspace";
 
 const csrfStorageKey = "bank-scanner-crm-csrf-v1";
 
+function getSessionStorageItem(key: string): string | null {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setSessionStorageItem(key: string, value: string): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage errors in private browsing or restricted environments
+  }
+}
+
+function removeSessionStorageItem(key: string): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors in private browsing or restricted environments
+  }
+}
+
 function BrandIcon() {
   return <Image src="/brand-mark.svg" alt="" width={34} height={34} />;
 }
@@ -716,9 +744,13 @@ export function CrmApplication() {
     if (!currentUser?.permissions.includes("consultations.read")) return;
     let mounted = true;
     const checkNew = () => {
-      apiRequest("/crm/consultation-requests?status=new&limit=100", { method: "GET" }, csrfToken ?? undefined)
-        .then((res: any) => {
-          if (mounted && res && res.items) {
+      apiRequest<{ items: unknown[]; nextCursor?: string | null }>(
+        "/crm/consultation-requests?status=new&limit=100",
+        { method: "GET" },
+        csrfToken ?? undefined
+      )
+        .then((res) => {
+          if (mounted && res && Array.isArray(res.items)) {
             setNewConsultationsCount(res.items.length + (res.nextCursor ? 1 : 0));
           }
         })
@@ -752,35 +784,61 @@ export function CrmApplication() {
   }, []);
 
   useEffect(() => {
-    const storedCsrf = window.sessionStorage.getItem(csrfStorageKey);
-    if (storedCsrf === null) {
-      const timer = window.setTimeout(() => setInitializing(false), 0);
-      return () => window.clearTimeout(timer);
+    let mounted = true;
+
+    // Safety timeout: Never leave user stuck on "Загружаем CRM…" for more than 4 seconds
+    const safetyTimer = window.setTimeout(() => {
+      if (mounted) {
+        setInitializing(false);
+      }
+    }, 4000);
+
+    const storedCsrf = getSessionStorageItem(csrfStorageKey);
+    if (!storedCsrf) {
+      window.clearTimeout(safetyTimer);
+      queueMicrotask(() => {
+        setInitializing(false);
+      });
+      return;
     }
-    let cancelled = false;
+
     void apiRequest<CrmMeResponse>("/crm/auth/me")
       .then((response) => {
-        if (cancelled) return undefined;
+        if (!mounted) return;
         setCsrfToken(storedCsrf);
         setCurrentUser(response.user);
         let section = firstAvailableSection(response.user);
         const hash = window.location.hash.replace("#", "") as WorkspaceSection;
         const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews"];
-        if (hash && validSections.includes(hash) &&
-          (hash !== "reviews" || response.user.permissions.includes("catalog.read"))) {
+        if (
+          hash &&
+          validSections.includes(hash) &&
+          (hash !== "reviews" || response.user.permissions.includes("catalog.read"))
+        ) {
           section = hash;
         }
         setActiveSection(section);
-        return section === "users" ? loadEmployees() : undefined;
+        if (section === "users") {
+          void loadEmployees();
+        }
       })
       .catch(() => {
-        window.sessionStorage.removeItem(csrfStorageKey);
+        removeSessionStorageItem(csrfStorageKey);
+        if (mounted) {
+          setCurrentUser(null);
+          setCsrfToken(null);
+        }
       })
       .finally(() => {
-        if (!cancelled) setInitializing(false);
+        window.clearTimeout(safetyTimer);
+        if (mounted) {
+          setInitializing(false);
+        }
       });
+
     return () => {
-      cancelled = true;
+      mounted = false;
+      window.clearTimeout(safetyTimer);
     };
   }, [loadEmployees]);
 
@@ -789,7 +847,7 @@ export function CrmApplication() {
       body: JSON.stringify({ email, password }),
       method: "POST"
     });
-    window.sessionStorage.setItem(csrfStorageKey, response.csrfToken);
+    setSessionStorageItem(csrfStorageKey, response.csrfToken);
     setCsrfToken(response.csrfToken);
     setCurrentUser(response.user);
     const section = firstAvailableSection(response.user);
@@ -803,7 +861,7 @@ export function CrmApplication() {
         () => undefined
       );
     }
-    window.sessionStorage.removeItem(csrfStorageKey);
+    removeSessionStorageItem(csrfStorageKey);
     setCurrentUser(null);
     setCsrfToken(null);
     setUsers([]);
