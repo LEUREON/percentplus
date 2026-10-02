@@ -451,7 +451,12 @@ export function PublishedDepositInformation({
                         </strong>
                         <small>{rateCaption(r)}</small>
                         {rateDurationMode(r) === "cbr" && (
-                          <span className="cbr-rate-badge">{formatCbrFormula(r.cbrOffset)}</span>
+                          <span
+                            className="cbr-rate-badge"
+                            title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                          >
+                            {formatCbrFormula(r.cbrOffset)}
+                          </span>
                         )}
                         {calculationRateCanChange(r, isDeposit) && (
                           <small className="published-rate-status">
@@ -562,7 +567,12 @@ export function PublishedDepositInformation({
                             ) : rateDurationMode(r) === "cbr" ? (
                               <div className="published-rate-cbr-cell">
                                 <span>{`${percentage(r.ratePercent ?? 0)}% годовых`}</span>
-                                <span className="cbr-rate-badge">{formatCbrFormula(r.cbrOffset)}</span>
+                                <span
+                                  className="cbr-rate-badge"
+                                  title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                                >
+                                  {formatCbrFormula(r.cbrOffset)}
+                                </span>
                               </div>
                             ) : rateDurationMode(r) === "all" ? (
                               `${percentage(r.ratePercent ?? 0)}% годовых`

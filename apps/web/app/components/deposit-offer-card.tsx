@@ -278,7 +278,10 @@ export function DepositOfferCard({
         <>
           <span>{published?.row?.durationMode === "periods" ? "годовых сначала" : "годовых"}</span>
           {published?.row?.durationMode === "cbr" ? (
-            <span className="cbr-rate-badge">
+            <span
+              className="cbr-rate-badge"
+              title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+            >
               {formatCbrFormula(published.row.cbrOffset)}
             </span>
           ) : null}
@@ -374,9 +377,6 @@ export function DepositOfferCard({
             </span>
             {item.offer.variantName && !premium && (
               <span className="deposit-variant-badge">{item.offer.variantName}</span>
-            )}
-            {published?.row?.durationMode === "cbr" && (
-              <span className="cbr-rate-badge">{formatCbrFormula(published.row.cbrOffset)}</span>
             )}
             {premium ? (
               <span className="deposit-premium-badge">
