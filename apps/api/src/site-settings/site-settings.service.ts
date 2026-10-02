@@ -1,5 +1,6 @@
-import { ConflictException, Inject, Injectable } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Optional } from "@nestjs/common";
 import { and, eq, sql } from "drizzle-orm";
+import { CbrRateSyncService } from "../crm-catalog/cbr-rate-sync.service.js";
 import type {
   PublicSiteSettings,
   SiteAdvertisingSettings,
@@ -58,7 +59,10 @@ function view(row: SettingRow): SiteSettings {
 export class SiteSettingsService {
   constructor(
     @Inject(DATABASE_CONNECTION)
-    private readonly connection: DatabaseConnection
+    private readonly connection: DatabaseConnection,
+    @Optional()
+    @Inject(CbrRateSyncService)
+    private readonly cbrRateSyncService?: CbrRateSyncService
   ) {}
 
   private async getOrCreate(): Promise<SettingRow> {
@@ -157,6 +161,9 @@ export class SiteSettingsService {
 
     if (updated === undefined) {
       throw new ConflictException("Настройки уже изменил другой администратор. Обновите страницу.");
+    }
+    if (this.cbrRateSyncService) {
+      void this.cbrRateSyncService.syncCbrRates().catch(() => {});
     }
     return view(updated);
   }

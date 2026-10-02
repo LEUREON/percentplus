@@ -39,6 +39,7 @@ import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { parsePublicId, parseRevisionBody } from "./crm-catalog.input.js";
 import { parseEditorValues } from "./product-editor.input.js";
 import { publicationData } from "./product-editor-publication.js";
+import { CbrRateSyncService } from "./cbr-rate-sync.service.js";
 
 function view(row: typeof productEditorDrafts.$inferSelect): CrmProductDraft {
   return {
@@ -66,7 +67,23 @@ const conflict = () =>
 @Controller("crm/product-editor-drafts")
 @UseGuards(CrmAuthGuard, PermissionsGuard)
 export class ProductEditorController {
-  constructor(@Inject(DATABASE_CONNECTION) private readonly connection: DatabaseConnection) {}
+  constructor(
+    @Inject(DATABASE_CONNECTION) private readonly connection: DatabaseConnection,
+    @Inject(CbrRateSyncService) private readonly cbrRateSyncService: CbrRateSyncService
+  ) {}
+
+  @Post("sync-cbr-rates")
+  @RequirePermissions("catalog.product.write")
+  @UseGuards(CsrfGuard)
+  async syncCbrRates() {
+    return this.cbrRateSyncService.syncCbrRates();
+  }
+
+  @Get("sync-cbr-rates/current")
+  @RequirePermissions("catalog.read")
+  async getCurrentCbrRate() {
+    return this.cbrRateSyncService.getCurrentKeyRate();
+  }
 
   @Get()
   @RequirePermissions("catalog.read")
