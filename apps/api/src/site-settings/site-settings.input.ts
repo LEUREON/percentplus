@@ -283,7 +283,7 @@ function features(value: unknown): import("@bank-scanner/contracts/site-settings
     if (typeof body.cbrKeyRateOverride === "number" && Number.isFinite(body.cbrKeyRateOverride) && body.cbrKeyRateOverride >= 0 && body.cbrKeyRateOverride <= 100) {
       cbrKeyRateOverride = body.cbrKeyRateOverride;
     } else {
-      fail("features.cbrKeyRateOverride must be a valid percentage between 0 and 100 or null");
+      invalid("features.cbrKeyRateOverride must be a valid percentage between 0 and 100 or null");
     }
   }
   return {
