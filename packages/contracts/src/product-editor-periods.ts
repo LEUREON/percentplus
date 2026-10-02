@@ -49,18 +49,8 @@ export function ratePeriodErrors(periods: ProductRatePeriod[]): string[] {
   return errors;
 }
 export function periodDescription(periods: ProductRatePeriod[]): string {
-  const plural = (n: number | null, forms: [string, string, string]) => {
-    if (n === null) return forms[2];
-    const last = n % 10,
-      tens = n % 100;
-    return tens >= 11 && tens <= 14
-      ? forms[2]
-      : last === 1
-        ? forms[0]
-        : last >= 2 && last <= 4
-          ? forms[1]
-          : forms[2];
-  };
+  const plural = (n: number | null, forms: [string, string, string]) =>
+    n === null ? forms[2] : pluralRu(n, forms);
   return periods
     .map((p, i) => {
       const rate =
@@ -232,15 +222,52 @@ export function calculationRateCanChange(row: ProductRateRow, isDeposit: boolean
   return (intro ? periods.slice(0, -1) : periods).some((p) => p.bankCanChange);
 }
 
-function pluralNumber(n: number, forms: [string, string, string]): string {
-  return n % 100 >= 11 && n % 100 <= 14
+export function pluralRu(n: number, forms: [string, string, string]): string {
+  const abs = Math.abs(Math.round(n));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  return mod100 >= 11 && mod100 <= 19
     ? forms[2]
-    : n % 10 === 1
+    : mod10 === 1
       ? forms[0]
-      : n % 10 >= 2 && n % 10 <= 4
+      : mod10 >= 2 && mod10 <= 4
         ? forms[1]
         : forms[2];
 }
-export function calculationDayLabel(days: number): string {
-  return `${days} ${pluralNumber(days, ["день", "дня", "дней"])}`;
+
+export function formatPeriodDurationText(
+  duration: number | null,
+  unit: ProductRatePeriod["unit"],
+  index = 0
+): string {
+  if (unit === "remainder") return "Далее";
+  const num = duration ?? "—";
+  if (duration === null || !Number.isFinite(duration)) {
+    if (unit === "days") return "— дней";
+    if (unit === "months") {
+      return index === 0 ? "— месяцев с даты открытия" : "— месяцев с начала периода";
+    }
+    return "— календарных месяцев";
+  }
+  if (unit === "days") {
+    return `${num} ${pluralRu(duration, ["день", "дня", "дней"])}`;
+  }
+  if (unit === "months") {
+    const monthSuffix = index === 0 ? "с даты открытия" : "с начала периода";
+    return `${num} ${pluralRu(duration, ["месяц", "месяца", "месяцев"])} ${monthSuffix}`;
+  }
+  return `${num} ${pluralRu(duration, [
+    "календарный месяц",
+    "календарных месяца",
+    "календарных месяцев"
+  ])}`;
 }
+
+export function pluralNumber(n: number, forms: [string, string, string]): string {
+  return pluralRu(n, forms);
+}
+
+export function calculationDayLabel(days: number): string {
+  return `${days} ${pluralRu(days, ["день", "дня", "дней"])}`;
+}
+

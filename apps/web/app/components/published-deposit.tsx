@@ -24,6 +24,7 @@ import {
 import {
   currentOpeningDate,
   calculationDayLabel,
+  formatPeriodDurationText,
   introductoryHorizon,
   rateCanChange,
   calculationRateCanChange
@@ -131,10 +132,7 @@ function PeriodDescription({ row, values }: { row: ProductRateRow; values: Produ
       {(row.periods ?? []).map((p, i) => (
         <span key={p.id}>
           {i > 0 ? " → " : ""}
-          {p.unit === "remainder"
-            ? "Далее"
-            : `${p.duration ?? "—"} ${p.unit === "days" ? "дней" : p.unit === "months" ? "месяцев с даты открытия" : "календарных месяца"}`}
-          :{" "}
+          {formatPeriodDurationText(p.duration, p.unit, i)}:{" "}
           {p.rateSource === "base"
             ? "базовая ставка"
             : p.rateSource === "row"
