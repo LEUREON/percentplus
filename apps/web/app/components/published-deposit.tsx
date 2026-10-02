@@ -652,6 +652,17 @@ export function PublishedDepositInformation({
                         <span>Условие {i + 1}</span>
                         <strong>{c.title}</strong>
                         <p>{c.description}</p>
+                        {(c.buttonUrl || c.actionUrl) && (c.buttonLabel || c.actionLabel) ? (
+                          <a
+                            className="deposit-condition-card-link"
+                            href={c.buttonUrl || c.actionUrl}
+                            target="_blank"
+                            rel="nofollow noopener noreferrer"
+                          >
+                            <span>{c.buttonLabel || c.actionLabel}</span>
+                            <SystemIcon name="externalLink" size="xs" />
+                          </a>
+                        ) : null}
                       </div>
                     </article>
                   ))

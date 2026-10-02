@@ -189,4 +189,43 @@ describe("editor publication and public calculation", () => {
     base.ratePercent = 11;
     expect(editorCalculation(v, promo, 180, "2026-09-15").value).toBeCloseTo(expected, 9);
   });
+  it("includes buttonLabel and buttonUrl in extraConditions.conditions when configured", () => {
+    const v = values();
+    v.conditions = {
+      enabled: true,
+      items: [
+        {
+          id: "pds",
+          title: "Оформление ПДС",
+          description: "Обязательное оформление ПДС",
+          buttonLabel: "Оформить ПДС",
+          buttonUrl: "https://npfvtb.ru/pds/"
+        }
+      ]
+    };
+    const data = publicationData(v);
+    expect(data.version.extraConditions.conditions[0]).toMatchObject({
+      title: "Оформление ПДС",
+      buttonLabel: "Оформить ПДС",
+      buttonUrl: "https://npfvtb.ru/pds/",
+      actionLabel: "Оформить ПДС",
+      actionUrl: "https://npfvtb.ru/pds/"
+    });
+  });
+  it("rejects conditions with an invalid button URL or missing button text", () => {
+    const v = values();
+    v.conditions = {
+      enabled: true,
+      items: [
+        {
+          id: "pds",
+          title: "Оформление ПДС",
+          description: "Обязательное оформление ПДС",
+          buttonLabel: "Оформить ПДС",
+          buttonUrl: "not-a-url"
+        }
+      ]
+    };
+    expect(() => publicationData(v)).toThrow(/корректную ссылку кнопки/);
+  });
 });

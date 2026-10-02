@@ -1,0 +1,787 @@
+{
+  "items": [
+    {
+      "offerId": "f1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c",
+      "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+      "bankName": "ВТБ",
+      "productPublicId": "e1a2b3c4-d5e6-4f8a-9b0c-1d2e3f4a0001",
+      "productName": "ВТБ-Вклад (без пополнения и снятия)",
+      "currencyCode": "RUB",
+      "minAmount": "10000.00",
+      "minAmountOffline": "50000.00",
+      "maxAmount": null,
+      "minTermDays": 61,
+      "maxTermDays": 1095,
+      "openingChannel": "any",
+      "residentOnly": false,
+      "allRegions": true,
+      "interestPaymentFrequency": "at_maturity",
+      "capitalizationAvailable": false,
+      "replenishmentAvailable": false,
+      "partialWithdrawalAvailable": false,
+      "autoRenewalAvailable": false,
+      "earlyTerminationRule": "demand_rate",
+      "earlyTerminationRate": "0.0100",
+      "earlyTerminationText": "При досрочном закрытии вклада все выплаченные ранее проценты пересчитываются по ставке 0,01% годовых.",
+      "premium": false,
+      "premiumOnly": false,
+      "showEffectiveRate": true,
+      "replenishmentConditionText": "Не предусмотрено",
+      "partialWithdrawalConditionText": "Не предусмотрено",
+      "capitalizationConditionText": null,
+      "autoRenewalConditionText": "Не предусмотрена. По истечении срока вклад закрывается автоматически.",
+      "replenishmentHasAddl": false,
+      "partialWithdrawalHasAddl": false,
+      "capitalizationHasAddl": false,
+      "autoRenewalHasAddl": false,
+      "capitalizationInterval": 1,
+      "includeCapitalizationInRate": false,
+      "salaryClientsAllowed": true,
+      "pensionersAllowed": true,
+      "specialConditions": "Указаны максимальные ставки при условии размещения «новых денег» (средства, не находившиеся на счетах ВТБ последние 90 дней).",
+      "extraConditions": {
+        "opening": {
+          "channels": ["online", "branch"],
+          "branchMinAmount": 50000
+        },
+        "conditions": [
+          {
+            "id": "vtb-cond-new-money",
+            "title": "Новые деньги",
+            "required": false,
+            "affectsRate": true,
+            "description": "Надбавка за новые средства, не размещавшиеся на счетах и вкладах в ВТБ в течение последних 90 дней."
+          }
+        ],
+        "editorValues": {
+          "name": "ВТБ-Вклад",
+          "rates": [
+            {
+              "id": "vtb-rate-61",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 61,
+              "customTitle": "",
+              "ratePercent": 12.6,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 61,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-rate-91",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "range",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 181,
+              "customTitle": "",
+              "ratePercent": 13.4,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 91,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-rate-370",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 370,
+              "customTitle": "",
+              "ratePercent": 13.5,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 370,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-rate-548",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 548,
+              "customTitle": "",
+              "ratePercent": 13.7,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 548,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-rate-730",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 730,
+              "customTitle": "",
+              "ratePercent": 13.5,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 730,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-rate-1095",
+              "titles": {
+                "conditional": "Новые деньги"
+              },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 10000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-cond-new-money",
+                  "title": "Новые деньги",
+                  "description": "С учетом надбавки за новые средства."
+                }
+              ],
+              "termToDays": 1095,
+              "customTitle": "",
+              "ratePercent": 10.7,
+              "termEnabled": true,
+              "variantName": "Новые деньги",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 1095,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            }
+          ],
+          "conditions": {
+            "items": [
+              {
+                "id": "vtb-cond-new-money",
+                "title": "Новые деньги",
+                "description": "Надбавка за новые средства применяется при отсутствии средств на счетах и вкладах в ВТБ за последние 3 месяца."
+              }
+            ],
+            "enabled": true
+          },
+          "operations": {
+            "renewal": { "text": "Не предусмотрена", "enabled": false, "conditions": "", "hasConditions": false },
+            "withdrawal": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false },
+            "replenishment": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false }
+          },
+          "actionLinks": [
+            { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vtb-vklad-r/", "label": "На сайт банка", "showOnCard": true }
+          ],
+          "productType": "deposit",
+          "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+          "currencyCode": "RUB",
+          "earlyClosure": { "kind": "recalculate", "rate": 0.01, "rateInput": "0,01", "descriptions": {} },
+          "residentOnly": false,
+          "schemaVersion": 1,
+          "openingChannel": "any",
+          "interestPayment": {
+            "frequency": "at_maturity",
+            "destination": "separate_account",
+            "frequencyDescription": "",
+            "destinationDescription": "Выплата процентов осуществляется в конце срока."
+          },
+          "minAmountBranch": 50000,
+          "minAmountOnline": 10000
+        }
+      },
+      "productLinks": [
+        { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vtb-vklad-r/", "label": "На сайт банка", "showOnCard": true }
+      ],
+      "sourceUrl": "https://www.vtb.ru/media-files/vtb.ru/sitepages/personal/vklady-i-scheta/vtb-vklad-r/vtb_vklad_bez_popolneniya_i_snyatiya.pdf",
+      "sourceCheckedAt": "2026-10-02T12:00:00.000Z",
+      "rateBands": [
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 61, "termToDays": 61, "rate": "12.6000", "rateKind": "promotional", "conditionGroup": "vtb-rate-61", "pensionAllClients": true, "displayPriority": 0 },
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 91, "termToDays": 181, "rate": "13.4000", "rateKind": "promotional", "conditionGroup": "vtb-rate-91", "pensionAllClients": true, "displayPriority": 1 },
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 370, "termToDays": 370, "rate": "13.5000", "rateKind": "promotional", "conditionGroup": "vtb-rate-370", "pensionAllClients": true, "displayPriority": 2 },
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 548, "termToDays": 548, "rate": "13.7000", "rateKind": "promotional", "conditionGroup": "vtb-rate-548", "pensionAllClients": true, "displayPriority": 3 },
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 730, "termToDays": 730, "rate": "13.5000", "rateKind": "promotional", "conditionGroup": "vtb-rate-730", "pensionAllClients": true, "displayPriority": 4 },
+        { "amountFrom": "10000.00", "amountTo": null, "termFromDays": 1095, "termToDays": 1095, "rate": "10.7000", "rateKind": "promotional", "conditionGroup": "vtb-rate-1095", "pensionAllClients": true, "displayPriority": 5 }
+      ]
+    },
+    {
+      "offerId": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+      "bankName": "ВТБ",
+      "productPublicId": "e1a2b3c4-d5e6-4f8a-9b0c-1d2e3f4a0002",
+      "productName": "Накопительный ВТБ-Счет (на минимальный остаток)",
+      "currencyCode": "RUB",
+      "minAmount": "1000.00",
+      "minAmountOffline": "1000.00",
+      "maxAmount": null,
+      "minTermDays": 1,
+      "maxTermDays": 36500,
+      "openingChannel": "any",
+      "residentOnly": false,
+      "allRegions": true,
+      "interestPaymentFrequency": "monthly",
+      "capitalizationAvailable": true,
+      "replenishmentAvailable": true,
+      "partialWithdrawalAvailable": true,
+      "autoRenewalAvailable": false,
+      "earlyTerminationRule": "demand_rate",
+      "earlyTerminationRate": "0.0100",
+      "earlyTerminationText": "При падении остатка ниже 1000 рублей в любой день месяца проценты за этот месяц не начисляются.",
+      "premium": false,
+      "premiumOnly": false,
+      "showEffectiveRate": true,
+      "replenishmentConditionText": "Без ограничений",
+      "partialWithdrawalConditionText": "Без потери выплаченных процентов, но снятие влияет на минимальный остаток текущего месяца.",
+      "capitalizationConditionText": "Ежемесячно",
+      "autoRenewalConditionText": "Счет является бессрочным.",
+      "replenishmentHasAddl": false,
+      "partialWithdrawalHasAddl": true,
+      "capitalizationHasAddl": false,
+      "autoRenewalHasAddl": false,
+      "capitalizationInterval": 1,
+      "includeCapitalizationInRate": true,
+      "salaryClientsAllowed": true,
+      "pensionersAllowed": true,
+      "specialConditions": "Приветственная ставка 14,2% действует в первые 2 месяца для сумм до 1 000 000 рублей.",
+      "extraConditions": {
+        "opening": {
+          "channels": ["online", "branch"],
+          "branchMinAmount": 1000
+        },
+        "conditions": [],
+        "editorValues": {
+          "name": "Накопительный ВТБ-Счет (минимальный остаток)",
+          "rates": [
+            {
+              "id": "vtb-schet-promo",
+              "titles": { "new_customer": "Приветственная ставка" },
+              "periods": [
+                {
+                  "id": "promo-period-1",
+                  "unit": "calendar_months",
+                  "duration": 2,
+                  "ratePercent": 14.2,
+                  "bankCanChange": true,
+                  "countStartMonth": true
+                },
+                {
+                  "id": "promo-period-2",
+                  "unit": "remainder",
+                  "duration": null,
+                  "rateSource": "row",
+                  "ratePercent": 6.0,
+                  "sourceRowId": "vtb-schet-base",
+                  "bankCanChange": true,
+                  "countStartMonth": true
+                }
+              ],
+              "amountTo": 1000000,
+              "rateKind": "new_customer",
+              "rateMode": "periods",
+              "termMode": "exact",
+              "rateFixed": false,
+              "amountFrom": 1000,
+              "boundsMode": "custom",
+              "parameters": [],
+              "termToDays": null,
+              "customTitle": "",
+              "ratePercent": null,
+              "termEnabled": true,
+              "variantName": "Приветственная",
+              "descriptions": {},
+              "durationMode": "periods",
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": null,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": true,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-schet-base",
+              "titles": {},
+              "amountTo": null,
+              "rateKind": "base",
+              "termMode": "exact",
+              "rateFixed": false,
+              "amountFrom": 1000,
+              "boundsMode": "custom",
+              "parameters": [],
+              "termToDays": null,
+              "customTitle": "",
+              "ratePercent": 6.0,
+              "termEnabled": true,
+              "variantName": "Базовая",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": null,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "openingChannel": "any",
+              "calculationDays": null,
+              "includeCapitalization": true,
+              "capitalizationFrequency": "monthly"
+            }
+          ],
+          "conditions": { "items": [], "enabled": false },
+          "operations": {
+            "renewal": { "text": "Счет бессрочный", "enabled": false, "conditions": "", "hasConditions": false },
+            "withdrawal": { "text": "Доступно", "enabled": true, "conditions": "Влияет на минимальный остаток", "hasConditions": true },
+            "replenishment": { "text": "Доступно", "enabled": true, "conditions": "Повышает базу для расчета в следующем месяце", "hasConditions": true }
+          },
+          "actionLinks": [
+            { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vtb-schet/", "label": "На сайт банка", "showOnCard": true }
+          ],
+          "productType": "savings_account",
+          "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+          "currencyCode": "RUB",
+          "earlyClosure": { "kind": "recalculate", "rate": 0.01, "rateInput": "0,01", "descriptions": {} },
+          "residentOnly": false,
+          "schemaVersion": 1,
+          "openingChannel": "any",
+          "interestPayment": {
+            "frequency": "monthly",
+            "destination": "capitalize",
+            "frequencyDescription": "В последний календарный день месяца",
+            "destinationDescription": "Капитализация на счет"
+          },
+          "minAmountBranch": 1000,
+          "minAmountOnline": 1000
+        }
+      },
+      "productLinks": [
+        { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vtb-schet/", "label": "На сайт банка", "showOnCard": true }
+      ],
+      "sourceUrl": "https://www.vtb.ru/media-files/vtb.ru/sitepages/personal/vklady-i-scheta/vtb-schet/usloviya-po-nakopitelnomu-schetu.pdf",
+      "sourceCheckedAt": "2026-10-02T12:00:00.000Z",
+      "rateBands": [
+        { "amountFrom": "1000.00", "amountTo": "1000000.00", "termFromDays": 1, "termToDays": 60, "rate": "14.2000", "rateKind": "promotional", "conditionGroup": "vtb-schet-promo", "pensionAllClients": true, "displayPriority": 0 },
+        { "amountFrom": "1000.00", "amountTo": null, "termFromDays": 61, "termToDays": 36500, "rate": "6.0000", "rateKind": "base", "conditionGroup": "vtb-schet-base", "pensionAllClients": true, "displayPriority": 1 }
+      ]
+    },
+    {
+      "offerId": "9b8c7d6e-5f4a-4b2c-9d0e-9f8a7b6c5d4e",
+      "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+      "bankName": "ВТБ",
+      "productPublicId": "e1a2b3c4-d5e6-4f8a-9b0c-1d2e3f4a0003",
+      "productName": "Вклад Ключевой (без опций)",
+      "currencyCode": "RUB",
+      "minAmount": "500000.00",
+      "minAmountOffline": "500000.00",
+      "maxAmount": null,
+      "minTermDays": 181,
+      "maxTermDays": 1095,
+      "openingChannel": "any",
+      "residentOnly": false,
+      "allRegions": true,
+      "interestPaymentFrequency": "at_maturity",
+      "capitalizationAvailable": false,
+      "replenishmentAvailable": false,
+      "partialWithdrawalAvailable": false,
+      "autoRenewalAvailable": false,
+      "earlyTerminationRule": "demand_rate",
+      "earlyTerminationRate": "0.0100",
+      "earlyTerminationText": "При досрочном закрытии проценты пересчитываются по ставке 0,01% годовых.",
+      "premium": false,
+      "premiumOnly": false,
+      "showEffectiveRate": true,
+      "replenishmentConditionText": "Не предусмотрено",
+      "partialWithdrawalConditionText": "Не предусмотрено",
+      "capitalizationConditionText": null,
+      "autoRenewalConditionText": "Не предусмотрена",
+      "replenishmentHasAddl": false,
+      "partialWithdrawalHasAddl": false,
+      "capitalizationHasAddl": false,
+      "autoRenewalHasAddl": false,
+      "capitalizationInterval": 1,
+      "includeCapitalizationInRate": false,
+      "salaryClientsAllowed": true,
+      "pensionersAllowed": true,
+      "specialConditions": "Ставка привязана к ключевой ставке ЦБ РФ.",
+      "extraConditions": {
+        "opening": {
+          "channels": ["online", "branch"],
+          "branchMinAmount": 500000
+        },
+        "conditions": [
+          {
+            "id": "vtb-keyrate-cond",
+            "title": "Зависит от Ключевой ставки",
+            "required": true,
+            "affectsRate": true,
+            "description": "Ставка пересчитывается автоматически при изменении ключевой ставки ЦБ РФ."
+          }
+        ],
+        "editorValues": {
+          "name": "Вклад Ключевой",
+          "rates": [
+            {
+              "id": "vtb-keyrate-base",
+              "titles": {
+                "base": "Плавающая"
+              },
+              "amountTo": null,
+              "rateKind": "base",
+              "rateMode": "single",
+              "termMode": "range",
+              "cbrOffset": 0.5,
+              "rateFixed": false,
+              "amountFrom": 500000,
+              "boundsMode": "custom",
+              "termToDays": 1095,
+              "customTitle": "",
+              "ratePercent": 14.5,
+              "termEnabled": true,
+              "variantName": "Плавающая",
+              "descriptions": {},
+              "durationMode": "cbr",
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 181,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            }
+          ],
+          "conditions": {
+            "items": [
+              {
+                "id": "vtb-keyrate-cond",
+                "title": "Зависит от Ключевой ставки",
+                "description": "Итоговая ставка рассчитывается от ключевой ставки ЦБ РФ (+0,5% к ставке ЦБ)."
+              }
+            ],
+            "enabled": true
+          },
+          "operations": {
+            "renewal": { "text": "Не предусмотрена", "enabled": false, "conditions": "", "hasConditions": false },
+            "withdrawal": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false },
+            "replenishment": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false }
+          },
+          "actionLinks": [
+            { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vklad-klyuchevoj/", "label": "На сайт банка", "showOnCard": true }
+          ],
+          "productType": "deposit",
+          "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+          "currencyCode": "RUB",
+          "earlyClosure": { "kind": "recalculate", "rate": 0.01, "rateInput": "0,01", "descriptions": {} },
+          "residentOnly": false,
+          "schemaVersion": 1,
+          "openingChannel": "any",
+          "interestPayment": {
+            "frequency": "at_maturity",
+            "destination": "separate_account",
+            "frequencyDescription": "",
+            "destinationDescription": ""
+          },
+          "minAmountBranch": 500000,
+          "minAmountOnline": 500000
+        }
+      },
+      "productLinks": [
+        { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/vklad-klyuchevoj/", "label": "На сайт банка", "showOnCard": true }
+      ],
+      "sourceUrl": "https://www.vtb.ru/media-files/vtb.ru/sitepages/personal/vklady-i-scheta/vklad-klyuchevoj/vtb-vklad_klyuchevoy_mass.pdf",
+      "sourceCheckedAt": "2026-10-02T12:00:00.000Z",
+      "rateBands": [
+        { "amountFrom": "500000.00", "amountTo": null, "termFromDays": 181, "termToDays": 1095, "rate": "14.5000", "rateKind": "base", "conditionGroup": "vtb-keyrate-base", "pensionAllClients": true, "displayPriority": 0 }
+      ]
+    },
+    {
+      "offerId": "3e4f5a6b-7c8d-4e0f-9a2b-3c4d5e6f7a8b",
+      "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+      "bankName": "ВТБ",
+      "productPublicId": "e1a2b3c4-d5e6-4f8a-9b0c-1d2e3f4a0004",
+      "productName": "Вклад Двойная выгода",
+      "currencyCode": "RUB",
+      "minAmount": "30000.00",
+      "minAmountOffline": "30000.00",
+      "maxAmount": null,
+      "minTermDays": 91,
+      "maxTermDays": 367,
+      "openingChannel": "any",
+      "residentOnly": true,
+      "allRegions": true,
+      "interestPaymentFrequency": "at_maturity",
+      "capitalizationAvailable": false,
+      "replenishmentAvailable": false,
+      "partialWithdrawalAvailable": false,
+      "autoRenewalAvailable": false,
+      "earlyTerminationRule": "demand_rate",
+      "earlyTerminationRate": "0.0100",
+      "earlyTerminationText": "Расторжение договора ПДС в первые 14 дней приводит к снижению ставки по вкладу до 0,01%.",
+      "premium": false,
+      "premiumOnly": false,
+      "showEffectiveRate": true,
+      "replenishmentConditionText": "Не предусмотрено",
+      "partialWithdrawalConditionText": "Не предусмотрено",
+      "capitalizationConditionText": null,
+      "autoRenewalConditionText": "Не предусмотрена",
+      "replenishmentHasAddl": false,
+      "partialWithdrawalHasAddl": false,
+      "capitalizationHasAddl": false,
+      "autoRenewalHasAddl": false,
+      "capitalizationInterval": 1,
+      "includeCapitalizationInRate": false,
+      "salaryClientsAllowed": true,
+      "pensionersAllowed": true,
+      "specialConditions": "Только для участников программы долгосрочных сбережений (ПДС) от НПФ ВТБ. Максимальная сумма вклада равна первому взносу в ПДС.",
+      "extraConditions": {
+        "opening": {
+          "channels": ["online", "branch"],
+          "branchMinAmount": 30000
+        },
+        "conditions": [
+          {
+            "id": "vtb-pds-required",
+            "title": "Участие в ПДС",
+            "required": true,
+            "affectsRate": true,
+            "description": "Сумма первого взноса в ПДС от 30 000 рублей.",
+            "buttonLabel": "Оформить ПДС",
+            "buttonUrl": "https://npfvtb.ru/pds/"
+          }
+        ],
+        "editorValues": {
+          "name": "Вклад Двойная выгода",
+          "rates": [
+            {
+              "id": "vtb-double-91",
+              "titles": { "conditional": "При оформлении ПДС" },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 30000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-pds-required",
+                  "title": "Договор ПДС",
+                  "description": "Сумма вклада ограничена суммой взноса в ПДС."
+                }
+              ],
+              "termToDays": 91,
+              "customTitle": "",
+              "ratePercent": 26.0,
+              "termEnabled": true,
+              "variantName": "С ПДС",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 91,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-double-181",
+              "titles": { "conditional": "При оформлении ПДС" },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 30000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-pds-required",
+                  "title": "Договор ПДС",
+                  "description": "Сумма вклада ограничена суммой взноса в ПДС."
+                }
+              ],
+              "termToDays": 181,
+              "customTitle": "",
+              "ratePercent": 16.0,
+              "termEnabled": true,
+              "variantName": "С ПДС",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 181,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            },
+            {
+              "id": "vtb-double-367",
+              "titles": { "conditional": "При оформлении ПДС" },
+              "amountTo": null,
+              "rateKind": "conditional",
+              "termMode": "exact",
+              "amountFrom": 30000,
+              "boundsMode": "custom",
+              "conditions": [
+                {
+                  "id": "vtb-pds-required",
+                  "title": "Договор ПДС",
+                  "description": "Сумма вклада ограничена суммой взноса в ПДС."
+                }
+              ],
+              "termToDays": 367,
+              "customTitle": "",
+              "ratePercent": 15.0,
+              "termEnabled": true,
+              "variantName": "С ПДС",
+              "descriptions": {},
+              "manualReturn": null,
+              "tableVersion": 1,
+              "termFromDays": 367,
+              "amountEnabled": true,
+              "channelEnabled": true,
+              "calculationDays": null,
+              "includeCapitalization": false,
+              "capitalizationFrequency": "monthly"
+            }
+          ],
+          "conditions": {
+            "items": [
+              {
+                "id": "vtb-pds-required",
+                "title": "Оформление ПДС",
+                "description": "Обязательное оформление Программы долгосрочных сбережений в НПФ ВТБ.",
+                "buttonLabel": "Оформить ПДС",
+                "buttonUrl": "https://npfvtb.ru/pds/"
+              }
+            ],
+            "enabled": true
+          },
+          "operations": {
+            "renewal": { "text": "Не предусмотрена", "enabled": false, "conditions": "", "hasConditions": false },
+            "withdrawal": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false },
+            "replenishment": { "text": "Не предусмотрено", "enabled": false, "conditions": "", "hasConditions": false }
+          },
+          "actionLinks": [
+            { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/dvojnaya-vygoda/", "label": "На сайт банка", "showOnCard": true }
+          ],
+          "productType": "deposit",
+          "bankPublicId": "de374dac-765b-4e08-8dc2-b3b5f22a3536",
+          "currencyCode": "RUB",
+          "earlyClosure": { "kind": "recalculate", "rate": 0.01, "rateInput": "0,01", "descriptions": {} },
+          "residentOnly": true,
+          "schemaVersion": 1,
+          "openingChannel": "any",
+          "interestPayment": {
+            "frequency": "at_maturity",
+            "destination": "separate_account",
+            "frequencyDescription": "",
+            "destinationDescription": ""
+          },
+          "minAmountBranch": 30000,
+          "minAmountOnline": 30000
+        }
+      },
+      "productLinks": [
+        { "id": "main", "url": "https://www.vtb.ru/personal/vklady-i-scheta/dvojnaya-vygoda/", "label": "На сайт банка", "showOnCard": true }
+      ],
+      "sourceUrl": "https://www.vtb.ru/media-files/vtb.ru/sitepages/personal/vklady-i-scheta/dvojnaya-vygoda/dvoinaya_vigoda.pdf",
+      "sourceCheckedAt": "2026-10-02T12:00:00.000Z",
+      "rateBands": [
+        { "amountFrom": "30000.00", "amountTo": null, "termFromDays": 91, "termToDays": 91, "rate": "26.0000", "rateKind": "conditional", "conditionGroup": "vtb-double-91", "pensionAllClients": true, "displayPriority": 0 },
+        { "amountFrom": "30000.00", "amountTo": null, "termFromDays": 181, "termToDays": 181, "rate": "16.0000", "rateKind": "conditional", "conditionGroup": "vtb-double-181", "pensionAllClients": true, "displayPriority": 1 },
+        { "amountFrom": "30000.00", "amountTo": null, "termFromDays": 367, "termToDays": 367, "rate": "15.0000", "rateKind": "conditional", "conditionGroup": "vtb-double-367", "pensionAllClients": true, "displayPriority": 2 }
+      ]
+    }
+  ]
+}

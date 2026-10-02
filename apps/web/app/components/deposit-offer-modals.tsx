@@ -11,6 +11,7 @@ import { visibleProductActionLinks } from "@bank-scanner/contracts/product-edito
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import type {
+  DepositOfferCondition,
   PublicDepositOfferDetails,
   PublicDepositOfferListItem,
   PublicRateBand
@@ -1039,16 +1040,23 @@ function DepositDetailsDialog({
                         ? [
                             {
                               description: item.offer.specialConditions,
-                              title: "Условие максимальной ставки"
-                            }
+                              title: "Условие максимальной ставки",
+                              affectsRate: true,
+                              required: true
+                            } satisfies DepositOfferCondition
                           ]
                         : []
-                    ).map((condition, index) => {
+                    ).map((condition: DepositOfferCondition, index) => {
                       const referenceUrl = conditionReferenceUrl(
                         item.bank.name,
                         condition.title,
                         condition.description
                       );
+                      const actionUrl = condition.buttonUrl || condition.actionUrl || referenceUrl;
+                      const actionLabel =
+                        condition.buttonLabel ||
+                        condition.actionLabel ||
+                        (referenceUrl ? "Условия ПДС" : "");
                       return (
                         <article
                           className="deposit-detail-card is-conditional deposit-condition-card"
@@ -1064,14 +1072,14 @@ function DepositDetailsDialog({
                             <span>Условие {index + 1}</span>
                             <strong>{condition.title}</strong>
                             <p>{condition.description}</p>
-                            {referenceUrl ? (
+                            {actionUrl && actionLabel ? (
                               <a
                                 className="deposit-condition-card-link"
-                                href={referenceUrl}
+                                href={actionUrl}
                                 rel="noreferrer"
                                 target="_blank"
                               >
-                                Условия ПДС
+                                {actionLabel}
                                 <SystemIcon name="chevronRight" size="xs" />
                               </a>
                             ) : null}
@@ -1101,21 +1109,36 @@ function DepositDetailsDialog({
                 <div className="deposit-condition-group is-additional">
                   <h4>Дополнительные условия оформления</h4>
                   <div className="deposit-detail-card-grid is-conditions">
-                    {otherConditions.map((condition) => (
-                      <article
-                        className="deposit-detail-card is-neutral deposit-condition-card"
-                        key={condition.title}
-                      >
-                        <span className="deposit-detail-card-icon">
-                          <SystemIcon name="check" size="md" />
-                        </span>
-                        <div className="deposit-detail-card-copy">
-                          <span>Условие оформления</span>
-                          <strong>{condition.title}</strong>
-                          <p>{condition.description}</p>
-                        </div>
-                      </article>
-                    ))}
+                    {otherConditions.map((condition) => {
+                      const actionUrl = condition.buttonUrl || condition.actionUrl;
+                      const actionLabel = condition.buttonLabel || condition.actionLabel;
+                      return (
+                        <article
+                          className="deposit-detail-card is-neutral deposit-condition-card"
+                          key={condition.title}
+                        >
+                          <span className="deposit-detail-card-icon">
+                            <SystemIcon name="check" size="md" />
+                          </span>
+                          <div className="deposit-detail-card-copy">
+                            <span>Условие оформления</span>
+                            <strong>{condition.title}</strong>
+                            <p>{condition.description}</p>
+                            {actionUrl && actionLabel ? (
+                              <a
+                                className="deposit-condition-card-link"
+                                href={actionUrl}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                {actionLabel}
+                                <SystemIcon name="chevronRight" size="xs" />
+                              </a>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 </div>
               ) : null}

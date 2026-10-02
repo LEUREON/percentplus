@@ -49,3 +49,8 @@
   outline-offset: 1px;
   border-color: #16833a;
 }
+.product-condition-action-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}

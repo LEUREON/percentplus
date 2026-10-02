@@ -14,7 +14,13 @@ export function ProductConditions({
   disabled: boolean;
 }) {
   const group = useId();
-  const emptyItem = () => ({ id: crypto.randomUUID(), title: "", description: "" });
+  const emptyItem = (): ProductConditionsValue["items"][number] => ({
+    id: crypto.randomUUID(),
+    title: "",
+    description: "",
+    buttonLabel: "",
+    buttonUrl: ""
+  });
   function update(id: string, patch: Partial<ProductConditionsValue["items"][number]>) {
     onChange({
       ...value,
@@ -88,6 +94,38 @@ export function ProductConditions({
                   onChange={(event) => update(item.id, { description: event.target.value })}
                 />
               </label>
+              <div className="product-condition-action-fields">
+                <label className="deposit-field">
+                  <span>Текст кнопки (необязательно)</span>
+                  <input
+                    type="text"
+                    value={item.buttonLabel ?? item.actionLabel ?? ""}
+                    maxLength={180}
+                    placeholder="Например, Оформить ПДС"
+                    onChange={(event) =>
+                      update(item.id, {
+                        buttonLabel: event.target.value,
+                        actionLabel: event.target.value
+                      })
+                    }
+                  />
+                </label>
+                <label className="deposit-field">
+                  <span>Ссылка кнопки (необязательно)</span>
+                  <input
+                    type="url"
+                    value={item.buttonUrl ?? item.actionUrl ?? ""}
+                    maxLength={2048}
+                    placeholder="https://..."
+                    onChange={(event) =>
+                      update(item.id, {
+                        buttonUrl: event.target.value,
+                        actionUrl: event.target.value
+                      })
+                    }
+                  />
+                </label>
+              </div>
             </section>
           ))}
           <button

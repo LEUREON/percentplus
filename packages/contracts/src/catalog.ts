@@ -50,6 +50,10 @@ export interface DepositOfferCondition {
   description: string;
   required: boolean;
   title: string;
+  buttonLabel?: string | undefined;
+  buttonUrl?: string | undefined;
+  actionLabel?: string | undefined;
+  actionUrl?: string | undefined;
 }
 
 export type DepositCardIcon =

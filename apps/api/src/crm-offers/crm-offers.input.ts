@@ -290,7 +290,19 @@ function extraConditions(body: Record<string, unknown>): Record<string, unknown>
 
 function parseConditions(
   body: Record<string, unknown>
-): Array<{ title: string; description: string; displayPriority?: number; required?: boolean; affectsRate?: boolean }> | undefined {
+):
+  | Array<{
+      title: string;
+      description: string;
+      displayPriority?: number;
+      required?: boolean;
+      affectsRate?: boolean;
+      buttonLabel?: string;
+      buttonUrl?: string;
+      actionLabel?: string;
+      actionUrl?: string;
+    }>
+  | undefined {
   const value = body.conditions;
 
   if (value === undefined || value === null) {
@@ -312,12 +324,20 @@ function parseConditions(
 
     const itemBody = item as Record<string, unknown>;
     const displayPriority = optionalInteger(itemBody, "displayPriority", 0, 10_000);
+    const rawLabel =
+      optionalString(itemBody, "buttonLabel", 180) ?? optionalString(itemBody, "actionLabel", 180);
+    const buttonLabel = rawLabel ? rawLabel : undefined;
+    const rawUrl =
+      optionalString(itemBody, "buttonUrl", 8000) ?? optionalString(itemBody, "actionUrl", 8000);
+    const buttonUrl = rawUrl ? rawUrl : undefined;
     return {
       title: requiredString(itemBody, "title", 500),
       description: requiredString(itemBody, "description", 10_000),
       required: optionalBoolean(itemBody, "required") ?? true,
       affectsRate: optionalBoolean(itemBody, "affectsRate") ?? true,
-      ...(displayPriority !== undefined ? { displayPriority } : {})
+      ...(displayPriority !== undefined ? { displayPriority } : {}),
+      ...(buttonLabel !== undefined ? { buttonLabel, actionLabel: buttonLabel } : {}),
+      ...(buttonUrl !== undefined ? { buttonUrl, actionUrl: buttonUrl } : {})
     };
   });
 }

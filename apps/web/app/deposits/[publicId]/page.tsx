@@ -424,26 +424,41 @@ export default async function DepositPage({ params }: DepositPageProps) {
             </SectionHeading>
             {conditions.length > 0 ? (
               <div className="deposit-product-conditions">
-                {conditions.map((condition, index) => (
-                  <article key={`${condition.title}-${index}`}>
-                    <span className="deposit-product-condition__icon">
-                      <DepositInfoIcon name={condition.affectsRate ? "condition" : "check"} />
-                    </span>
-                    <div>
-                      <div className="deposit-product-condition__heading">
-                        <h3>{condition.title}</h3>
-                        <small>
-                          {condition.affectsRate
-                            ? "Влияет на ставку"
-                            : condition.required
-                              ? "Обязательное условие"
-                              : "Дополнительное условие"}
-                        </small>
+                {conditions.map((condition, index) => {
+                  const actionUrl = condition.buttonUrl || condition.actionUrl;
+                  const actionLabel = condition.buttonLabel || condition.actionLabel;
+                  return (
+                    <article key={`${condition.title}-${index}`}>
+                      <span className="deposit-product-condition__icon">
+                        <DepositInfoIcon name={condition.affectsRate ? "condition" : "check"} />
+                      </span>
+                      <div>
+                        <div className="deposit-product-condition__heading">
+                          <h3>{condition.title}</h3>
+                          <small>
+                            {condition.affectsRate
+                              ? "Влияет на ставку"
+                              : condition.required
+                                ? "Обязательное условие"
+                                : "Дополнительное условие"}
+                          </small>
+                        </div>
+                        <p>{condition.description}</p>
+                        {actionUrl && actionLabel ? (
+                          <a
+                            className="deposit-condition-card-link"
+                            href={actionUrl}
+                            rel="nofollow noopener noreferrer"
+                            target="_blank"
+                          >
+                            <span>{actionLabel}</span>
+                            <ArrowUpRightIcon />
+                          </a>
+                        ) : null}
                       </div>
-                      <p>{condition.description}</p>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="deposit-product-clear-condition">

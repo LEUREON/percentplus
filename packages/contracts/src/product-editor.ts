@@ -35,7 +35,7 @@ export interface ProductAccrualRules {
 export interface ProductRateRow {
   tableVersion?: 1;
   variantName?: string;
-  conditions?: Array<{ id: string; title: string; description: string }>;
+  conditions?: ProductConditionItem[] | undefined;
   parameters?: ProductRateParameter[];
   id: string;
   termMode: "exact" | "range";
@@ -82,9 +82,18 @@ export interface ProductEarlyClosureValue {
   rateInput: string;
   descriptions: Partial<Record<ProductClosureKind, string>>;
 }
+export interface ProductConditionItem {
+  id: string;
+  title: string;
+  description: string;
+  buttonLabel?: string | undefined;
+  buttonUrl?: string | undefined;
+  actionLabel?: string | undefined;
+  actionUrl?: string | undefined;
+}
 export interface ProductConditionsValue {
   enabled: boolean;
-  items: Array<{ id: string; title: string; description: string }>;
+  items: ProductConditionItem[];
 }
 export interface ProductInterestPayment {
   frequency: "" | "at_maturity" | "monthly" | "quarterly" | "annually" | "daily" | "custom";
@@ -132,7 +141,20 @@ export interface CrmProductDraft {
 export function normalizeProductEditorValues(values: ProductEditorValues): ProductEditorValues {
   return {
     ...values,
-    conditions: values.conditions ?? { enabled: false, items: [] },
+    conditions: values.conditions
+      ? {
+          ...values.conditions,
+          items: (values.conditions.items ?? []).map((item) => {
+            const buttonLabel = item.buttonLabel ?? item.actionLabel;
+            const buttonUrl = item.buttonUrl ?? item.actionUrl;
+            return {
+              ...item,
+              ...(buttonLabel ? { buttonLabel, actionLabel: buttonLabel } : {}),
+              ...(buttonUrl ? { buttonUrl, actionUrl: buttonUrl } : {})
+            };
+          })
+        }
+      : { enabled: false, items: [] },
     currencyCode: values.currencyCode ?? "RUB",
     interestPayment: values.interestPayment ?? {
       frequency: "",
@@ -142,7 +164,23 @@ export function normalizeProductEditorValues(values: ProductEditorValues): Produ
     },
     actionLinks: values.actionLinks ?? [
       { id: "main", label: "На сайт банка", url: "", showOnCard: true }
-    ]
+    ],
+    rates: (values.rates ?? []).map((r) => ({
+      ...r,
+      ...(r.conditions
+        ? {
+            conditions: r.conditions.map((item) => {
+              const buttonLabel = item.buttonLabel ?? item.actionLabel;
+              const buttonUrl = item.buttonUrl ?? item.actionUrl;
+              return {
+                ...item,
+                ...(buttonLabel ? { buttonLabel, actionLabel: buttonLabel } : {}),
+                ...(buttonUrl ? { buttonUrl, actionUrl: buttonUrl } : {})
+              };
+            })
+          }
+        : {})
+    }))
   };
 }
 // Catalog links open product details as an overlay, preserving the chosen rate and calculation.

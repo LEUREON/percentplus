@@ -34,12 +34,21 @@ export function publicationData(v: ProductEditorValues) {
     )
   )
     errors.push("Заполните текст и корректную ссылку каждой кнопки.");
-  if (
-    v.conditions.enabled &&
-    (!v.conditions.items.length ||
-      v.conditions.items.some((c) => !c.title.trim() || !c.description.trim()))
-  )
-    errors.push("Заполните название и описание условий.");
+  if (v.conditions.enabled) {
+    if (
+      !v.conditions.items.length ||
+      v.conditions.items.some((c) => !c.title.trim() || !c.description.trim())
+    )
+      errors.push("Заполните название и описание условий.");
+
+    for (const c of v.conditions.items) {
+      const url = (c.buttonUrl ?? c.actionUrl ?? "").trim();
+      const label = (c.buttonLabel ?? c.actionLabel ?? "").trim();
+      if ((url || label) && (!label || !productActionUrl(url))) {
+        errors.push(`Заполните текст и корректную ссылку кнопки в условии «${c.title.trim() || "без названия"}».`);
+      }
+    }
+  }
   if (
     v.productType === "deposit" &&
     ((v.earlyClosure.kind === "recalculate" && v.earlyClosure.rate === null) ||
@@ -66,6 +75,18 @@ export function publicationData(v: ProductEditorValues) {
       errors.push(prefix + "сумма до должна быть не меньше суммы от.");
     if (r.conditions?.some((c) => !c.title.trim() || !c.description.trim()))
       errors.push(prefix + "заполните условия строки.");
+    if (r.conditions) {
+      for (const c of r.conditions) {
+        const url = (c.buttonUrl ?? c.actionUrl ?? "").trim();
+        const label = (c.buttonLabel ?? c.actionLabel ?? "").trim();
+        if ((url || label) && (!label || !productActionUrl(url))) {
+          errors.push(
+            prefix +
+              `заполните текст и корректную ссылку кнопки в условии «${c.title.trim() || "без названия"}».`
+          );
+        }
+      }
+    }
     const mode = rateDurationMode(r);
     if (
       mode === "custom"
@@ -175,7 +196,17 @@ export function publicationData(v: ProductEditorValues) {
       extraConditions: {
         editorValues: v,
         conditions: v.conditions.enabled
-          ? v.conditions.items.map((c) => ({ ...c, required: true, affectsRate: false }))
+          ? v.conditions.items.map((c) => {
+              const buttonLabel = (c.buttonLabel ?? c.actionLabel ?? "").trim();
+              const buttonUrl = (c.buttonUrl ?? c.actionUrl ?? "").trim();
+              return {
+                ...c,
+                required: true,
+                affectsRate: false,
+                ...(buttonLabel ? { buttonLabel, actionLabel: buttonLabel } : {}),
+                ...(buttonUrl ? { buttonUrl, actionUrl: buttonUrl } : {})
+              };
+            })
           : [],
         opening: {
           branchMinAmount: v.minAmountBranch,

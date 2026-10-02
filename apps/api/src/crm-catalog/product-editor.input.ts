@@ -85,6 +85,14 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
         if (key === "conditions") {
           text(item.title, 180);
           text(item.description);
+          if (item.buttonLabel !== undefined && item.buttonLabel !== null)
+            text(item.buttonLabel, 180);
+          if (item.buttonUrl !== undefined && item.buttonUrl !== null)
+            text(item.buttonUrl, 8000);
+          if (item.actionLabel !== undefined && item.actionLabel !== null)
+            text(item.actionLabel, 180);
+          if (item.actionUrl !== undefined && item.actionUrl !== null)
+            text(item.actionUrl, 8000);
         } else {
           text(item.name, 180);
           text(item.value, 1000);
@@ -183,6 +191,14 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     conditionIds.add(String(item.id));
     text(item.title, 180);
     text(item.description, 4000);
+    if (item.buttonLabel !== undefined && item.buttonLabel !== null)
+      text(item.buttonLabel, 180);
+    if (item.buttonUrl !== undefined && item.buttonUrl !== null)
+      text(item.buttonUrl, 8000);
+    if (item.actionLabel !== undefined && item.actionLabel !== null)
+      text(item.actionLabel, 180);
+    if (item.actionUrl !== undefined && item.actionUrl !== null)
+      text(item.actionUrl, 8000);
   }
   if (v.accrualRules !== undefined) {
     const rules = object(v.accrualRules);

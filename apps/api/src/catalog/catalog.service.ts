@@ -31,7 +31,7 @@ import {
   effectiveDepositRateDecimal,
   readDepositTerms
 } from "@bank-scanner/contracts/deposit-rate";
-import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor";
+import { productActionUrl, type ProductEditorValues } from "@bank-scanner/contracts/product-editor";
 import {
   editorCalculation,
   headlineRate,
@@ -336,6 +336,9 @@ function editorialDetails(
       const condition = objectValue(item);
       const title = optionalText(condition.title, 180);
       const description = optionalText(condition.description);
+      const buttonLabel = optionalText(condition.buttonLabel ?? condition.actionLabel, 180);
+      const rawUrl = optionalText(condition.buttonUrl ?? condition.actionUrl, 8000);
+      const buttonUrl = rawUrl ? productActionUrl(rawUrl) : null;
 
       return title === null || description === null
         ? []
@@ -344,7 +347,10 @@ function editorialDetails(
               affectsRate: condition.affectsRate !== false,
               description,
               required: condition.required !== false,
-              title
+              title,
+              ...(buttonLabel && buttonUrl
+                ? { buttonLabel, buttonUrl, actionLabel: buttonLabel, actionUrl: buttonUrl }
+                : {})
             }
           ];
     }),
