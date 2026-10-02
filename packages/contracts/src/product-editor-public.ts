@@ -20,10 +20,9 @@ export function headlineRate(row: ProductRateRow): number | null {
 }
 export function formatCbrFormula(offset: number | null | undefined): string {
   if (offset === null || offset === undefined || offset === 0) return "По ставке ЦБ";
-  const sign = offset > 0 ? "+" : "−";
   const rounded = Math.round(Math.abs(offset) * 1000) / 1000;
   const formatted = String(rounded).replace(".", ",");
-  return `${sign}${formatted}% от ставки ЦБ`;
+  return offset > 0 ? `+${formatted}% к ставке ЦБ` : `−${formatted}% от ставки ЦБ`;
 }
 export function rowTitle(row: ProductRateRow): string {
   return row.variantName?.trim() || row.customTitle || row.titles[row.rateKind] || "Основная";
