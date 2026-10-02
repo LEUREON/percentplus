@@ -276,11 +276,21 @@ export function PublishedDepositInformation({
               icon="spark"
               label="Ставка"
               note={
-                rateDurationMode(selected) === "cbr"
-                  ? `${formatCbrFormula(selected.cbrOffset)}${changing ? " · Может меняться" : ""}`
-                  : changing
-                    ? "Может меняться"
-                    : undefined
+                (rateDurationMode(selected) === "cbr" || changing) ? (
+                  <div className="deposit-details-rate-badges">
+                    {rateDurationMode(selected) === "cbr" && (
+                      <span
+                        className="cbr-rate-badge"
+                        title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                      >
+                        {formatCbrFormula(selected.cbrOffset)}
+                      </span>
+                    )}
+                    {changing && (
+                      <span className="changing-rate-badge">Может меняться</span>
+                    )}
+                  </div>
+                ) : undefined
               }
             >
               {rate === null ? "По условиям" : `${nominal.format(rate)}%`}{" "}
@@ -450,18 +460,20 @@ export function PublishedDepositInformation({
                             : `${nominal.format(headlineRate(r)!)}%`}
                         </strong>
                         <small>{rateCaption(r)}</small>
-                        {rateDurationMode(r) === "cbr" && (
-                          <span
-                            className="cbr-rate-badge"
-                            title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
-                          >
-                            {formatCbrFormula(r.cbrOffset)}
-                          </span>
-                        )}
-                        {calculationRateCanChange(r, isDeposit) && (
-                          <small className="published-rate-status">
-                            <span className="changing-rate-badge">Может меняться</span>
-                          </small>
+                        {(rateDurationMode(r) === "cbr" || calculationRateCanChange(r, isDeposit)) && (
+                          <div className="deposit-rate-choice-badges">
+                            {rateDurationMode(r) === "cbr" && (
+                              <span
+                                className="cbr-rate-badge"
+                                title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                              >
+                                {formatCbrFormula(r.cbrOffset)}
+                              </span>
+                            )}
+                            {calculationRateCanChange(r, isDeposit) && (
+                              <span className="changing-rate-badge">Может меняться</span>
+                            )}
+                          </div>
                         )}
                       </span>
                     </button>

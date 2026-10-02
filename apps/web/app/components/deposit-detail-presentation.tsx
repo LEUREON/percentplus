@@ -39,7 +39,7 @@ export function SummaryItem({
       <div className="deposit-details-summary-copy">
         <span>{label}</span>
         <strong>{children}</strong>
-        {note && <small className="deposit-details-summary-note">{note}</small>}
+        {note && <div className="deposit-details-summary-note">{note}</div>}
       </div>
     </div>
   );

@@ -154,17 +154,15 @@
   overflow-wrap: anywhere;
 }
 
-.changing-rate-badge,
-.published-information .deposit-details-summary-note,
-.published-information .deposit-rate-choice-value > .published-rate-status {
+.changing-rate-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 3px 8px;
   border-radius: var(--radius-2, 8px);
-  background: var(--color-warning-surface);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border-subtle));
-  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning-surface, #fff7e8) 80%, white);
+  border: 1px solid color-mix(in srgb, var(--color-warning, #c56b00) 22%, var(--color-border-subtle));
+  color: var(--color-warning-text, #a65b13);
   font-family: var(--font-family-interface, inherit);
   font-size: 11px;
   font-weight: 600;
@@ -174,14 +172,20 @@
   vertical-align: middle;
 }
 
-.published-information .deposit-details-summary-note {
-  margin-top: 6px;
-  align-self: flex-start;
+.deposit-rate-choice-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 5px;
 }
 
-.published-information .deposit-rate-choice-value > .published-rate-status {
-  margin-top: 5px;
-  max-width: none;
+.deposit-details-rate-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .published-rate-cbr-cell {
