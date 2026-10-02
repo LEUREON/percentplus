@@ -69,7 +69,7 @@ export function periodDescription(periods: ProductRatePeriod[]): string {
       else if (p.countStartMonth)
         duration = `${lead} ${n} ${plural(p.duration, ["календарный месяц", "календарных месяца", "календарных месяцев"])} (месяц ${month} считается первым)`;
       else
-        duration = `До конца месяца ${month} и ещё ${n} ${plural(p.duration, ["полный месяц", "полных месяца", "полных месяцев"])}`;
+        duration = `До конца месяца ${month} и ещё ${n} ${plural(p.duration, ["календарный месяц", "календарных месяца", "календарных месяцев"])}`;
       return `${duration} — ${rate}.${p.bankCanChange ? " Банк может изменить эту ставку." : ""}`;
     })
     .join("\n");
@@ -194,11 +194,9 @@ export function introductoryHorizon(
         ? `${pluralNumber(n, ["месяц", "месяца", "месяцев"])} с даты открытия`
         : pluralNumber(n, ["день", "дня", "дней"]);
   const label =
-    periods.length === 2
-      ? first.unit === "calendar_months" && !first.countStartMonth
-        ? `Остаток месяца + ${n} ${units}`
-        : `${n === 1 ? "Первый" : "Первые"} ${n === 1 ? "" : `${n} `}${units}`
-      : "Приветственный период";
+    first.unit === "calendar_months" && !first.countStartMonth
+      ? `Остаток месяца + ${n} ${units}`
+      : `${n === 1 ? "Первый" : "Первые"} ${n === 1 ? "" : `${n} `}${units}`;
   return { days, label };
 }
 export function rateCanChange(row: ProductRateRow, isDeposit: boolean): boolean {

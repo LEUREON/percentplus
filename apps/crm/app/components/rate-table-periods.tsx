@@ -49,7 +49,9 @@ export function RateTablePeriods({
                 }
               >
                 <option value="days">Дней</option>
-                <option value="months">Месяцев с начала периода</option>
+                <option value="months">
+                  {i === 0 ? "Месяцев с даты открытия" : "Месяцев с начала периода"}
+                </option>
                 <option value="calendar_months">Календарных месяцев</option>
               </select>
               {p.unit === "calendar_months" && (

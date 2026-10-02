@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   pluralRu,
-  formatPeriodDurationText
+  formatPeriodDurationText,
+  introductoryHorizon
 } from "./product-editor-periods.js";
 
 describe("pluralRu", () => {
@@ -78,3 +79,45 @@ describe("formatPeriodDurationText", () => {
     expect(formatPeriodDurationText(null, "calendar_months")).toBe("— календарных месяцев");
   });
 });
+
+describe("introductoryHorizon with calendar months", () => {
+  it("generates label 'Первые 2 календарных месяца' when countStartMonth is true", () => {
+    const row = {
+      id: "promo",
+      durationMode: "periods" as const,
+      periods: [
+        { id: "1", duration: 2, unit: "calendar_months" as const, countStartMonth: true, ratePercent: 14, bankCanChange: true },
+        { id: "2", unit: "remainder" as const, duration: null, ratePercent: null, rateSource: "base" as const, bankCanChange: true }
+      ]
+    } as any;
+    const horizon = introductoryHorizon(row, false, "2026-10-02", { start: "opening" });
+    expect(horizon?.label).toBe("Первые 2 календарных месяца");
+  });
+
+  it("generates label 'Остаток месяца + 2 календарных месяца' when countStartMonth is false", () => {
+    const row = {
+      id: "promo",
+      durationMode: "periods" as const,
+      periods: [
+        { id: "1", duration: 2, unit: "calendar_months" as const, countStartMonth: false, ratePercent: 14, bankCanChange: true },
+        { id: "2", unit: "remainder" as const, duration: null, ratePercent: null, rateSource: "base" as const, bankCanChange: true }
+      ]
+    } as any;
+    const horizon = introductoryHorizon(row, false, "2026-10-02", { start: "opening" });
+    expect(horizon?.label).toBe("Остаток месяца + 2 календарных месяца");
+  });
+
+  it("generates label 'Первые 2 месяца с даты открытия' when unit is months", () => {
+    const row = {
+      id: "promo",
+      durationMode: "periods" as const,
+      periods: [
+        { id: "1", duration: 2, unit: "months" as const, countStartMonth: true, ratePercent: 14, bankCanChange: true },
+        { id: "2", unit: "remainder" as const, duration: null, ratePercent: null, rateSource: "base" as const, bankCanChange: true }
+      ]
+    } as any;
+    const horizon = introductoryHorizon(row, false, "2026-10-02", { start: "opening" });
+    expect(horizon?.label).toBe("Первые 2 месяца с даты открытия");
+  });
+});
+
