@@ -41,7 +41,7 @@ export function tableYield(
   if (durationMode(row) === "custom")
     return unavailable("Для этих условий укажите доходность вручную.");
   const periods =
-    durationMode(row) === "all"
+    durationMode(row) === "all" || durationMode(row) === "cbr"
       ? [
           {
             id: "all",
@@ -49,7 +49,7 @@ export function tableYield(
             duration: null,
             ratePercent: row.ratePercent,
             countStartMonth: true,
-            bankCanChange: false
+            bankCanChange: durationMode(row) === "cbr"
           }
         ]
       : (row.periods ?? []);

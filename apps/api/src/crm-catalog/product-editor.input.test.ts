@@ -164,6 +164,14 @@ describe("editor draft input", () => {
       periods: [period, { ...row.periods[1], rateSource: "row", sourceRowId: "other" }]
     };
     expect(parseEditorValues({ ...incomplete, rates: [linked] }).rates[0]).toEqual(linked);
+    const cbrVariant = {
+      ...row,
+      durationMode: "cbr",
+      cbrOffset: -3,
+      ratePercent: 11,
+      rateFixed: false
+    };
+    expect(parseEditorValues({ ...incomplete, rates: [cbrVariant] }).rates[0]).toEqual(cbrVariant);
     const accrualRules = {
       balance: "daily",
       dayCount: "actual",

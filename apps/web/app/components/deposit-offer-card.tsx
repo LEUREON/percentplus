@@ -11,6 +11,7 @@ import { calculateNominalIncome } from "../../lib/deposit-income";
 import { calculateEffectiveDepositRate } from "@bank-scanner/contracts/deposit-rate";
 import { formatCurrency } from "../../lib/currency";
 import { operationContent, interestContent } from "../../lib/product-detail-content";
+import { formatCbrFormula } from "@bank-scanner/contracts/product-editor-public";
 import { publishedCalculation } from "../../lib/published-deposit";
 import { BankMark, BankRating } from "./bank-mark";
 import type { CatalogFavoriteItem } from "./catalog-favorites";
@@ -276,6 +277,11 @@ export function DepositOfferCard({
       caption: (
         <>
           <span>{published?.row?.durationMode === "periods" ? "годовых сначала" : "годовых"}</span>
+          {published?.row?.durationMode === "cbr" ? (
+            <span className="cbr-rate-badge">
+              {formatCbrFormula(published.row.cbrOffset)}
+            </span>
+          ) : null}
           {changingRate ? (
             <span className="changing-rate-badge">
               Может меняться
@@ -368,6 +374,9 @@ export function DepositOfferCard({
             </span>
             {item.offer.variantName && !premium && (
               <span className="deposit-variant-badge">{item.offer.variantName}</span>
+            )}
+            {published?.row?.durationMode === "cbr" && (
+              <span className="cbr-rate-badge">{formatCbrFormula(published.row.cbrOffset)}</span>
             )}
             {premium ? (
               <span className="deposit-premium-badge">

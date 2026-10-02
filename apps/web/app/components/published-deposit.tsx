@@ -18,7 +18,8 @@ import {
   rowTitle,
   rateVariantDescription,
   earlyClosureText,
-  effectiveOpeningChannel
+  effectiveOpeningChannel,
+  formatCbrFormula
 } from "@bank-scanner/contracts/product-editor-public";
 import {
   currentOpeningDate,
@@ -274,7 +275,13 @@ export function PublishedDepositInformation({
               accent
               icon="spark"
               label="Ставка"
-              note={changing ? "Может меняться" : undefined}
+              note={
+                rateDurationMode(selected) === "cbr"
+                  ? `${formatCbrFormula(selected.cbrOffset)}${changing ? " · Может меняться" : ""}`
+                  : changing
+                    ? "Может меняться"
+                    : undefined
+              }
             >
               {rate === null ? "По условиям" : `${nominal.format(rate)}%`}{" "}
               <small>{rateCaption(selected)}</small>
@@ -443,8 +450,13 @@ export function PublishedDepositInformation({
                             : `${nominal.format(headlineRate(r)!)}%`}
                         </strong>
                         <small>{rateCaption(r)}</small>
+                        {rateDurationMode(r) === "cbr" && (
+                          <span className="cbr-rate-badge">{formatCbrFormula(r.cbrOffset)}</span>
+                        )}
                         {calculationRateCanChange(r, isDeposit) && (
-                          <small className="published-rate-status">Может меняться</small>
+                          <small className="published-rate-status">
+                            <span className="changing-rate-badge">Может меняться</span>
+                          </small>
                         )}
                       </span>
                     </button>
@@ -547,6 +559,11 @@ export function PublishedDepositInformation({
                           <td>
                             {rateDurationMode(r) === "custom" ? (
                               r.customRateDescription
+                            ) : rateDurationMode(r) === "cbr" ? (
+                              <div className="published-rate-cbr-cell">
+                                <span>{`${percentage(r.ratePercent ?? 0)}% годовых`}</span>
+                                <span className="cbr-rate-badge">{formatCbrFormula(r.cbrOffset)}</span>
+                              </div>
                             ) : rateDurationMode(r) === "all" ? (
                               `${percentage(r.ratePercent ?? 0)}% годовых`
                             ) : (

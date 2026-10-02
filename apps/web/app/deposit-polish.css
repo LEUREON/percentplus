@@ -526,6 +526,24 @@
   vertical-align: middle;
 }
 
+.cbr-rate-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: var(--radius-2, 8px);
+  background: var(--color-info-surface, #eef5ff);
+  border: 1px solid color-mix(in srgb, var(--color-info, #2563eb) 24%, var(--color-border-subtle));
+  color: var(--color-info, #1d4ed8);
+  font-family: var(--font-family-interface, inherit);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 .deposits-page .deposit-metric[data-metric="rate"] > small {
   display: flex;
   flex-direction: column;

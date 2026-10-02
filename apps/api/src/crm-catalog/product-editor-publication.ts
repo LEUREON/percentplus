@@ -70,9 +70,11 @@ export function publicationData(v: ProductEditorValues) {
     if (
       mode === "custom"
         ? !r.customRateDescription?.trim()
-        : mode === "all"
-          ? r.ratePercent === null
-          : !r.periods?.length
+        : mode === "cbr"
+          ? r.cbrOffset === null || r.cbrOffset === undefined || r.ratePercent === null
+          : mode === "all"
+            ? r.ratePercent === null
+            : !r.periods?.length
     )
       errors.push(prefix + "заполните ставку или её периоды.");
     if (mode === "periods") {

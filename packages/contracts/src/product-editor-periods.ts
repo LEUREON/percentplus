@@ -213,6 +213,7 @@ export function introductoryHorizon(
 }
 export function rateCanChange(row: ProductRateRow, isDeposit: boolean): boolean {
   const mode = row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
+  if (mode === "cbr") return true;
   if (mode !== "periods") return !(row.rateFixed ?? isDeposit);
   return (row.periods ?? []).some(
     (p) => p.bankCanChange || (!isDeposit && p.rateSource === "base")
@@ -220,6 +221,7 @@ export function rateCanChange(row: ProductRateRow, isDeposit: boolean): boolean 
 }
 export function calculationRateCanChange(row: ProductRateRow, isDeposit: boolean): boolean {
   const mode = row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
+  if (mode === "cbr") return true;
   if (mode !== "periods") return rateCanChange(row, isDeposit);
   const periods = row.periods ?? [];
   const following = periods.at(-1);

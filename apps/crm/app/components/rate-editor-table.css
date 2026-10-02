@@ -286,3 +286,54 @@
   gap: 6px;
   min-width: 0;
 }
+
+.rate-cbr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 500;
+}
+.rate-cbr-tag strong {
+  font-weight: 700;
+  color: #15803d;
+}
+.rate-cbr-tag small {
+  color: #4b5563;
+  font-size: 11px;
+}
+.rate-cbr-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.rate-cbr-preview {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #374151;
+  background: #f3f4f6;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px dashed #d1d5db;
+}
+.rate-cbr-preview strong {
+  color: #15803d;
+}
+.rate-cbr-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 600;
+}

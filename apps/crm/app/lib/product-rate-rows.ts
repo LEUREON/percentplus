@@ -130,6 +130,15 @@ export function parseRatePercent(raw: string): number | null | undefined {
   return value <= 100 ? value : undefined;
 }
 
+export function parseCbrOffset(raw: string): number | null | undefined {
+  if (raw === "") return null;
+  const trimmed = raw.trim();
+  if (trimmed === "-" || trimmed === "+") return undefined;
+  if (!/^[+-]?\d+(?:[.,]\d{0,4})?$/.test(trimmed)) return undefined;
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value >= -100 && value <= 100 ? value : undefined;
+}
+
 export function productRateRowErrors(row: ProductRateRow, isDeposit: boolean): string[] {
   const errors: string[] = row.rateMode === "periods" ? ratePeriodErrors(row.periods ?? []) : [];
   if (isDeposit) {

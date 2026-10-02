@@ -28,6 +28,16 @@ function number(v: unknown, max = Number.MAX_SAFE_INTEGER, integer = false): voi
   )
     fail();
 }
+function signedNumber(v: unknown, min = -100, max = 100): void {
+  if (
+    v !== null &&
+    (typeof v !== "number" ||
+      !Number.isFinite(v) ||
+      v < min ||
+      v > max)
+  )
+    fail();
+}
 function bool(v: unknown): void {
   if (typeof v !== "boolean") fail();
 }
@@ -88,7 +98,8 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     number(r.ratePercent, 100);
     for (const key of ["amountEnabled", "termEnabled", "channelEnabled", "rateFixed"])
       if (r[key] !== undefined) bool(r[key]);
-    if (r.durationMode !== undefined) choice(r.durationMode, ["all", "intro", "periods", "custom"]);
+    if (r.durationMode !== undefined) choice(r.durationMode, ["all", "intro", "periods", "custom", "cbr"]);
+    if (r.cbrOffset !== undefined) signedNumber(r.cbrOffset, -100, 100);
     if (r.boundsMode !== undefined) choice(r.boundsMode, ["inherit", "custom"]);
     for (const key of ["openingChannel", "checkChannel"])
       if (r[key] !== undefined) choice(r[key], ["any", "online", "branch"]);

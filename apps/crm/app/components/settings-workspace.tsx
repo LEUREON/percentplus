@@ -15,7 +15,13 @@ import { apiRequest } from "../lib/api";
 function normalizeFeatures(features?: Partial<SiteFeaturesSettings> | null): SiteFeaturesSettings {
   return {
     loginEnabled: Boolean(features?.loginEnabled ?? true),
-    consultationEnabled: Boolean(features?.consultationEnabled ?? true)
+    consultationEnabled: Boolean(features?.consultationEnabled ?? true),
+    cbrKeyRateOverride:
+      features?.cbrKeyRateOverride !== undefined &&
+      features?.cbrKeyRateOverride !== null &&
+      (features.cbrKeyRateOverride as unknown) !== ""
+        ? Number(features.cbrKeyRateOverride)
+        : null
   };
 }
 
@@ -374,6 +380,31 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                   label="Консультация"
                   onChange={(value) => updateFeatures("consultationEnabled", value)}
                 />
+              </div>
+              <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid #e5e7eb" }}>
+                <Field
+                  label="Ручная корректировка ключевой ставки ЦБ РФ, %"
+                  hint="Оставьте пустым, чтобы ставка автоматически загружалась с сайта ЦБ РФ (сейчас 14%)."
+                >
+                  <input
+                    style={{ maxWidth: "280px" }}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Автоматически (14%)"
+                    value={settings.features?.cbrKeyRateOverride ?? ""}
+                    onChange={(event) => {
+                      const raw = event.target.value.trim().replace(",", ".");
+                      if (raw === "") {
+                        updateFeatures("cbrKeyRateOverride", null);
+                      } else {
+                        const num = Number(raw);
+                        if (Number.isFinite(num) && num >= 0 && num <= 100) {
+                          updateFeatures("cbrKeyRateOverride", num);
+                        }
+                      }
+                    }}
+                  />
+                </Field>
               </div>
             </section>
           ) : activeTab === "seo" ? (

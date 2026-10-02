@@ -6,7 +6,8 @@ import type {
 } from "@bank-scanner/contracts/product-editor";
 import { productRateKind, productRateKindLabels } from "@bank-scanner/contracts/product-editor";
 import { useId, useState } from "react";
-import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
+import { CbrOffsetInput, PercentInput, WholeNumberInput } from "./product-rate-inputs";
+import { useCbrRate } from "../lib/use-cbr-rate";
 import { RateTablePeriods } from "./rate-table-periods";
 import { parseReturnPercent } from "../lib/product-rate-rows";
 import { defaultAccrualRules, newTableRow, tableRows } from "../lib/rate-table-model";
@@ -38,6 +39,7 @@ export function ProductRatesTable({
   onAccrualRulesChange?: (rules: ProductAccrualRules) => void;
 }) {
   const heading = useId();
+  const { keyRate: cbrKeyRate, asOf: cbrAsOf, isOverride: isCbrOverride } = useCbrRate();
   const entries = tableRows(rows, bankName);
   const [openConditions, setOpenConditions] = useState<string[]>([]);
   const amount = true;
@@ -63,6 +65,18 @@ export function ProductRatesTable({
     <section className="deposit-panel unified-rates" aria-labelledby={heading}>
       <div className="rate-table-toolbar">
         <h3 id={heading}>Ставки</h3>
+        <div className="rate-cbr-toolbar-info">
+          <span className="rate-cbr-tag" title="Ключевая ставка Центрального Банка РФ">
+            Ставка ЦБ: <strong>{String(cbrKeyRate).replace(".", ",")}%</strong>
+            {cbrAsOf ? (
+              <small>
+                {" "}
+                (на {new Date(`${cbrAsOf}T00:00:00Z`).toLocaleDateString("ru-RU", { timeZone: "UTC" })})
+              </small>
+            ) : null}
+            {isCbrOverride ? <small> · вручную</small> : null}
+          </span>
+        </div>
       </div>
       <fieldset disabled={disabled} className="rate-table-fieldset">
         {onAccrualRulesChange && (
@@ -394,21 +408,63 @@ export function ProductRatesTable({
                         aria-label={`Действие ставки — строка ${number}`}
                         value={mode}
                         onChange={(e) => {
-                          const m = e.target.value as "all" | "periods" | "custom";
-                          update(row.id, {
-                            durationMode: m,
-                            rateMode: m === "periods" ? "periods" : "single",
-                            periods: row.periods?.length
-                              ? row.periods
-                              : defaultPeriods({ ...row, rateFixed: row.rateFixed ?? isDeposit })
-                          });
+                          const m = e.target.value as "all" | "periods" | "custom" | "cbr";
+                          if (m === "cbr") {
+                            const offset = row.cbrOffset ?? 0;
+                            const nextRate = Math.max(0, Number((cbrKeyRate + offset).toFixed(4)));
+                            update(row.id, {
+                              durationMode: "cbr",
+                              rateMode: "single",
+                              cbrOffset: offset,
+                              ratePercent: nextRate,
+                              rateFixed: false
+                            });
+                          } else {
+                            update(row.id, {
+                              durationMode: m,
+                              rateMode: m === "periods" ? "periods" : "single",
+                              periods: row.periods?.length
+                                ? row.periods
+                                : defaultPeriods({ ...row, rateFixed: row.rateFixed ?? isDeposit }, entries)
+                            });
+                          }
                         }}
                       >
                         <option value="all">Одна ставка</option>
                         <option value="periods">По периодам</option>
+                        <option value="cbr">От ставки ЦБ</option>
                         <option value="custom">Свой расчёт</option>
                       </select>
-                      {mode !== "periods" && (
+                      {mode === "cbr" && (
+                        <div className="rate-cbr-inputs">
+                          <CbrOffsetInput
+                            label={`Смещение от ставки ЦБ — строка ${number}`}
+                            value={row.cbrOffset}
+                            onChange={(offset) => {
+                              const nextRate =
+                                offset === null
+                                  ? null
+                                  : Math.max(0, Number((cbrKeyRate + offset).toFixed(4)));
+                              update(row.id, {
+                                cbrOffset: offset,
+                                ratePercent: nextRate,
+                                rateFixed: false
+                              });
+                            }}
+                          />
+                          <div className="rate-cbr-preview" title="Расчётная процентная ставка">
+                            {row.cbrOffset !== null && row.cbrOffset !== undefined ? (
+                              <span>
+                                ЦБ {String(cbrKeyRate).replace(".", ",")}% {row.cbrOffset > 0 ? `+ ${String(row.cbrOffset).replace(".", ",")}%` : row.cbrOffset < 0 ? `− ${String(Math.abs(row.cbrOffset)).replace(".", ",")}%` : ""} = <strong>{row.ratePercent != null ? `${String(row.ratePercent).replace(".", ",")}%` : "—"}</strong>
+                              </span>
+                            ) : (
+                              <span className="rate-cell-note">Укажите смещение (напр. -3 или +1)</span>
+                            )}
+                          </div>
+                          <span className="rate-cbr-status-badge">Может меняться</span>
+                        </div>
+                      )}
+                      {mode !== "periods" && mode !== "cbr" && (
                         <>
                           {mode === "all" && (
                             <PercentInput

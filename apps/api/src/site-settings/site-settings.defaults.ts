@@ -126,5 +126,6 @@ export const defaultSiteAnalyticsSettings: SiteAnalyticsSettings = {
 import type { SiteFeaturesSettings } from "@bank-scanner/contracts/site-settings";
 export const defaultSiteFeaturesSettings: SiteFeaturesSettings = {
   loginEnabled: true,
-  consultationEnabled: true
+  consultationEnabled: true,
+  cbrKeyRateOverride: null
 };

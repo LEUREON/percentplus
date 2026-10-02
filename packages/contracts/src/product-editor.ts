@@ -46,7 +46,8 @@ export interface ProductRateRow {
   ratePercent: number | null;
   rateFixed?: boolean;
   rateMode?: "single" | "periods";
-  durationMode?: "all" | "intro" | "periods" | "custom";
+  durationMode?: "all" | "intro" | "periods" | "custom" | "cbr";
+  cbrOffset?: number | null;
   boundsMode?: "inherit" | "custom";
   amountEnabled?: boolean;
   termEnabled?: boolean;

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { parseRatePercent, parseWholeAmount } from "../lib/product-rate-rows";
+import { parseCbrOffset, parseRatePercent, parseWholeAmount } from "../lib/product-rate-rows";
 export function WholeNumberInput({
   label,
   value,
@@ -32,11 +32,13 @@ export function WholeNumberInput({
 export function PercentInput({
   label,
   value,
-  onChange
+  onChange,
+  placeholder = "15,5"
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
+  placeholder?: string;
 }) {
   const [input, setInput] = useState({
     value,
@@ -49,7 +51,7 @@ export function PercentInput({
       type="text"
       inputMode="decimal"
       aria-label={label}
-      placeholder="15,5"
+      placeholder={placeholder}
       maxLength={8}
       value={text}
       onChange={(event) => {
@@ -63,6 +65,65 @@ export function PercentInput({
         const value = parseRatePercent(text);
         if (value !== null && value !== undefined)
           setInput({ value, text: String(value).replace(".", ",") });
+      }}
+    />
+  );
+}
+
+export function CbrOffsetInput({
+  label,
+  value,
+  onChange,
+  placeholder = "-3 или +1"
+}: {
+  label: string;
+  value: number | null | undefined;
+  onChange: (value: number | null) => void;
+  placeholder?: string;
+}) {
+  const [input, setInput] = useState({
+    value: value ?? null,
+    text:
+      value === null || value === undefined
+        ? ""
+        : value > 0
+          ? `+${String(value).replace(".", ",")}`
+          : String(value).replace(".", ",")
+  });
+  const text =
+    input.value === (value ?? null)
+      ? input.text
+      : value === null || value === undefined
+        ? ""
+        : value > 0
+          ? `+${String(value).replace(".", ",")}`
+          : String(value).replace(".", ",");
+  return (
+    <input
+      type="text"
+      inputMode="text"
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={8}
+      value={text}
+      onChange={(event) => {
+        const raw = event.target.value;
+        if (raw === "-" || raw === "+") {
+          setInput({ value: null, text: raw });
+          return;
+        }
+        const val = parseCbrOffset(raw);
+        if (val === undefined && raw !== "") return;
+        setInput({ value: val ?? null, text: raw });
+        onChange(val ?? null);
+      }}
+      onBlur={() => {
+        const val = parseCbrOffset(text);
+        if (val !== null && val !== undefined) {
+          const formatted =
+            val > 0 ? `+${String(val).replace(".", ",")}` : String(val).replace(".", ",");
+          setInput({ value: val, text: formatted });
+        }
       }}
     />
   );

@@ -272,14 +272,24 @@ function features(value: unknown): import("@bank-scanner/contracts/site-settings
   if (value === undefined || value === null) {
     return {
       loginEnabled: true,
-      consultationEnabled: true
+      consultationEnabled: true,
+      cbrKeyRateOverride: null
     };
   }
   const body = record(value, "features");
-  exactKeys(body, ["loginEnabled", "consultationEnabled"], "features");
+  exactKeys(body, ["loginEnabled", "consultationEnabled", "cbrKeyRateOverride"], "features");
+  let cbrKeyRateOverride: number | null = null;
+  if (body.cbrKeyRateOverride !== undefined && body.cbrKeyRateOverride !== null && body.cbrKeyRateOverride !== "") {
+    if (typeof body.cbrKeyRateOverride === "number" && Number.isFinite(body.cbrKeyRateOverride) && body.cbrKeyRateOverride >= 0 && body.cbrKeyRateOverride <= 100) {
+      cbrKeyRateOverride = body.cbrKeyRateOverride;
+    } else {
+      fail("features.cbrKeyRateOverride must be a valid percentage between 0 and 100 or null");
+    }
+  }
   return {
     loginEnabled: typeof body.loginEnabled === "boolean" ? bool(body, "loginEnabled") : true,
-    consultationEnabled: typeof body.consultationEnabled === "boolean" ? bool(body, "consultationEnabled") : true
+    consultationEnabled: typeof body.consultationEnabled === "boolean" ? bool(body, "consultationEnabled") : true,
+    cbrKeyRateOverride
   };
 }
 

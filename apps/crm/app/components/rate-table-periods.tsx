@@ -1,5 +1,6 @@
 "use client";
 import type { ProductRatePeriod, ProductRateRow } from "@bank-scanner/contracts/product-editor";
+import { productRateKind } from "@bank-scanner/contracts/product-editor";
 import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
 export function RateTablePeriods({
   row,
@@ -15,6 +16,12 @@ export function RateTablePeriods({
   onChange: (patch: Partial<ProductRateRow>) => void;
 }) {
   const periods = row.periods ?? [];
+  const baseCandidates = rows.filter(
+    (r) => r.id !== row.id && productRateKind(r) === "base"
+  );
+  const baseRow = baseCandidates[0];
+  const hasBaseRow = !!baseRow;
+  const baseRateValue = baseRow?.ratePercent;
   const update = (id: string, patch: Partial<ProductRatePeriod>) =>
     onChange({ periods: periods.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   return (
@@ -60,19 +67,31 @@ export function RateTablePeriods({
           <select
             aria-label={`Источник ставки периода ${i + 1} — строка ${number}`}
             value={
-              p.rateSource === "row" ? `row:${p.sourceRowId ?? ""}` : (p.rateSource ?? "fixed")
+              p.rateSource === "row"
+                ? `row:${p.sourceRowId ?? ""}`
+                : p.rateSource === "base" && !hasBaseRow
+                  ? "fixed"
+                  : (p.rateSource ?? "fixed")
             }
-            onChange={(e) =>
-              update(
-                p.id,
-                e.target.value.startsWith("row:")
-                  ? { rateSource: "row", sourceRowId: e.target.value.slice(4) }
-                  : { rateSource: e.target.value as "base" | "fixed" }
-              )
-            }
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val.startsWith("row:")) {
+                update(p.id, { rateSource: "row", sourceRowId: val.slice(4) });
+              } else if (val === "base") {
+                update(p.id, { rateSource: "base" });
+              } else {
+                update(p.id, { rateSource: "fixed" });
+              }
+            }}
           >
-            <option value="base">Базовая ставка</option>
-            <option value="fixed">Указать процент</option>
+            <option value="fixed">
+              {p.unit === "remainder" ? "Указать базовую ставку" : "Указать процент"}
+            </option>
+            <option value="base">
+              {hasBaseRow
+                ? `Из базовой строки${baseRateValue !== null && baseRateValue !== undefined ? ` (${baseRateValue}%)` : ""}`
+                : "Из базовой строки (связать с другой строкой)"}
+            </option>
             {p.rateSource === "row" && !rows.some((r) => r.id === p.sourceRowId) && (
               <option value={`row:${p.sourceRowId ?? ""}`}>Строка удалена — выберите другую</option>
             )}
@@ -91,11 +110,21 @@ export function RateTablePeriods({
               <PercentInput
                 label={`Процент периода ${i + 1} — строка ${number}`}
                 value={p.ratePercent}
+                placeholder={p.unit === "remainder" ? "Базовая ставка" : "15,5"}
                 onChange={(ratePercent) => update(p.id, { ratePercent })}
+              />
+            ) : p.rateSource === "base" && !hasBaseRow ? (
+              <PercentInput
+                label={`Процент периода ${i + 1} — строка ${number}`}
+                value={p.ratePercent}
+                placeholder="Базовая ставка"
+                onChange={(ratePercent) => update(p.id, { ratePercent, rateSource: "fixed" })}
               />
             ) : (
               <span className="rate-cell-note">
-                {p.rateSource === "base" ? "Из базовой строки" : "Из выбранной строки"}
+                {p.rateSource === "base"
+                  ? `Из базовой строки${baseRateValue !== null && baseRateValue !== undefined ? ` (${baseRateValue}%)` : ""}`
+                  : "Из выбранной строки"}
               </span>
             )}
             <select

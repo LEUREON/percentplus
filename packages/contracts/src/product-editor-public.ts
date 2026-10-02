@@ -14,9 +14,17 @@ export const rateDurationMode = (row: ProductRateRow) =>
 export function headlineRate(row: ProductRateRow): number | null {
   return rateDurationMode(row) === "custom"
     ? null
-    : rateDurationMode(row) === "all"
+    : (rateDurationMode(row) === "all" || rateDurationMode(row) === "cbr")
       ? row.ratePercent
       : (row.periods?.[0]?.ratePercent ?? null);
+}
+export function formatCbrFormula(offset: number | null | undefined): string {
+  if (offset === null || offset === undefined) return "По ставке ЦБ";
+  if (offset === 0) return "Ставка ЦБ";
+  const sign = offset > 0 ? "+" : "−";
+  const abs = Math.abs(offset);
+  const formatted = String(abs).replace(".", ",");
+  return `ЦБ ${sign} ${formatted}%`;
 }
 export function rowTitle(row: ProductRateRow): string {
   return row.variantName?.trim() || row.customTitle || row.titles[row.rateKind] || "Основная";

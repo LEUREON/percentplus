@@ -3,6 +3,7 @@ import type {
   ProductRateRow,
   ProductRateTier
 } from "@bank-scanner/contracts/product-editor";
+import { formatCbrFormula } from "@bank-scanner/contracts/product-editor-public";
 import { emptyProductRateRow } from "./product-rate-rows";
 import { periodDescription, ratePeriodErrors } from "./product-rate-periods";
 
@@ -41,7 +42,11 @@ export function newSpecialRate(id: string): ProductRateRow {
     durationMode: "all"
   };
 }
-export function defaultPeriods(row: ProductRateRow): ProductRatePeriod[] {
+export function defaultPeriods(
+  row: ProductRateRow,
+  allRows?: ProductRateRow[]
+): ProductRatePeriod[] {
+  const hasBase = allRows?.some((r) => r.id !== row.id && (r.rateKind === "base" || !r.rateKind));
   return [
     {
       id: `${row.id}-intro`,
@@ -56,7 +61,7 @@ export function defaultPeriods(row: ProductRateRow): ProductRatePeriod[] {
       unit: "remainder",
       duration: null,
       ratePercent: null,
-      rateSource: "base",
+      rateSource: allRows ? (hasBase ? "base" : "fixed") : "base",
       countStartMonth: true,
       bankCanChange: true
     }
@@ -94,6 +99,10 @@ export function variantSummary(row: ProductRateRow, base: ProductRateRow[]): str
   const tiered = !inheritsBounds(row) && (row.tiers?.length ?? 0) > 0;
   if (durationMode(row) === "all" && tiered)
     return "Ставка на всё время размещения — по таблице сумм, сроков и способов открытия.";
+  if (durationMode(row) === "cbr")
+    return row.ratePercent === null
+      ? "Укажите смещение от ставки ЦБ."
+      : `${formatCbrFormula(row.cbrOffset)} (${String(row.ratePercent).replace(".", ",")}%) годовых.`;
   if (durationMode(row) === "all")
     return row.ratePercent === null
       ? "Укажите ставку."

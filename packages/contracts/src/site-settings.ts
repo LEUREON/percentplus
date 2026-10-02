@@ -67,6 +67,7 @@ export interface SiteAnalyticsSettings {
 export interface SiteFeaturesSettings {
   loginEnabled: boolean;
   consultationEnabled: boolean;
+  cbrKeyRateOverride?: number | null;
 }
 
 export interface SiteSettings {

@@ -22,6 +22,7 @@ test-results/
 .local/
 *.dump
 *.sql.gz
+/dump.sql
 
 # Local backups, screenshots and temporary work (never publish)
 /tmp/
