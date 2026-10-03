@@ -54,6 +54,7 @@ CMD ["node", "server.js"]
 
 FROM packages AS crm-build
 ENV NEXT_PUBLIC_API_BASE_URL=/api/v1
+ENV NEXT_PUBLIC_SITE_URL=https://procentplus.ru
 ENV API_INTERNAL_URL=http://127.0.0.1:9/api/v1
 ENV NODE_OPTIONS=--max-old-space-size=2048
 RUN pnpm --filter @bank-scanner/crm build

@@ -1,7 +1,10 @@
+const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
+const webInternalUrl = process.env.WEB_INTERNAL_URL ?? "http://127.0.0.1:3000";
+
 export async function GET(): Promise<Response> {
   let overrideRate: number | null = null;
   try {
-    const settingsRes = await fetch("http://127.0.0.1:4000/api/v1/site-settings/public", {
+    const settingsRes = await fetch(`${apiInternalUrl}/site-settings/public`, {
       next: { revalidate: 60 },
       signal: AbortSignal.timeout(2000)
     });
@@ -18,7 +21,7 @@ export async function GET(): Promise<Response> {
 
   let marketData: { keyRate?: { asOf: string; value: number } | null } | null = null;
   try {
-    const webRes = await fetch("http://127.0.0.1:3000/api/market-rates", {
+    const webRes = await fetch(`${webInternalUrl}/api/market-rates`, {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(2000)
     });

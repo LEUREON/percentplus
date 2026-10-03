@@ -18,6 +18,7 @@ import { ProductDraftQueue } from "../lib/product-draft-queue";
 import { tableRows } from "../lib/rate-table-model";
 import { apiRequest, ApiRequestError } from "../lib/api";
 import { safeRandomUUID } from "../lib/safe-uuid";
+import { getPublicSiteOrigin } from "../lib/site-url";
 import "./product-editor.css";
 
 interface Backup {
@@ -344,10 +345,7 @@ export function ProductEditor({
     !queueState.dirty
   );
   const publicHref = record?.offerPublicId
-    ? new URL(
-        productModalPath(record.offerPublicId),
-        process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000"
-      ).href
+    ? new URL(productModalPath(record.offerPublicId), getPublicSiteOrigin()).href
     : null;
   function openConfirm(kind: "archived" | "deleted") {
     setActionError(null);
