@@ -68,6 +68,7 @@ export interface SiteFeaturesSettings {
   loginEnabled: boolean;
   consultationEnabled: boolean;
   cbrKeyRateOverride?: number | null;
+  depositTaxFreeLimitOverride?: number | null;
 }
 
 export interface SiteSettings {

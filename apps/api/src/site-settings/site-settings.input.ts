@@ -273,11 +273,12 @@ function features(value: unknown): import("@bank-scanner/contracts/site-settings
     return {
       loginEnabled: true,
       consultationEnabled: true,
-      cbrKeyRateOverride: null
+      cbrKeyRateOverride: null,
+      depositTaxFreeLimitOverride: null
     };
   }
   const body = record(value, "features");
-  exactKeys(body, ["loginEnabled", "consultationEnabled", "cbrKeyRateOverride"], "features");
+  exactKeys(body, ["loginEnabled", "consultationEnabled", "cbrKeyRateOverride", "depositTaxFreeLimitOverride"], "features");
   let cbrKeyRateOverride: number | null = null;
   if (body.cbrKeyRateOverride !== undefined && body.cbrKeyRateOverride !== null && body.cbrKeyRateOverride !== "") {
     if (typeof body.cbrKeyRateOverride === "number" && Number.isFinite(body.cbrKeyRateOverride) && body.cbrKeyRateOverride >= 0 && body.cbrKeyRateOverride <= 100) {
@@ -286,10 +287,19 @@ function features(value: unknown): import("@bank-scanner/contracts/site-settings
       invalid("features.cbrKeyRateOverride must be a valid percentage between 0 and 100 or null");
     }
   }
+  let depositTaxFreeLimitOverride: number | null = null;
+  if (body.depositTaxFreeLimitOverride !== undefined && body.depositTaxFreeLimitOverride !== null && body.depositTaxFreeLimitOverride !== "") {
+    if (typeof body.depositTaxFreeLimitOverride === "number" && Number.isFinite(body.depositTaxFreeLimitOverride) && body.depositTaxFreeLimitOverride >= 0) {
+      depositTaxFreeLimitOverride = Math.round(body.depositTaxFreeLimitOverride);
+    } else {
+      invalid("features.depositTaxFreeLimitOverride must be a valid non-negative number or null");
+    }
+  }
   return {
     loginEnabled: typeof body.loginEnabled === "boolean" ? bool(body, "loginEnabled") : true,
     consultationEnabled: typeof body.consultationEnabled === "boolean" ? bool(body, "consultationEnabled") : true,
-    cbrKeyRateOverride
+    cbrKeyRateOverride,
+    depositTaxFreeLimitOverride
   };
 }
 

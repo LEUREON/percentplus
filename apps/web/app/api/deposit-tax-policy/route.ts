@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseAnnualTaxFreeLimit, type DepositTaxPolicy } from "../../../lib/deposit-tax-policy";
+import { getPublicSiteSettings } from "../../../lib/site-settings";
 
 export async function GET(request: Request) {
   const now = new Date();
@@ -18,6 +19,22 @@ export async function GET(request: Request) {
       ? `31.12.${referenceYear}`
       : `${asOf.slice(8, 10)}.${asOf.slice(5, 7)}.${referenceYear}`
   );
+
+  const siteSettings = await getPublicSiteSettings();
+  const manualTaxFreeLimit = siteSettings.features?.depositTaxFreeLimitOverride;
+  if (typeof manualTaxFreeLimit === "number" && manualTaxFreeLimit >= 0) {
+    const policy: DepositTaxPolicy = {
+      taxYear,
+      referenceYear,
+      taxFreeLimit: manualTaxFreeLimit,
+      isFinal: true,
+      source: "manual"
+    };
+    return NextResponse.json(policy, {
+      headers: { "cache-control": "no-store, no-cache, must-revalidate" }
+    });
+  }
+
   const policy: DepositTaxPolicy = {
     taxYear,
     referenceYear,
@@ -35,7 +52,16 @@ export async function GET(request: Request) {
   } catch {
     // Missing source data must never turn into a zero-tax promise.
   }
+
+  if (
+    policy.taxFreeLimit === null &&
+    typeof siteSettings.features?.cbrKeyRateOverride === "number" &&
+    siteSettings.features.cbrKeyRateOverride > 0
+  ) {
+    policy.taxFreeLimit = Math.round((1_000_000 * siteSettings.features.cbrKeyRateOverride) / 100);
+  }
+
   return NextResponse.json(policy, {
-    headers: { "cache-control": "public, s-maxage=3600, stale-while-revalidate=3600" }
+    headers: { "cache-control": "public, s-maxage=60, stale-while-revalidate=120" }
   });
 }

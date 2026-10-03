@@ -131,7 +131,9 @@ const fallbackAnalytics: SiteAnalyticsSettings = {
 
 const fallbackFeaturesSettings = {
   loginEnabled: true,
-  consultationEnabled: true
+  consultationEnabled: true,
+  cbrKeyRateOverride: null,
+  depositTaxFreeLimitOverride: null
 };
 
 export const fallbackSiteSettings: PublicSiteSettings = {

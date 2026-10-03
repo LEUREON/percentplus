@@ -21,6 +21,12 @@ function normalizeFeatures(features?: Partial<SiteFeaturesSettings> | null): Sit
       features?.cbrKeyRateOverride !== null &&
       (features.cbrKeyRateOverride as unknown) !== ""
         ? Number(features.cbrKeyRateOverride)
+        : null,
+    depositTaxFreeLimitOverride:
+      features?.depositTaxFreeLimitOverride !== undefined &&
+      features?.depositTaxFreeLimitOverride !== null &&
+      (features.depositTaxFreeLimitOverride as unknown) !== ""
+        ? Number(features.depositTaxFreeLimitOverride)
         : null
   };
 }
@@ -381,7 +387,7 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                   onChange={(value) => updateFeatures("consultationEnabled", value)}
                 />
               </div>
-              <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid #e5e7eb" }}>
+              <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1px solid #e5e7eb", display: "grid", gap: "20px" }}>
                 <Field
                   label="Ручная корректировка ключевой ставки ЦБ РФ, %"
                   hint="Оставьте пустым, чтобы ставка автоматически загружалась с сайта ЦБ РФ (сейчас 14%)."
@@ -400,6 +406,35 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                         const num = Number(raw);
                         if (Number.isFinite(num) && num >= 0 && num <= 100) {
                           updateFeatures("cbrKeyRateOverride", num);
+                        }
+                      }
+                    }}
+                  />
+                </Field>
+
+                <Field
+                  label="Необлагаемый доход по вкладам (лимит), ₽"
+                  hint="Оставьте пустым для автоматического расчёта по ставке ЦБ РФ (макс. ставка ЦБ × 1 000 000 ₽). Например: 210 000"
+                >
+                  <input
+                    style={{ maxWidth: "280px" }}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Автоматически по ставке ЦБ"
+                    value={
+                      settings.features?.depositTaxFreeLimitOverride !== null &&
+                      settings.features?.depositTaxFreeLimitOverride !== undefined
+                        ? settings.features.depositTaxFreeLimitOverride
+                        : ""
+                    }
+                    onChange={(event) => {
+                      const raw = event.target.value.trim().replace(/\s+/g, "").replace(",", ".");
+                      if (raw === "") {
+                        updateFeatures("depositTaxFreeLimitOverride", null);
+                      } else {
+                        const num = Number(raw);
+                        if (Number.isFinite(num) && num >= 0) {
+                          updateFeatures("depositTaxFreeLimitOverride", Math.round(num));
                         }
                       }
                     }}

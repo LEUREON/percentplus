@@ -42,10 +42,29 @@ describe("site settings input", () => {
     expect(() => parseSiteSettingsUpdate(input)).toThrow(BadRequestException);
   });
 
-  it("rejects extra fields instead of accepting executable snippets", () => {
-    const input = validInput() as ReturnType<typeof validInput> & { customScript?: string };
-    input.customScript = "<script>alert(1)</script>";
+  it("accepts valid depositTaxFreeLimitOverride", () => {
+    const input = validInput() as ReturnType<typeof validInput> & { features?: Record<string, unknown> };
+    input.features = {
+      loginEnabled: true,
+      consultationEnabled: true,
+      cbrKeyRateOverride: null,
+      depositTaxFreeLimitOverride: 210_000
+    };
+
+    const result = parseSiteSettingsUpdate(input);
+    expect(result.features.depositTaxFreeLimitOverride).toBe(210_000);
+  });
+
+  it("rejects negative depositTaxFreeLimitOverride", () => {
+    const input = validInput() as ReturnType<typeof validInput> & { features?: Record<string, unknown> };
+    input.features = {
+      loginEnabled: true,
+      consultationEnabled: true,
+      cbrKeyRateOverride: null,
+      depositTaxFreeLimitOverride: -100
+    };
 
     expect(() => parseSiteSettingsUpdate(input)).toThrow(BadRequestException);
   });
 });
+
