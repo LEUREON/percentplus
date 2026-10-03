@@ -17,6 +17,7 @@ import {
 import { ProductDraftQueue } from "../lib/product-draft-queue";
 import { tableRows } from "../lib/rate-table-model";
 import { apiRequest, ApiRequestError } from "../lib/api";
+import { safeRandomUUID } from "../lib/safe-uuid";
 import "./product-editor.css";
 
 interface Backup {
@@ -61,7 +62,7 @@ export function ProductEditor({
       /* Server and restricted storage have no backup. */
     }
     return {
-      publicId: draft?.publicId ?? backup?.publicId ?? crypto.randomUUID(),
+      publicId: draft?.publicId ?? backup?.publicId ?? safeRandomUUID(),
       values: normalizeProductEditorValues(
         backup?.values ?? draft?.values ?? initialProductEditorValues(product, version)
       ),

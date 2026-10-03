@@ -18,6 +18,7 @@ import {
 } from "@bank-scanner/contracts/product-editor-periods";
 import { tableYield } from "../lib/rate-table-calculation";
 import { defaultPeriods, durationMode } from "../lib/product-rate-variants";
+import { safeRandomUUID } from "../lib/safe-uuid";
 import "./rate-editor-table.css";
 export function ProductRatesTable({
   currencyCode,
@@ -55,7 +56,7 @@ export function ProductRatesTable({
     onRowsChange([
       ...entries,
       {
-        ...newTableRow(crypto.randomUUID(), isDeposit),
+        ...newTableRow(safeRandomUUID(), isDeposit),
         amountEnabled: entries.length ? amount : true,
         channelEnabled: entries.length ? channel : true,
         parameters: parameters.map((p) => ({ ...p, value: "" }))
@@ -576,7 +577,7 @@ export function ProductRatesTable({
                         title="Копировать"
                         disabled={entries.length >= 200}
                         onClick={() => {
-                          const copy = { ...structuredClone(row), id: crypto.randomUUID() };
+                          const copy = { ...structuredClone(row), id: safeRandomUUID() };
                           const next = [...entries];
                           next.splice(index + 1, 0, copy);
                           onRowsChange(next);

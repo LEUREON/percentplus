@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import type { ProductConditionsValue } from "@bank-scanner/contracts/product-editor";
+import { safeRandomUUID } from "../lib/safe-uuid";
 import "./product-conditions.css";
 
 export function ProductConditions({
@@ -15,7 +16,7 @@ export function ProductConditions({
 }) {
   const group = useId();
   const emptyItem = (): ProductConditionsValue["items"][number] => ({
-    id: crypto.randomUUID(),
+    id: safeRandomUUID(),
     title: "",
     description: "",
     buttonLabel: "",

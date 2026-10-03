@@ -9,6 +9,7 @@ import {
   periodDatePreview,
   periodDescription
 } from "../lib/product-rate-periods";
+import { safeRandomUUID } from "../lib/safe-uuid";
 import "./product-rate-periods.css";
 
 type Props = {
@@ -19,7 +20,7 @@ type Props = {
   hideExtras?: boolean;
 };
 const newPeriod = (unit: ProductRatePeriod["unit"]): ProductRatePeriod => ({
-  id: crypto.randomUUID(),
+  id: safeRandomUUID(),
   unit,
   duration: null,
   ratePercent: null,

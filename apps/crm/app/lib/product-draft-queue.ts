@@ -1,4 +1,5 @@
 import type { CrmProductDraft, ProductEditorValues } from "@bank-scanner/contracts/product-editor";
+import { safeRandomUUID } from "./safe-uuid";
 export interface DraftWrite {
   values: ProductEditorValues;
   revision: string | null;
@@ -17,7 +18,7 @@ export class ProductDraftQueue {
     private origin: string | null,
     private write: (input: DraftWrite) => Promise<CrmProductDraft>,
     private changed: () => void,
-    private uuid: () => string = () => crypto.randomUUID()
+    private uuid: () => string = () => safeRandomUUID()
   ) {
     this.saved = saved;
   }

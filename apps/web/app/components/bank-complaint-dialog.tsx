@@ -4,13 +4,13 @@ import { useState, useTransition, type FormEvent } from "react";
 import type { BankComplaintAcceptedResponse } from "@bank-scanner/contracts/complaints";
 
 import { PublicApiError, publicApiRequest } from "../../lib/customer-api";
+import { safeRandomUUID } from "../../lib/safe-uuid";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
 function idempotencyKey(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}-bank-complaint`;
+  return safeRandomUUID();
 }
 
 export function BankComplaintDialog({

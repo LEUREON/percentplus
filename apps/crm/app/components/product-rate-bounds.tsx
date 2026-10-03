@@ -2,6 +2,7 @@
 import type { ProductRateRow, ProductRateTier } from "@bank-scanner/contracts/product-editor";
 import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
 import { dimensions, durationMode, rowTier, type Dimensions } from "../lib/product-rate-variants";
+import { safeRandomUUID } from "../lib/safe-uuid";
 
 export function RateDimensions({
   value,
@@ -181,7 +182,7 @@ export function CustomRateBounds({
                 ...(row.tiers ?? []),
                 {
                   ...rowTier(row),
-                  id: crypto.randomUUID(),
+                  id: safeRandomUUID(),
                   amountFrom: null,
                   amountTo: null,
                   termFromDays: null,

@@ -2,6 +2,7 @@
 import type { ProductRatePeriod, ProductRateRow } from "@bank-scanner/contracts/product-editor";
 import { productRateKind } from "@bank-scanner/contracts/product-editor";
 import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
+import { safeRandomUUID } from "../lib/safe-uuid";
 export function RateTablePeriods({
   row,
   rows,
@@ -156,7 +157,7 @@ export function RateTablePeriods({
         onClick={() => {
           const next = [...periods];
           next.splice(Math.max(0, next.length - 1), 0, {
-            id: crypto.randomUUID(),
+            id: safeRandomUUID(),
             unit: "months",
             duration: null,
             ratePercent: null,

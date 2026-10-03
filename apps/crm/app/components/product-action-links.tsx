@@ -5,6 +5,7 @@ import {
   visibleProductActionLinks,
   type ProductActionLink
 } from "@bank-scanner/contracts/product-editor";
+import { safeRandomUUID } from "../lib/safe-uuid";
 import "./product-payment-fields.css";
 
 export function ProductActionLinks({
@@ -85,7 +86,7 @@ export function ProductActionLinks({
               onChange([
                 ...value,
                 {
-                  id: crypto.randomUUID(),
+                  id: safeRandomUUID(),
                   label: value.length ? "" : "На сайт банка",
                   url: "",
                   showOnCard: value.length === 0

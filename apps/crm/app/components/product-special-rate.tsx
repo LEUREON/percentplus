@@ -14,6 +14,7 @@ import {
   variantSummary
 } from "../lib/product-rate-variants";
 import { illustrativeOpeningDate, periodDatePreview } from "../lib/product-rate-periods";
+import { safeRandomUUID } from "../lib/safe-uuid";
 export function RateSiteText({
   row,
   base,
@@ -220,7 +221,7 @@ export function SpecialRate({
                         { ...first, ratePercent: row.ratePercent },
                         {
                           ...first,
-                          id: crypto.randomUUID(),
+                          id: safeRandomUUID(),
                           duration: null,
                           ratePercent: null,
                           rateSource: "fixed"

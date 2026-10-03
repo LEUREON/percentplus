@@ -9,6 +9,7 @@ import type {
 } from "@bank-scanner/contracts/consultations";
 
 import { PublicApiError, publicApiRequest } from "../../lib/customer-api";
+import { safeRandomUUID } from "../../lib/safe-uuid";
 import { CheckIcon } from "./check-icon";
 import { SiteSelect } from "./site-select";
 import { SystemIcon } from "./system-icon";
@@ -237,7 +238,7 @@ export function ConsultationRequestForm({
             topics,
             ...(Object.values(utm).some((value) => value !== undefined) ? { utm } : {})
           }),
-          headers: { "idempotency-key": `consultation-${crypto.randomUUID()}` },
+          headers: { "idempotency-key": `consultation-${safeRandomUUID()}` },
           method: "POST"
         }
       );
