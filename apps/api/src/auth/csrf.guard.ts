@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { parseApiEnvironment } from "@bank-scanner/config/runtime";
 
 import { constantTimeHashEquals } from "./auth-crypto.js";
+import { isAllowedOrigin } from "./origin-utils.js";
 import type { CrmAuthenticatedRequest } from "./auth.types.js";
 
 @Injectable()
@@ -23,14 +24,14 @@ export class CsrfGuard implements CanActivate {
     if (!origin && request.headers.referer) {
       try {
         origin = new URL(request.headers.referer).origin;
-      } catch (e) {
+      } catch {
         // ignore invalid referer
       }
     }
     const csrfToken = request.headers["x-csrf-token"];
     const expectedHash = request.crmAuth?.csrfTokenHash;
 
-    if (origin !== this.allowedOrigin && origin !== "http://localhost:3001") {
+    if (!isAllowedOrigin(origin, this.allowedOrigin)) {
       console.error(`CSRF failed: origin mismatch. Expected ${this.allowedOrigin}, got ${origin}`);
       throw new ForbiddenException("The CSRF check failed: " + origin);
     }

@@ -10,18 +10,7 @@ import { parseApiEnvironment } from "@bank-scanner/config/runtime";
 import { AppModule } from "./app.module.js";
 import { trustedProxyAddresses } from "./trusted-proxy.js";
 
-function localOriginAliases(origin: string): string[] {
-  const url = new URL(origin);
-
-  if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
-    return [origin];
-  }
-
-  const alias = new URL(origin);
-  alias.hostname = url.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1";
-
-  return [origin, alias.origin];
-}
+import { isAllowedOrigin } from "./auth/origin-utils.js";
 
 async function bootstrap(): Promise<void> {
   const adapter = new FastifyAdapter({
@@ -62,17 +51,26 @@ async function bootstrap(): Promise<void> {
     PUBLIC_SITE_ORIGIN: configService.get<string>("PUBLIC_SITE_ORIGIN")
   });
 
-  const allowedOrigins = [
-    ...new Set([
-      ...localOriginAliases(environment.CRM_ORIGIN),
-      ...localOriginAliases(environment.PUBLIC_SITE_ORIGIN)
-    ])
-  ];
-
   app.enableCors({
     credentials: true,
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    origin: allowedOrigins
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow: boolean) => void
+    ) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (
+        isAllowedOrigin(origin, environment.CRM_ORIGIN) ||
+        isAllowedOrigin(origin, environment.PUBLIC_SITE_ORIGIN)
+      ) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    }
   });
 
   await app.listen({
