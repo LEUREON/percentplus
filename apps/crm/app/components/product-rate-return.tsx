@@ -9,6 +9,7 @@ import {
   productRateCalculationDays,
   type ProductRateRow
 } from "../lib/product-rate-rows";
+import { CrmSelect } from "./crm-select";
 
 export function ProductRateReturn({
   row,
@@ -123,7 +124,8 @@ export function ProductRateReturn({
             {row.includeCapitalization && (
               <label>
                 <span>Как часто добавляют проценты</span>
-                <select
+                <CrmSelect
+                  block
                   aria-label={`Периодичность капитализации — ставка ${number}`}
                   value={row.capitalizationFrequency ?? "monthly"}
                   onChange={(event) =>
@@ -137,7 +139,7 @@ export function ProductRateReturn({
                   <option value="quarterly">Ежеквартально</option>
                   <option value="annually">Ежегодно</option>
                   <option value="daily">Ежедневно</option>
-                </select>
+                </CrmSelect>
               </label>
             )}
             {!isDeposit && !hideTerm && (

@@ -3,6 +3,7 @@ import type { ProductRateRow, ProductRateTier } from "@bank-scanner/contracts/pr
 import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
 import { dimensions, durationMode, rowTier, type Dimensions } from "../lib/product-rate-variants";
 import { safeRandomUUID } from "../lib/safe-uuid";
+import { CrmSelect } from "./crm-select";
 
 export function RateDimensions({
   value,
@@ -96,7 +97,8 @@ export function RateTierFields({
       {dims.channel && (
         <label>
           <span>Способ открытия</span>
-          <select
+          <CrmSelect
+            block
             aria-label={`Способ открытия — ${label}`}
             value={tier.openingChannel}
             onChange={(e) =>
@@ -106,7 +108,7 @@ export function RateTierFields({
             <option value="any">Любым способом</option>
             <option value="online">Онлайн</option>
             <option value="branch">В отделении</option>
-          </select>
+          </CrmSelect>
         </label>
       )}
       {showRate && (

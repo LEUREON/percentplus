@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { CrmSelect } from "./crm-select";
 import styles from "./product-currency-picker.module.css";
 
 const currencies = [
@@ -48,7 +49,7 @@ export function ProductCurrencyPicker({ value, onChange }: {
           + Другая валюта
         </button>
       </div>
-      <select id={id} value={value} onChange={(event) => {
+      <CrmSelect id={id} block value={value} onChange={(event) => {
         onChange(event.target.value);
         setExpanded(false);
         setError("");
@@ -59,7 +60,7 @@ export function ProductCurrencyPicker({ value, onChange }: {
         {!currencies.some(([currency]) => currency === value) && (
           <option value={value}>{value}</option>
         )}
-      </select>
+      </CrmSelect>
       {expanded && (
         <div className={styles.custom} id={`${id}-custom`}>
           <label htmlFor={`${id}-code`}>Код валюты</label>

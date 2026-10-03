@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProductInterestPayment } from "@bank-scanner/contracts/product-editor";
+import { CrmSelect } from "./crm-select";
 import "./product-payment-fields.css";
 
 const currencies = [
@@ -25,7 +26,8 @@ export function ProductCurrency({
     <fieldset className="deposit-product-type product-payment-fields" disabled={disabled}>
       <legend>Валюта</legend>
       <div className="product-payment-body">
-        <select
+        <CrmSelect
+          block
           aria-label="Валюта продукта"
           value={known ? value : "other"}
           onChange={(event) => onChange(event.target.value === "other" ? "" : event.target.value)}
@@ -36,7 +38,7 @@ export function ProductCurrency({
             </option>
           ))}
           <option value="other">Другая валюта</option>
-        </select>
+        </CrmSelect>
         {!known && (
           <label className="deposit-field">
             <span>Код валюты</span>
@@ -70,7 +72,8 @@ export function ProductInterestFields({
       <fieldset className="deposit-product-type product-payment-fields" disabled={disabled}>
         <legend>Когда выплачиваются проценты</legend>
         <div className="product-payment-body">
-          <select
+          <CrmSelect
+            block
             aria-label="Когда выплачиваются проценты"
             value={value.frequency}
             onChange={(event) =>
@@ -87,7 +90,7 @@ export function ProductInterestFields({
             <option value="annually">Ежегодно</option>
             <option value="daily">Ежедневно</option>
             <option value="custom">Свой вариант</option>
-          </select>
+          </CrmSelect>
           <label className="deposit-field">
             <span>
               {value.frequency === "custom" ? "Описание выплаты" : "Уточнение (необязательно)"}
@@ -105,7 +108,8 @@ export function ProductInterestFields({
       <fieldset className="deposit-product-type product-payment-fields" disabled={disabled}>
         <legend>Куда поступают проценты</legend>
         <div className="product-payment-body">
-          <select
+          <CrmSelect
+            block
             aria-label="Куда поступают проценты"
             value={value.destination}
             onChange={(event) =>
@@ -120,7 +124,7 @@ export function ProductInterestFields({
             <option value="capitalize">Добавляются к сумме вклада или счёта (капитализация)</option>
             <option value="choice">На выбор клиента</option>
             <option value="custom">Свой вариант</option>
-          </select>
+          </CrmSelect>
           <label className="deposit-field">
             <span>
               {value.destination === "custom" ? "Описание зачисления" : "Уточнение (необязательно)"}

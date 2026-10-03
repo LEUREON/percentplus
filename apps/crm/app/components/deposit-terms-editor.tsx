@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import { depositTermLabels, depositTermBooleanLabels, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import { CrmSelect } from "./crm-select";
 
 export function DepositTermsEditor({ value, onChange, savings }: {
   value: DepositTerms; onChange: (value: DepositTerms) => void; savings: boolean;
@@ -14,12 +15,31 @@ export function DepositTermsEditor({ value, onChange, savings }: {
   ];
   return <>
     <div className="catalog-form-grid">
-      <label>Модель ставки<select value={value.rateModel} onChange={e => field("rateModel", e.target.value as DepositTerms["rateModel"])}>
-        <option value="fixed">Фиксированная ставка</option><option value="stepped">Меняется по периодам</option><option value="indexed">Привязана к индексу / ключевой ставке</option>
-      </select></label>
-      {savings && <label>Начисление процентов на остаток<select value={value.balanceBasis} onChange={e => field("balanceBasis", e.target.value as DepositTerms["balanceBasis"])}>
-        <option value="unknown">Выберите механизм</option><option value="daily">Ежедневный остаток</option><option value="minimum_monthly">Минимальный за месяц</option><option value="average_monthly">Среднемесячный</option>
-      </select></label>}
+      <label>Модель ставки
+        <CrmSelect
+          block
+          value={value.rateModel}
+          onChange={e => field("rateModel", e.target.value as DepositTerms["rateModel"])}
+        >
+          <option value="fixed">Фиксированная ставка</option>
+          <option value="stepped">Меняется по периодам</option>
+          <option value="indexed">Привязана к индексу / ключевой ставке</option>
+        </CrmSelect>
+      </label>
+      {savings && (
+        <label>Начисление процентов на остаток
+          <CrmSelect
+            block
+            value={value.balanceBasis}
+            onChange={e => field("balanceBasis", e.target.value as DepositTerms["balanceBasis"])}
+          >
+            <option value="unknown">Выберите механизм</option>
+            <option value="daily">Ежедневный остаток</option>
+            <option value="minimum_monthly">Минимальный за месяц</option>
+            <option value="average_monthly">Среднемесячный</option>
+          </CrmSelect>
+        </label>
+      )}
     </div>
     {value.rateModel === "indexed" && <div className="catalog-form-grid">
       <label>{depositTermLabels["indexFormula"]}<textarea rows={2} maxLength={1000} value={value["indexFormula"] || ""} onChange={e => field("indexFormula", e.target.value)} /></label>

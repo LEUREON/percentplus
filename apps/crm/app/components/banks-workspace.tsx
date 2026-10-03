@@ -11,6 +11,7 @@ import type {
 
 import { apiRequest } from "../lib/api";
 import { revealInvalidField } from "../lib/catalog-editor";
+import { CrmSelect } from "./crm-select";
 
 interface BankFormValues {
   checkedAt: string;
@@ -430,7 +431,8 @@ function BankEditor({
                 
                 <label>
                   Участник страхования вкладов
-                  <select
+                  <CrmSelect
+                    block
                     onChange={(event) =>
                       setField(
                         "insuranceMembership",
@@ -442,7 +444,7 @@ function BankEditor({
                     <option value="yes">Да</option>
                     <option value="no">Нет</option>
                     <option value="unknown">Не проверено</option>
-                  </select>
+                  </CrmSelect>
                 </label>
               </div>
             </details>
@@ -453,7 +455,8 @@ function BankEditor({
               <h3>Публикация</h3>
               <label>
                 Статус банка
-                <select
+                <CrmSelect
+                  block
                   onChange={(event) =>
                     setField("status", event.target.value as BankFormValues["status"])
                   }
@@ -461,7 +464,7 @@ function BankEditor({
                 >
                   <option value="active">Активен</option>
                   <option value="draft">Черновик</option>
-                </select>
+                </CrmSelect>
                 <small>
                   Черновик скрыт с сайта. Активный банк доступен для публикации вкладов.
                 </small>

@@ -22,6 +22,7 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 
 import { apiRequest } from "../lib/api";
+import { CrmSelect } from "./crm-select";
 import "./catalog-product-list.css";
 interface EditorContext {
   draft?: CrmProductDraft;
@@ -702,20 +703,12 @@ export function CatalogProductsWorkspace({
             />
           </label>
 
-          <select
+          <CrmSelect
             aria-label="Банк"
+            variant="filter"
             onChange={(event) => setBankFilter(event.target.value)}
             value={bankFilter}
-            style={{
-              padding: "14px 16px",
-              borderRadius: "12px",
-              border: "1px solid #e5e7eb",
-              fontSize: "14px",
-              outline: "none",
-              background: "#fff",
-              minWidth: "180px",
-              cursor: "pointer"
-            }}
+            style={{ minWidth: "180px" }}
           >
             <option value="all">Все банки</option>
             {banks.map((bank) => (
@@ -723,46 +716,33 @@ export function CatalogProductsWorkspace({
                 {bank.name}
               </option>
             ))}
-          </select>
+          </CrmSelect>
 
-          {currentTab === "active" && <select
-            aria-label="Статус вклада"
-            onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
-            value={statusFilter}
-            style={{
-              padding: "14px 16px",
-              borderRadius: "12px",
-              border: "1px solid #e5e7eb",
-              fontSize: "14px",
-              outline: "none",
-              background: "#fff",
-              minWidth: "160px",
-              cursor: "pointer"
-            }}
-          >
-            <option value="all">Все статусы</option>
-            <option value="active">Опубликован</option>
-            <option value="draft">Черновик</option>
-          </select>}
+          {currentTab === "active" && (
+            <CrmSelect
+              aria-label="Статус вклада"
+              variant="filter"
+              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+              value={statusFilter}
+              style={{ minWidth: "160px" }}
+            >
+              <option value="all">Все статусы</option>
+              <option value="active">Опубликован</option>
+              <option value="draft">Черновик</option>
+            </CrmSelect>
+          )}
 
-          <select
+          <CrmSelect
+            aria-label="Тип продукта"
+            variant="filter"
             onChange={(event) => setTypeFilter(event.target.value as typeof typeFilter)}
             value={typeFilter}
-            style={{
-              padding: "14px 16px",
-              borderRadius: "12px",
-              border: "1px solid #e5e7eb",
-              fontSize: "14px",
-              outline: "none",
-              background: "#fff",
-              minWidth: "200px",
-              cursor: "pointer"
-            }}
+            style={{ minWidth: "200px" }}
           >
             <option value="all">Все типы продуктов</option>
             <option value="deposit">Вклад</option>
             <option value="savings_account">Накопительный счёт</option>
-          </select>
+          </CrmSelect>
 
           {activeFilters > 0 && (
             <button

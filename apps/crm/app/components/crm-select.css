@@ -1,0 +1,330 @@
+/* Unified CRM Select Component Styles */
+
+.crm-select {
+  position: relative;
+  display: inline-block;
+  font-family: inherit;
+  color: #171b23;
+  box-sizing: border-box;
+}
+
+.crm-select * {
+  box-sizing: border-box;
+}
+
+.crm-select--block {
+  display: block;
+  width: 100%;
+}
+
+/* Trigger Button */
+.crm-select__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  user-select: none;
+}
+
+.crm-select__trigger:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background-color: #fafafa;
+}
+
+.crm-select__trigger:focus-visible,
+.crm-select--open .crm-select__trigger {
+  border-color: #16a34a;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.12);
+  outline: none;
+}
+
+.crm-select__trigger:disabled {
+  background-color: #f3f4f6;
+  border-color: #e5e7eb;
+  color: #9ca3af;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* Value text */
+.crm-select__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crm-select__value--placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+/* Chevron */
+.crm-select__chevron {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: #6b7280;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s ease;
+}
+
+.crm-select--open .crm-select__chevron {
+  transform: rotate(180deg);
+  color: #16a34a;
+}
+
+/* Size & Variant Modifiers */
+.crm-select--variant-filter .crm-select__trigger {
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  background: #ffffff;
+}
+
+.crm-select--variant-compact .crm-select__trigger {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+.crm-select--variant-compact .crm-select__chevron {
+  width: 15px;
+  height: 15px;
+  flex-basis: 15px;
+}
+
+/* Hidden Native Select for Forms / Accessibility */
+.crm-select__native-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Dropdown Window ("Окно раскрытия") */
+.crm-select__dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1000;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  max-height: min(340px, 48vh);
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.14), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: crmSelectPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: top center;
+}
+
+.crm-select--align-end .crm-select__dropdown {
+  left: auto;
+  right: 0;
+}
+
+.crm-select--up .crm-select__dropdown {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom center;
+  animation-name: crmSelectPopUp;
+}
+
+@keyframes crmSelectPop {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes crmSelectPopUp {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Search input within dropdown */
+.crm-select__search-box {
+  position: relative;
+  padding: 4px 4px 8px 4px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.crm-select__search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.crm-select__search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 32px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #1e293b;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.crm-select__search-input:focus {
+  border-color: #16a34a;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.1);
+}
+
+.crm-select__search-input::placeholder {
+  color: #94a3b8;
+}
+
+/* Options List Container */
+.crm-select__options {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Custom Scrollbar for Options */
+.crm-select__options::-webkit-scrollbar {
+  width: 6px;
+}
+
+.crm-select__options::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.crm-select__options::-webkit-scrollbar-thumb {
+  background-color: #e2e8f0;
+  border-radius: 4px;
+}
+
+.crm-select__options::-webkit-scrollbar-thumb:hover {
+  background-color: #cbd5e1;
+}
+
+/* Option Button */
+.crm-select__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1f2937;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.crm-select__option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crm-select__option:hover:not(:disabled),
+.crm-select__option.is-highlighted:not(:disabled) {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.crm-select__option.is-selected {
+  background-color: #ecfdf5;
+  color: #15803d;
+  font-weight: 600;
+}
+
+.crm-select__option.is-selected.is-highlighted,
+.crm-select__option.is-selected:hover {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.crm-select__option:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+  opacity: 0.55;
+  background: transparent;
+}
+
+/* Checkmark Icon */
+.crm-select__check {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  color: #16a34a;
+}
+
+/* Empty State */
+.crm-select__empty {
+  padding: 14px 12px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  margin: 0;
+}

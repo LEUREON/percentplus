@@ -10,6 +10,7 @@ import type {
 } from "@bank-scanner/contracts/consultations";
 
 import { apiRequest } from "../lib/api";
+import { CrmSelect } from "./crm-select";
 
 export type SimpleConsultationStatus =
   | "completed"
@@ -246,7 +247,8 @@ export function ConsultationWorkflow({
         <form className="simple-processing-form" onSubmit={saveProcessing}>
           <label>
             Статус
-            <select
+            <CrmSelect
+              block
               disabled={!canEdit || pending}
               onChange={(event) =>
                 setSelectedStatus(event.target.value as SimpleConsultationStatus)
@@ -258,11 +260,12 @@ export function ConsultationWorkflow({
               <option value="in_revision">На доработке</option>
               <option value="completed">Выполнен</option>
               <option value="declined">Отказ</option>
-            </select>
+            </CrmSelect>
           </label>
           <label>
             Кто консультирует
-            <select
+            <CrmSelect
+              block
               disabled={!canAssign || pending}
               onChange={(event) => setAssigneePublicId(event.target.value)}
               value={assigneePublicId}
@@ -273,7 +276,7 @@ export function ConsultationWorkflow({
                   {assignee.displayName}
                 </option>
               ))}
-            </select>
+            </CrmSelect>
           </label>
           <button
             className="primary-button"

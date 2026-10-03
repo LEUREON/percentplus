@@ -5,6 +5,7 @@ import type {
   ProductClosureKind
 } from "@bank-scanner/contracts/product-editor";
 import { parseRatePercent } from "../lib/product-rate-rows";
+import { CrmSelect } from "./crm-select";
 import "./product-early-closure.css";
 
 const closureOptions = {
@@ -48,7 +49,8 @@ export function ProductEarlyClosure({
       <div className="product-closure-fields">
         <label>
           <span>Что будет с процентами</span>
-          <select
+          <CrmSelect
+            block
             value={kind}
             onChange={(event) => onChange({ kind: event.target.value as ClosureKind })}
           >
@@ -57,7 +59,7 @@ export function ProductEarlyClosure({
                 {label}
               </option>
             ))}
-          </select>
+          </CrmSelect>
         </label>
         {kind === "recalculate" && (
           <label className="product-closure-rate">

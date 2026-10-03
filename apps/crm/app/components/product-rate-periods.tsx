@@ -10,6 +10,7 @@ import {
   periodDescription
 } from "../lib/product-rate-periods";
 import { safeRandomUUID } from "../lib/safe-uuid";
+import { CrmSelect } from "./crm-select";
 import "./product-rate-periods.css";
 
 type Props = {
@@ -123,7 +124,8 @@ export function ProductRatePeriods({
                 </label>
                 <label>
                   <span>Единица срока</span>
-                  <select
+                  <CrmSelect
+                    block
                     aria-label={`Единица срока периода ${index + 1} — ставка ${number}`}
                     value={period.unit}
                     onChange={(event) =>
@@ -135,14 +137,15 @@ export function ProductRatePeriods({
                       {index === 0 ? "Месяцы с даты открытия" : "Месяцы с начала периода"}
                     </option>
                     <option value="calendar_months">Календарные месяцы</option>
-                  </select>
+                  </CrmSelect>
                 </label>
               </>
             )}
             {period.unit === "remainder" && baseLabel && (
               <label>
                 <span>Что действует потом</span>
-                <select
+                <CrmSelect
+                  block
                   aria-label="Ставка после периодов"
                   value={period.rateSource ?? "fixed"}
                   onChange={(event) =>
@@ -151,7 +154,7 @@ export function ProductRatePeriods({
                 >
                   <option value="base">{baseLabel}</option>
                   <option value="fixed">Другая указанная ставка</option>
-                </select>
+                </CrmSelect>
               </label>
             )}
             {period.rateSource !== "base" && (
@@ -172,7 +175,8 @@ export function ProductRatePeriods({
               <span>
                 {index === 0 ? "Как считать месяц открытия" : "Как считать месяц начала периода"}
               </span>
-              <select
+              <CrmSelect
+                block
                 value={period.countStartMonth ? "include" : "extra"}
                 onChange={(event) =>
                   update(period.id, { countStartMonth: event.target.value === "include" })
@@ -184,7 +188,7 @@ export function ProductRatePeriods({
                     : "Месяц начала считается первым"}
                 </option>
                 <option value="extra">Остаток месяца + полные месяцы</option>
-              </select>
+              </CrmSelect>
             </label>
           )}
           <label className="product-rate-capitalization">

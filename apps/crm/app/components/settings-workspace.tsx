@@ -11,6 +11,7 @@ import type {
 } from "@bank-scanner/contracts/site-settings";
 
 import { apiRequest } from "../lib/api";
+import { CrmSelect } from "./crm-select";
 
 function normalizeFeatures(features?: Partial<SiteFeaturesSettings> | null): SiteFeaturesSettings {
   return {
@@ -757,7 +758,8 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                         />
                         <div className="settings-form-grid settings-form-grid--compact">
                           <Field label="Способ размещения">
-                            <select
+                            <CrmSelect
+                              block
                               onChange={(event) =>
                                 updatePlacement(placementId, "renderMode", event.target.value)
                               }
@@ -765,7 +767,7 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                             >
                               <option value="native">Свой баннер</option>
                               <option value="embed">Код рекламной сети</option>
-                            </select>
+                            </CrmSelect>
                           </Field>
                           <Field label="Метка блока">
                             <input

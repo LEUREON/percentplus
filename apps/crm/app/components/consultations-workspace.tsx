@@ -14,6 +14,7 @@ import type {
 } from "@bank-scanner/contracts/consultations";
 
 import { apiRequest } from "../lib/api";
+import { CrmSelect } from "./crm-select";
 import {
   ConsultationWorkflow,
   simpleConsultationStatus,
@@ -577,21 +578,25 @@ export function ConsultationsWorkspace({
               />
             </label>
 
-            <select
+            <CrmSelect
+              aria-label="Направление"
+              variant="filter"
               onChange={(event) => void loadKind(event.target.value as KindFilter)}
               value={kind}
-              style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', cursor: 'pointer' }}
+              style={{ minWidth: '200px' }}
             >
               <option value="all">Все направления</option>
               <option value="financial_selection">Финансовый подбор</option>
               <option value="financial">Финансовые консультации</option>
               <option value="legal">Юридические консультации</option>
-            </select>
+            </CrmSelect>
 
-            <select
+            <CrmSelect
+              aria-label="Статус заявки"
+              variant="filter"
               onChange={(event) => loadStatus(event.target.value as StatusFilter)}
               value={status}
-              style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid #e5e7eb', fontSize: '15px', outline: 'none', background: '#f9fafb', cursor: 'pointer' }}
+              style={{ minWidth: '160px' }}
             >
               <option value="all">Все заявки</option>
               <option value="new">Новый</option>
@@ -599,7 +604,7 @@ export function ConsultationsWorkspace({
               <option value="in_revision">На доработке</option>
               <option value="completed">Выполнен</option>
               <option value="declined">Отказ</option>
-            </select>
+            </CrmSelect>
           </div>
         </div>
 

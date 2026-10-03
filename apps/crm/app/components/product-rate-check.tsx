@@ -4,6 +4,7 @@ import { ProductRateReturn } from "./product-rate-return";
 import { WholeNumberInput } from "./product-rate-inputs";
 import { productRateActualReturn } from "../lib/product-rate-rows";
 import { resolveVariant } from "../lib/product-rate-variants";
+import { CrmSelect } from "./crm-select";
 export function ProductRateCheck({
   row,
   base,
@@ -48,7 +49,8 @@ export function ProductRateCheck({
           </label>
           <label>
             <span>Способ открытия</span>
-            <select
+            <CrmSelect
+              block
               value={row.checkChannel ?? "any"}
               aria-label={`Способ открытия для расчёта — вариант ${number}`}
               onChange={(e) =>
@@ -60,7 +62,7 @@ export function ProductRateCheck({
               <option value="any">Не выбран</option>
               <option value="online">Онлайн</option>
               <option value="branch">В отделении</option>
-            </select>
+            </CrmSelect>
           </label>
         </div>
         {resolved.error && (

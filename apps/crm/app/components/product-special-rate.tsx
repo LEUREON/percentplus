@@ -15,6 +15,7 @@ import {
 } from "../lib/product-rate-variants";
 import { illustrativeOpeningDate, periodDatePreview } from "../lib/product-rate-periods";
 import { safeRandomUUID } from "../lib/safe-uuid";
+import { CrmSelect } from "./crm-select";
 export function RateSiteText({
   row,
   base,
@@ -105,7 +106,8 @@ export function SpecialRate({
       </header>
       <label>
         <span>Кому доступна</span>
-        <select
+        <CrmSelect
+          block
           value={row.rateKind}
           aria-label={`Кому доступна — вариант ${number}`}
           onChange={(e) => onChange({ rateKind: e.target.value as ProductRateRow["rateKind"] })}
@@ -117,7 +119,7 @@ export function SpecialRate({
                 {v.label}
               </option>
             ))}
-        </select>
+        </CrmSelect>
       </label>
       <div className="rate-special-main">
         {inherit && mode !== "periods" && mode !== "custom" && (
@@ -132,7 +134,8 @@ export function SpecialRate({
         )}
         <label>
           <span>Как долго действует</span>
-          <select
+          <CrmSelect
+            block
             aria-label={`Длительность — вариант ${number}`}
             value={mode}
             onChange={(e) =>
@@ -147,7 +150,7 @@ export function SpecialRate({
             </option>
             <option value="periods">По нескольким периодам</option>
             <option value="custom">Нестандартные условия</option>
-          </select>
+          </CrmSelect>
         </label>
       </div>
       <label className="product-rate-capitalization">
@@ -181,7 +184,8 @@ export function SpecialRate({
             </label>
             <label>
               <span>Единица срока</span>
-              <select
+              <CrmSelect
+                block
                 aria-label={`Единица срока — вариант ${number}`}
                 value={first.unit}
                 onChange={(e) =>
@@ -191,13 +195,14 @@ export function SpecialRate({
                 <option value="days">Дни</option>
                 <option value="months">Месяцы с даты открытия</option>
                 <option value="calendar_months">Календарные месяцы</option>
-              </select>
+              </CrmSelect>
             </label>
           </div>
           {first.unit === "calendar_months" && (
             <label>
               <span>Как считать месяц открытия</span>
-              <select
+              <CrmSelect
+                block
                 value={first.countStartMonth ? "include" : "extra"}
                 onChange={(e) =>
                   updatePeriod(first.id, { countStartMonth: e.target.value === "include" })
@@ -205,12 +210,13 @@ export function SpecialRate({
               >
                 <option value="include">Считать месяц открытия первым</option>
                 <option value="extra">Остаток месяца + полные месяцы</option>
-              </select>
+              </CrmSelect>
             </label>
           )}
           <label>
             <span>Что действует потом</span>
-            <select
+            <CrmSelect
+              block
               aria-label={`Что действует потом — вариант ${number}`}
               value={tail.rateSource === "base" ? "base" : "fixed"}
               onChange={(e) =>
@@ -235,7 +241,7 @@ export function SpecialRate({
               <option value="base">{baseRateLabel(base)}</option>
               <option value="fixed">Другая указанная ставка</option>
               <option value="periods">Ещё один период</option>
-            </select>
+            </CrmSelect>
           </label>
           {tail.rateSource !== "base" && (
             <label>

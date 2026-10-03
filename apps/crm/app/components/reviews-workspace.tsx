@@ -1,6 +1,7 @@
 import type { CrmBankReviewListItem, CrmBankReviewPage, CrmReviewBank, UpdateCrmReviewRequest, UpdatedCrmReview } from "@bank-scanner/contracts/crm-reviews";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../lib/api";
+import { CrmSelect } from "./crm-select";
 import styles from "./reviews-workspace.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
@@ -160,13 +161,32 @@ export function ReviewsWorkspace({ csrfToken, canManage, onReviewsChanged }: {
       <div className={styles.toolbar}>
         <div><h2>Отзывы клиентов</h2><p>Публикуются на сайте сразу. Новые отмечаются прочитанными при открытии.</p></div>
         <div className={styles.controls}>
-          <select aria-label="Банк" value={bankPublicId} disabled={busy !== null || editing !== null} onChange={e => setBankPublicId(e.target.value)}>
+          <CrmSelect
+            aria-label="Банк"
+            variant="default"
+            value={bankPublicId}
+            disabled={busy !== null || editing !== null}
+            onChange={(e) => setBankPublicId(e.target.value)}
+            style={{ minWidth: "180px" }}
+          >
             <option value="">Все банки</option>
-            {reviewBanks.map(bank => <option key={bank.publicId} value={bank.publicId}>{bank.name}</option>)}
-          </select>
-          <select aria-label="Фильтр отзывов" value={filter} disabled={busy !== null || editing !== null} onChange={e => setFilter(e.target.value)}>
-            <option value="all">Все отзывы</option><option value="new">Непрочитанные</option>
-          </select>
+            {reviewBanks.map((bank) => (
+              <option key={bank.publicId} value={bank.publicId}>
+                {bank.name}
+              </option>
+            ))}
+          </CrmSelect>
+          <CrmSelect
+            aria-label="Фильтр отзывов"
+            variant="default"
+            value={filter}
+            disabled={busy !== null || editing !== null}
+            onChange={(e) => setFilter(e.target.value)}
+            style={{ minWidth: "160px" }}
+          >
+            <option value="all">Все отзывы</option>
+            <option value="new">Непрочитанные</option>
+          </CrmSelect>
           <button type="button" disabled={loading || busy !== null || editing !== null} onClick={() => { void load(); onReviewsChanged(); setBankReload(value => value + 1); }}>Обновить</button>
         </div>
       </div>
