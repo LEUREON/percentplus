@@ -4931,35 +4931,63 @@ button {
   line-height: 21px;
 }
 
+.deposit-condition-card-action {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin-top: 14px;
+}
+
 .deposit-condition-card-link {
   display: inline-flex;
-  align-self: flex-start;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  margin-top: 12px;
-  padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--color-action-primary) 42%, var(--color-border-default));
-  border-radius: 8px;
-  color: var(--color-action-primary);
-  background: var(--color-surface-page);
-  font-size: 12px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 10px 24px;
+  margin-inline: auto;
+  align-self: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-3);
+  color: var(--color-action-on-primary, #ffffff) !important;
+  background: var(--color-action-fill);
+  font-family: var(--font-family-text);
+  font-size: 14px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 20px;
   text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(17, 133, 38, 0.18);
   transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
 }
 
 .deposit-condition-card-link:hover {
-  border-color: var(--color-action-primary);
-  background: var(--preview-tint);
+  background: var(--color-action-fill-hover);
+  box-shadow: 0 2px 8px rgba(17, 133, 38, 0.28);
+  transform: translateY(-1px);
+  color: var(--color-action-on-primary, #ffffff) !important;
+}
+
+.deposit-condition-card-link:active {
+  background: var(--color-action-fill-pressed);
+  transform: translateY(1px);
 }
 
 .deposit-condition-card-link:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-action-primary) 45%, transparent);
+  outline: var(--selection-border-width) solid var(--color-selection-outline);
   outline-offset: 2px;
+}
+
+.deposit-condition-card-link .system-icon,
+.deposit-condition-card-link svg {
+  flex-shrink: 0;
+  color: inherit;
+  fill: currentColor;
 }
 
 .deposit-detail-card-grid.is-condition-facts {

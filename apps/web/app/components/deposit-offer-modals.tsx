@@ -1072,18 +1072,20 @@ function DepositDetailsDialog({
                             <span>Условие {index + 1}</span>
                             <strong>{condition.title}</strong>
                             <p>{condition.description}</p>
-                            {actionUrl && actionLabel ? (
+                          </div>
+                          {actionUrl && actionLabel ? (
+                            <div className="deposit-condition-card-action">
                               <a
-                                className="deposit-condition-card-link"
+                                className="deposit-condition-card-link ui-button button-primary"
                                 href={actionUrl}
                                 rel="noreferrer"
                                 target="_blank"
                               >
-                                {actionLabel}
-                                <SystemIcon name="chevronRight" size="xs" />
+                                <span>{actionLabel}</span>
+                                <SystemIcon name="externalLink" size="xs" />
                               </a>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                         </article>
                       );
                     })}
@@ -1124,18 +1126,20 @@ function DepositDetailsDialog({
                             <span>Условие оформления</span>
                             <strong>{condition.title}</strong>
                             <p>{condition.description}</p>
-                            {actionUrl && actionLabel ? (
+                          </div>
+                          {actionUrl && actionLabel ? (
+                            <div className="deposit-condition-card-action">
                               <a
-                                className="deposit-condition-card-link"
+                                className="deposit-condition-card-link ui-button button-primary"
                                 href={actionUrl}
                                 rel="noreferrer"
                                 target="_blank"
                               >
-                                {actionLabel}
-                                <SystemIcon name="chevronRight" size="xs" />
+                                <span>{actionLabel}</span>
+                                <SystemIcon name="externalLink" size="xs" />
                               </a>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                         </article>
                       );
                     })}

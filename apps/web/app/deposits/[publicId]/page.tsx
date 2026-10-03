@@ -444,9 +444,11 @@ export default async function DepositPage({ params }: DepositPageProps) {
                           </small>
                         </div>
                         <p>{condition.description}</p>
-                        {actionUrl && actionLabel ? (
+                      </div>
+                      {actionUrl && actionLabel ? (
+                        <div className="deposit-condition-card-action">
                           <a
-                            className="deposit-condition-card-link"
+                            className="deposit-condition-card-link ui-button button-primary"
                             href={actionUrl}
                             rel="nofollow noopener noreferrer"
                             target="_blank"
@@ -454,8 +456,8 @@ export default async function DepositPage({ params }: DepositPageProps) {
                             <span>{actionLabel}</span>
                             <ArrowUpRightIcon />
                           </a>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : null}
                     </article>
                   );
                 })}
