@@ -1,12 +1,13 @@
 import { cache } from "react";
 import type { Metadata } from "next";
-import type {
-  PublicSiteSettings,
-  SiteAdvertisingSettings,
-  SiteAiAccessSettings,
-  SiteAnalyticsSettings,
-  SiteSeoPageKey,
-  SiteSeoSettings
+import {
+  defaultSeoKeywords,
+  type PublicSiteSettings,
+  type SiteAdvertisingSettings,
+  type SiteAiAccessSettings,
+  type SiteAnalyticsSettings,
+  type SiteSeoPageKey,
+  type SiteSeoSettings
 } from "@bank-scanner/contracts/site-settings";
 
 const apiBaseUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
@@ -20,28 +21,28 @@ const fallbackSeo: SiteSeoSettings = {
   pages: {
     banks: {
       description: "Каталог банков России: продукты, рейтинги и отзывы клиентов.",
-      keywords: ["банки России", "рейтинг банков", "отзывы о банках"],
+      keywords: defaultSeoKeywords.banks,
       noIndex: false,
       path: "/banks",
       title: "Банки России и отзывы"
     },
     consultation: {
       description: "Помощь в подборе финансовых продуктов и разборе условий.",
-      keywords: ["финансовая консультация", "подбор вклада"],
+      keywords: defaultSeoKeywords.consultation,
       noIndex: false,
       path: "/consultation",
       title: "Финансовая консультация"
     },
     deposits: {
       description: "Сравнение вкладов банков России по ставке, сроку, сумме и условиям.",
-      keywords: ["вклады", "вклады банков", "процентные ставки"],
+      keywords: defaultSeoKeywords.deposits,
       noIndex: false,
       path: "/deposits",
       title: "Вклады банков России"
     },
     rates: {
       description: "Официальные курсы валют и ключевые денежные показатели.",
-      keywords: ["курсы валют", "курс рубля", "ключевая ставка"],
+      keywords: defaultSeoKeywords.rates,
       noIndex: false,
       path: "/rates",
       title: "Курсы валют и ставки"

@@ -563,7 +563,7 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                               value={page.description}
                             />
                           </Field>
-                          <Field hint="Через запятую, до 12 фраз." label="Ключевые фразы">
+                          <Field hint="Через запятую." label="Ключевые фразы">
                             <textarea
                               onChange={(event) =>
                                 updatePage(
@@ -573,10 +573,9 @@ export function SettingsWorkspace({ csrfToken }: { csrfToken: string }) {
                                     .split(",")
                                     .map((item) => item.trim())
                                     .filter(Boolean)
-                                    .slice(0, 12)
                                 )
                               }
-                              rows={3}
+                              rows={5}
                               value={page.keywords.join(", ")}
                             />
                           </Field>

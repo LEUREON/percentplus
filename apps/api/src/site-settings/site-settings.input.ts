@@ -82,8 +82,8 @@ function page(value: unknown, key: SiteSeoPageKey): SitePageSeoSettings {
   exactKeys(body, ["description", "keywords", "noIndex", "path", "title"], `seo.pages.${key}`);
   const path = text(body, "path", 120);
   if (!/^\/[a-z0-9/_-]*$/i.test(path)) invalid(`Field "seo.pages.${key}.path" is invalid.`);
-  if (!Array.isArray(body.keywords) || body.keywords.length > 12) {
-    invalid(`Field "seo.pages.${key}.keywords" must contain up to 12 values.`);
+  if (!Array.isArray(body.keywords) || body.keywords.length > 500) {
+    invalid(`Field "seo.pages.${key}.keywords" must contain up to 500 values.`);
   }
   const keywords = body.keywords.map((item) => {
     if (typeof item !== "string" || item.trim().length === 0 || item.trim().length > 80) {
