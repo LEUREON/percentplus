@@ -5383,6 +5383,7 @@ button {
 
 .deposit-detail-card-grid {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 12px;
   margin-top: 16px;
@@ -5390,7 +5391,8 @@ button {
 .deposit-detail-card-grid.is-money,
 .deposit-detail-card-grid.is-opening,
 .deposit-detail-card-grid.is-interest,
-.deposit-detail-card-grid.is-lifecycle {
+.deposit-detail-card-grid.is-lifecycle,
+.deposit-detail-card-grid.is-rate {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -5809,10 +5811,12 @@ button {
     font-size: 25px;
     line-height: 31px;
   }
+  .deposit-detail-card-grid,
   .deposit-detail-card-grid.is-money,
   .deposit-detail-card-grid.is-opening,
   .deposit-detail-card-grid.is-interest,
   .deposit-detail-card-grid.is-lifecycle,
+  .deposit-detail-card-grid.is-rate,
   .deposit-detail-card-grid.is-conditions,
   .deposit-detail-card-grid.is-condition-facts {
     grid-template-columns: 1fr;

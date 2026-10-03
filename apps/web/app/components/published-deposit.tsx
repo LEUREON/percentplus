@@ -717,7 +717,7 @@ export function PublishedDepositInformation({
             </div>
           </Info>
           <Info title="Ставка">
-            <div className="deposit-detail-card-grid">
+            <div className="deposit-detail-card-grid is-rate">
               <Feature
                 title="Фиксация ставки"
                 text={rateCanChange(selected, isDeposit) ? "Может меняться" : "Фиксированная"}
