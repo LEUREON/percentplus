@@ -281,6 +281,39 @@ export function ProductEditor({
       setBusy(false);
     }
   }
+
+  async function permanentDelete() {
+    const productName = values.name.trim() || "Без названия";
+    if (
+      !window.confirm(
+        `Полностью удалить карточку «${productName}» из базы данных?\n\nЭто действие необратимо: запись, все связанные ставки и версии будут удалены навсегда.`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    try {
+      await apiRequest(
+        `/crm/product-editor-drafts/${initial.publicId}`,
+        { method: "DELETE" },
+        csrfToken
+      );
+      try {
+        localStorage.removeItem(cacheKey);
+        localStorage.removeItem(canonicalKey);
+      } catch {}
+      onNotice("Карточка полностью удалена из базы данных.");
+      onCancel();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Не удалось удалить карточку из базы данных."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function publish() {
     setBusy(true);
     setActionError(null);
@@ -455,14 +488,32 @@ export function ProductEditor({
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={busy || recovering || recoveryConflict}
-                  onClick={() => void transition("draft")}
-                >
-                  Восстановить в черновики
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy || recovering || recoveryConflict}
+                    onClick={() => void transition("draft")}
+                  >
+                    Восстановить в черновики
+                  </button>
+                  {status === "deleted" && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busy || recovering || recoveryConflict}
+                      style={{
+                        color: "#dc2626",
+                        borderColor: "#fca5a5",
+                        background: "#fff5f5"
+                      }}
+                      onClick={() => void permanentDelete()}
+                    >
+                      <ProductEditorIcon name="trash" />
+                      Удалить из базы
+                    </button>
+                  )}
+                </>
               )}
               {status !== "deleted" && (
                 <button

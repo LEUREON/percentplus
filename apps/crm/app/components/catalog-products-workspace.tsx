@@ -241,6 +241,8 @@ export function CatalogProductsWorkspace({
   const [editor, setEditor] = useState<EditorContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearingTrash, setClearingTrash] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
@@ -257,6 +259,76 @@ export function CatalogProductsWorkspace({
       setError(reason instanceof Error ? reason.message : "Не удалось загрузить каталог.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function permanentDeleteProduct(product: CatalogProduct) {
+    const productName = product.name || "Без названия";
+    if (
+      !window.confirm(
+        `Полностью удалить вклад «${productName}» из базы данных?\n\nЭто действие необратимо: запись, все связанные ставки и версии будут удалены навсегда.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(product.publicId);
+    try {
+      await apiRequest(
+        `/crm/product-editor-drafts/${product.publicId}`,
+        { method: "DELETE" },
+        csrfToken
+      );
+
+      setProducts((prev) => prev.filter((p) => p.publicId !== product.publicId));
+      setOffers((prev) =>
+        prev.filter(
+          (o) =>
+            o.product.publicId !== product.publicId &&
+            o.product.publicId !== product.editorDraft?.productPublicId
+        )
+      );
+      setNotice(`Вклад «${productName}» полностью удалён из базы данных.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось удалить вклад из базы данных.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function clearTrash() {
+    const deletedItems = products.filter((p) => productStatus(p) === "deleted");
+    if (deletedItems.length === 0) return;
+
+    if (
+      !window.confirm(
+        `Полностью удалить все вклады (${deletedItems.length} шт.) из корзины?\n\nВсе эти записи будут безвозвратно удалены из базы данных.`
+      )
+    ) {
+      return;
+    }
+
+    setClearingTrash(true);
+    let successCount = 0;
+    try {
+      for (const item of deletedItems) {
+        try {
+          await apiRequest(
+            `/crm/product-editor-drafts/${item.publicId}`,
+            { method: "DELETE" },
+            csrfToken
+          );
+          successCount++;
+        } catch {
+          // continue with others
+        }
+      }
+      await loadCatalog();
+      setNotice(`Корзина очищена: удалено ${successCount} вкладов из базы данных.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось очистить корзину.");
+    } finally {
+      setClearingTrash(false);
     }
   }
 
@@ -642,21 +714,59 @@ export function CatalogProductsWorkspace({
           </div>
         </div>
 
-        <div className="catalog-product-tabs" role="group" aria-label="Раздел списка вкладов">
-          {([
-            ["active", "Активные", summary.published + summary.drafts],
-            ["archived", "Архив", summary.archived],
-            ["deleted", "Корзина", summary.deleted]
-          ] as const).map(([tab, label, count]) => (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+          <div className="catalog-product-tabs" role="group" aria-label="Раздел списка вкладов">
+            {([
+              ["active", "Активные", summary.published + summary.drafts],
+              ["archived", "Архив", summary.archived],
+              ["deleted", "Корзина", summary.deleted]
+            ] as const).map(([tab, label, count]) => (
+              <button
+                key={tab}
+                type="button"
+                aria-pressed={currentTab === tab}
+                onClick={() => { setCurrentTab(tab); setStatusFilter("all"); }}
+              >
+                {label} <span>{count}</span>
+              </button>
+            ))}
+          </div>
+
+          {currentTab === "deleted" && summary.deleted > 0 && (
             <button
-              key={tab}
               type="button"
-              aria-pressed={currentTab === tab}
-              onClick={() => { setCurrentTab(tab); setStatusFilter("all"); }}
+              disabled={clearingTrash}
+              onClick={() => void clearTrash()}
+              style={{
+                background: "#fef2f2",
+                color: "#dc2626",
+                border: "1px solid #fecaca",
+                padding: "8px 16px",
+                borderRadius: "10px",
+                fontSize: "13px",
+                fontWeight: 600,
+                cursor: clearingTrash ? "wait" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                transition: "all 0.15s ease"
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "#fee2e2";
+                e.currentTarget.style.borderColor = "#f87171";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "#fef2f2";
+                e.currentTarget.style.borderColor = "#fecaca";
+              }}
             >
-              {label} <span>{count}</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+              {clearingTrash ? "Очищаем корзину…" : "Очистить корзину"}
             </button>
-          ))}
+          )}
         </div>
 
         <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap" }}>
@@ -994,29 +1104,75 @@ export function CatalogProductsWorkspace({
                     </div>
                   </div>
 
-                  <button
-                    disabled={isOpening}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void editProduct(product);
-                    }}
-                    type="button"
-                    style={{
-                      background: "#16a34a",
-                      color: "#fff",
-                      border: "none",
-                      padding: "10px 20px",
-                      borderRadius: "10px",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      transition: "background 0.2s"
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#15803d")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#16a34a")}
-                  >
-                    {isOpening ? "Открываем…" : "Открыть"}
-                  </button>
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    {status === "deleted" && (
+                      <button
+                        disabled={deletingId === product.publicId}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void permanentDeleteProduct(product);
+                        }}
+                        type="button"
+                        title="Полностью удалить вклад из базы данных"
+                        style={{
+                          background: "#fef2f2",
+                          color: "#dc2626",
+                          border: "1px solid #fecaca",
+                          padding: "10px 14px",
+                          borderRadius: "10px",
+                          fontSize: "13.5px",
+                          fontWeight: 600,
+                          cursor: deletingId === product.publicId ? "wait" : "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          transition: "all 0.15s ease"
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = "#fee2e2";
+                          e.currentTarget.style.borderColor = "#f87171";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = "#fef2f2";
+                          e.currentTarget.style.borderColor = "#fecaca";
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                        {deletingId === product.publicId ? "Удаление…" : "Удалить из базы"}
+                      </button>
+                    )}
+
+                    <button
+                      disabled={isOpening}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void editProduct(product);
+                      }}
+                      type="button"
+                      style={{
+                        background: status === "deleted" ? "#f3f4f6" : "#16a34a",
+                        color: status === "deleted" ? "#374151" : "#fff",
+                        border: status === "deleted" ? "1px solid #e5e7eb" : "none",
+                        padding: "10px 20px",
+                        borderRadius: "10px",
+                        fontSize: "14px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        transition: "all 0.2s"
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = status === "deleted" ? "#e5e7eb" : "#15803d";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = status === "deleted" ? "#f3f4f6" : "#16a34a";
+                      }}
+                    >
+                      {isOpening ? "Открываем…" : "Открыть"}
+                    </button>
+                  </div>
                 </div>
               </article>
             );

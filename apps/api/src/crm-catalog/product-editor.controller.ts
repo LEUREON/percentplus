@@ -3,7 +3,9 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
@@ -14,11 +16,13 @@ import {
   Req,
   UseGuards
 } from "@nestjs/common";
-import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { DatabaseConnection } from "@bank-scanner/database/connection";
 import {
   auditLogs,
   banks,
+  consultationRequests,
+  depositOfferDataIssues,
   depositProducts,
   productEditorDrafts,
   depositOffers,
@@ -473,6 +477,93 @@ export class ProductEditorController {
         afterState: view(row!)
       });
       return view(row!);
+    });
+  }
+
+  @Delete(":publicId")
+  @HttpCode(204)
+  @RequirePermissions("catalog.product.write")
+  @UseGuards(CsrfGuard)
+  async delete(
+    @Param("publicId") rawId: string,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<void> {
+    const id = parsePublicId(rawId);
+    await this.connection.database.transaction(async (tx) => {
+      const [draft] = await tx
+        .select()
+        .from(productEditorDrafts)
+        .where(eq(productEditorDrafts.publicId, id))
+        .for("update");
+
+      const targetProductPublicId = draft?.productPublicId ?? id;
+
+      const [product] = await tx
+        .select()
+        .from(depositProducts)
+        .where(eq(depositProducts.publicId, targetProductPublicId));
+
+      if (product) {
+        const offers = await tx
+          .select({ id: depositOffers.id })
+          .from(depositOffers)
+          .where(eq(depositOffers.depositProductId, product.id));
+        const offerIds = offers.map(({ id: offerId }) => offerId);
+
+        if (offerIds.length > 0) {
+          await tx
+            .update(consultationRequests)
+            .set({
+              depositOfferId: null,
+              revision: sql`${consultationRequests.revision} + 1`,
+              updatedAt: new Date()
+            })
+            .where(inArray(consultationRequests.depositOfferId, offerIds));
+          await tx
+            .delete(depositOfferDataIssues)
+            .where(inArray(sql`deposit_offer_id`, offerIds));
+          await tx
+            .update(depositOffers)
+            .set({ currentPublishedVersionId: null })
+            .where(inArray(depositOffers.id, offerIds));
+          await tx
+            .delete(depositOfferVersions)
+            .where(inArray(sql`deposit_offer_id`, offerIds));
+          await tx.delete(depositOffers).where(inArray(sql`id`, offerIds));
+        }
+
+        await tx
+          .delete(productEditorDrafts)
+          .where(eq(productEditorDrafts.productPublicId, product.publicId));
+
+        await tx.delete(depositProducts).where(eq(depositProducts.id, product.id));
+      }
+
+      if (draft) {
+        await tx.delete(productEditorDrafts).where(eq(productEditorDrafts.publicId, id));
+
+        await tx.insert(auditLogs).values({
+          action: "catalog.editor_draft.permanently_deleted",
+          actorUserId: request.crmAuth!.user.id,
+          entityType: "catalog.product_editor_draft",
+          entityPublicId: id,
+          requestId: request.id,
+          ipAddress: request.ip,
+          beforeState: view(draft)
+        });
+      } else if (product) {
+        await tx.insert(auditLogs).values({
+          action: "catalog.product.permanently_deleted",
+          actorUserId: request.crmAuth!.user.id,
+          entityType: "catalog.deposit_product",
+          entityPublicId: targetProductPublicId,
+          requestId: request.id,
+          ipAddress: request.ip,
+          beforeState: { publicId: targetProductPublicId, name: product.name }
+        });
+      } else {
+        throw new NotFoundException("Вклад не найден.");
+      }
     });
   }
 }
