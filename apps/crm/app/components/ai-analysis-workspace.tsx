@@ -1024,6 +1024,18 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                 >
                   ProxyAPI (OpenAI v1)
                 </span>
+                <span
+                  className="ai-chip"
+                  onClick={() =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      baseUrl: "https://api.relaymodels.com/v1",
+                      provider: "openai_compatible"
+                    })
+                  }
+                >
+                  RelayModels
+                </span>
               </div>
             </div>
 

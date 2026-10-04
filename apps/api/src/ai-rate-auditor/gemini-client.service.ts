@@ -26,6 +26,28 @@ export interface ClientConnectionConfig {
   temperature?: number;
 }
 
+export function resolveOpenAiEndpoint(baseUrl: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, "");
+  if (clean.endsWith("/chat/completions")) {
+    return clean;
+  }
+  if (clean.endsWith("/v1")) {
+    return `${clean}/chat/completions`;
+  }
+  return `${clean}/v1/chat/completions`;
+}
+
+export function resolveGeminiEndpoint(baseUrl: string, model: string): string {
+  const clean = baseUrl.trim().replace(/\/+$/, "");
+  if (clean.includes(":generateContent")) {
+    return clean;
+  }
+  if (clean.endsWith("/v1beta") || clean.endsWith("/v1")) {
+    return `${clean}/models/${encodeURIComponent(model)}:generateContent`;
+  }
+  return `${clean}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+}
+
 @Injectable()
 export class GeminiClientService {
   private readonly logger = new Logger(GeminiClientService.name);
@@ -37,18 +59,13 @@ export class GeminiClientService {
     const startTime = Date.now();
     const model = req.model.trim() || "gemini-2.0-flash";
     const apiKey = req.apiKey.trim();
-    const baseUrl = (req.baseUrl.trim() || "https://generativelanguage.googleapis.com").replace(
-      /\/+$/,
-      ""
-    );
+    const baseUrl = req.baseUrl.trim() || "https://generativelanguage.googleapis.com";
 
     this.logger.log(`Testing connection to provider: ${req.provider}, baseUrl: ${baseUrl}, model: ${model}`);
 
     try {
       if (req.provider === "openai_compatible") {
-        const endpoint = baseUrl.endsWith("/chat/completions")
-          ? baseUrl
-          : `${baseUrl}/v1/chat/completions`;
+        const endpoint = resolveOpenAiEndpoint(baseUrl);
 
         const res = await fetch(endpoint, {
           method: "POST",
@@ -91,7 +108,7 @@ export class GeminiClientService {
 
       // Gemini native or Gemini proxy
       // endpoint: ${baseUrl}/v1beta/models/${model}:generateContent
-      const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const url = resolveGeminiEndpoint(baseUrl, model);
       const res = await fetch(url, {
         method: "POST",
         headers: {
@@ -220,9 +237,7 @@ ${doc.text.slice(0, 30000)}
       let rawResponse = "";
 
       if (config.provider === "openai_compatible") {
-        const endpoint = baseUrl.endsWith("/chat/completions")
-          ? baseUrl
-          : `${baseUrl}/v1/chat/completions`;
+        const endpoint = resolveOpenAiEndpoint(baseUrl);
 
         const res = await fetch(endpoint, {
           method: "POST",
@@ -249,7 +264,7 @@ ${doc.text.slice(0, 30000)}
         rawResponse = json.choices?.[0]?.message?.content ?? "";
       } else {
         // Gemini Native or Proxy
-        const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const url = resolveGeminiEndpoint(baseUrl, model);
         const parts: Array<Record<string, unknown>> = [];
 
         // If PDF base64 is available and reasonably sized (< 15MB), send directly as inlineData!
