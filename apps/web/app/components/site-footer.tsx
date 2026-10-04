@@ -30,9 +30,9 @@ export async function SiteFooter() {
           <div className="site-footer__top">
             <div className="site-footer__brand">
               <Link
-                aria-label="Процент Плюс — главная"
+                aria-label="Процент Плюс — вклады"
                 className="site-footer__brand-link"
-                href="/"
+                href="/deposits"
               >
                 <Image className="brand-lockup" src="/brand-logo.svg" alt="Процент Плюс" width={195} height={54} />
               </Link>

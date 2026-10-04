@@ -15,7 +15,6 @@ import "./account.css";
 import "./legal.css";
 import "./brand.css";
 import "./deposit-polish.css";
-import "./home-portal.css";
 import "flag-icons/css/flag-icons.min.css";
 
 export const dynamic = "force-dynamic";

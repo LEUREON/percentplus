@@ -134,22 +134,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entries.set(entry.url, entry);
   };
 
-  // 1. Root Homepage (Highest priority)
-  add({
-    url: `${base}/`,
-    changeFrequency: "daily",
-    lastModified: latestDepositDate,
-    priority: 1.0
-  });
-
-  // 2. Main hub pages from SEO settings
+  // 1. Main hub pages from SEO settings
   if (settings?.seo.pages) {
     for (const page of Object.values(settings.seo.pages)) {
       if (page.noIndex) continue;
 
       const pageUrl = new URL(page.path, `${base}/`).toString();
       const priority =
-        page.path === "/deposits" ? 0.95 :
+        page.path === "/deposits" ? 1.0 :
         page.path === "/rates" ? 0.9 :
         page.path === "/banks" ? 0.9 :
         page.path === "/consultation" ? 0.75 : 0.8;

@@ -26,7 +26,7 @@ function formatMarketDate(value: string): string {
 
 function BrandMark() {
   return (
-    <Link aria-label="Процент Плюс — главная" className="bank-nav-brand" href="/">
+    <Link aria-label="Процент Плюс — вклады" className="bank-nav-brand" href="/deposits">
       <Image alt="Процент Плюс" className="brand-lockup" height={50} priority src="/brand-logo.svg" width={180} />
     </Link>
   );
