@@ -6,6 +6,7 @@ import { depositTermsSummary } from "@bank-scanner/contracts/deposit-rate";
 
 import type { CatalogFavoriteItem } from "../../components/catalog-favorites";
 import { BankMark, BankRating } from "../../components/bank-mark";
+import { Breadcrumbs } from "../../components/breadcrumbs";
 import { DepositInfoIcon, type DepositInfoIconName } from "../../components/deposit-info-icon";
 import { DepositRateHistoryChart } from "../../components/deposit-rate-history-chart";
 import { FavoriteButton } from "../../components/favorite-button";
@@ -190,24 +191,38 @@ export default async function DepositPage({ params }: DepositPageProps) {
     deposit.product.seoDescription ??
     deposit.product.description ??
     "Сравните тарифы по срокам и сумме и проверьте все условия перед оформлением.";
+  const siteUrl = siteSettings.seo.siteUrl.replace(/\/$/, "");
+  const depositUrl = `${siteUrl}/deposits/${encodeURIComponent(deposit.publicId)}`;
   const structuredData = {
     "@context": "https://schema.org",
-    "@type": "FinancialProduct",
-    annualPercentageRate: Number(deposit.offer.matchedRate),
-    interestRate: Number(deposit.offer.matchedRate),
-    category: productLabel,
-    description: summary,
-    name: deposit.product.name,
-    brand: {
-      "@type": "Brand",
-      name: deposit.bank.name
-    },
-    provider: {
-      "@type": "BankOrCreditUnion",
-      name: deposit.bank.name,
-      url: `${siteSettings.seo.siteUrl.replace(/\/$/, "")}/banks/${encodeURIComponent(deposit.bank.slug)}`
-    },
-    url: `${siteSettings.seo.siteUrl.replace(/\/$/, "")}/deposits/${encodeURIComponent(deposit.publicId)}`
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", item: `${siteUrl}/`, name: "Главная", position: 1 },
+          { "@type": "ListItem", item: `${siteUrl}/deposits`, name: "Вклады", position: 2 },
+          { "@type": "ListItem", item: depositUrl, name: deposit.product.name, position: 3 }
+        ]
+      },
+      {
+        "@type": "FinancialProduct",
+        annualPercentageRate: Number(deposit.offer.matchedRate),
+        brand: {
+          "@type": "Brand",
+          name: deposit.bank.name
+        },
+        category: productLabel,
+        description: summary,
+        interestRate: Number(deposit.offer.matchedRate),
+        name: deposit.product.name,
+        provider: {
+          "@type": "BankOrCreditUnion",
+          name: deposit.bank.name,
+          url: `${siteUrl}/banks/${encodeURIComponent(deposit.bank.slug)}`
+        },
+        url: depositUrl
+      }
+    ]
   };
 
   return (
@@ -219,6 +234,14 @@ export default async function DepositPage({ params }: DepositPageProps) {
         type="application/ld+json"
       />
       <SiteHeader />
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "Главная" },
+          { href: "/deposits", label: "Вклады" },
+          { label: deposit.product.name }
+        ]}
+        siteUrl={siteSettings.seo.siteUrl}
+      />
       <main className="deposit-product-page">
         <div className="deposit-product-shell">
           <Link className="deposit-product-back" href="/deposits#catalog">

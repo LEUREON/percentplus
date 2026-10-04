@@ -21,8 +21,8 @@ export default async function PrivacyPage() {
     <>
       <SiteHeader />
       <main className="legal-page catalog-container">
-        <Link className="legal-back" href="/deposits">
-          ← К вкладам
+        <Link className="legal-back" href="/">
+          ← На главную
         </Link>
         <header className="legal-page__header">
           <span>procentplus.ru · Правовая информация</span>

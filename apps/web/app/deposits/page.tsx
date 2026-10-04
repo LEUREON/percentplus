@@ -8,6 +8,7 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 
 import { BankUiDepositFinder } from "../components/bank-ui-deposit-finder";
+import { Breadcrumbs } from "../components/breadcrumbs";
 import { CatalogSearch } from "../components/catalog-search";
 import { ConfiguredAdSlot } from "../components/configured-ad-slot";
 import { DepositOfferModals } from "../components/deposit-offer-modals";
@@ -20,7 +21,7 @@ import { SystemIcon } from "../components/system-icon";
 import { getBanks, getDeposit, getDepositCurrencies, getDeposits } from "../../lib/catalog";
 import { matchesBankSearch } from "../../lib/bank-aliases";
 import { depositCardKey, productModalTarget } from "../../lib/deposit-variants";
-import { pageMetadata } from "../../lib/site-settings";
+import { getPublicSiteSettings, pageMetadata } from "../../lib/site-settings";
 import { formatCurrency } from "../../lib/currency";
 
 export const dynamic = "force-dynamic";
@@ -152,9 +153,10 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const filterStateKey = searchParametersKey(params);
   const requestedCurrency = first(params.currency, "RUB").toUpperCase();
-  const [availableCurrencyCodes, allBanks] = await Promise.all([
+  const [availableCurrencyCodes, allBanks, siteSettings] = await Promise.all([
     getDepositCurrencies(),
-    getBanks()
+    getBanks(),
+    getPublicSiteSettings()
   ]);
   const currencyCodes =
     availableCurrencyCodes.length > 0
@@ -407,9 +409,36 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
           : item.offer.primaryVariant !== false)
     );
 
+  const siteUrl = siteSettings.seo.siteUrl.replace(/\/$/, "");
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    description: "Сравнение процентных ставок по банковским вкладам и накопительным счетам",
+    mainEntity: {
+      "@type": "ItemList",
+      name: "Список банковских вкладов",
+      numberOfItems: displayItems.length
+    },
+    name: "Вклады банков России",
+    url: `${siteUrl}/deposits`
+  };
+
   return (
     <>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(collectionSchema).replace(/</g, "\\u003c")
+        }}
+        type="application/ld+json"
+      />
       <SiteHeader />
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "Главная" },
+          { label: "Вклады" }
+        ]}
+        siteUrl={siteSettings.seo.siteUrl}
+      />
       <main className="catalog-page deposits-page">
         <section
           aria-labelledby="deposit-finder-title"

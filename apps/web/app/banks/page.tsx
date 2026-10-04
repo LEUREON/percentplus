@@ -2,13 +2,14 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { BankMark, BankRating } from "../components/bank-mark";
+import { Breadcrumbs } from "../components/breadcrumbs";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { SiteSelect } from "../components/site-select";
 import { SystemIcon } from "../components/system-icon";
 import { getBanks } from "../../lib/catalog";
 import { matchesBankSearch } from "../../lib/bank-aliases";
-import { pageMetadata } from "../../lib/site-settings";
+import { getPublicSiteSettings, pageMetadata } from "../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Promise<Metadata> {
@@ -70,7 +71,10 @@ export default async function BanksPage({ searchParams }: BanksPageProps) {
   const params = await searchParams;
   const query = searchValue(params.query);
   const sort = bankSort(params.sort);
-  const rawBanks = await getBanks(query);
+  const [rawBanks, siteSettings] = await Promise.all([
+    getBanks(query),
+    getPublicSiteSettings()
+  ]);
   const filteredBanks =
     query.length > 0 ? rawBanks.filter((bank) => matchesBankSearch(bank, query)) : rawBanks;
   const banks = filteredBanks.toSorted((left, right) => {
@@ -85,9 +89,36 @@ export default async function BanksPage({ searchParams }: BanksPageProps) {
     return ratingDifference === 0 ? right.reviewCount - left.reviewCount : ratingDifference;
   });
 
+  const siteUrl = siteSettings.seo.siteUrl.replace(/\/$/, "");
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    description: "Каталог проверенных банков России, условия продуктов, рейтинги и отзывы клиентов",
+    mainEntity: {
+      "@type": "ItemList",
+      name: "Каталог банков России",
+      numberOfItems: banks.length
+    },
+    name: "Банки России",
+    url: `${siteUrl}/banks`
+  };
+
   return (
     <>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(collectionSchema).replace(/</g, "\\u003c")
+        }}
+        type="application/ld+json"
+      />
       <SiteHeader />
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "Главная" },
+          { label: "Банки" }
+        ]}
+        siteUrl={siteSettings.seo.siteUrl}
+      />
       <main className="catalog-page deposits-page banks-directory banks-directory--catalog">
         <section className="deposit-category-hero banks-directory__hero">
           <div className="catalog-container">

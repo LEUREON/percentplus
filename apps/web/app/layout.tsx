@@ -15,6 +15,7 @@ import "./account.css";
 import "./legal.css";
 import "./brand.css";
 import "./deposit-polish.css";
+import "./home-portal.css";
 import "flag-icons/css/flag-icons.min.css";
 
 export const dynamic = "force-dynamic";
@@ -46,23 +47,107 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const settings = await getPublicSiteSettings();
+  const siteUrl = settings.seo.siteUrl.replace(/\/$/, "");
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@id": `${settings.seo.siteUrl}/#organization`,
+        "@id": `${siteUrl}/#organization`,
         "@type": "Organization",
+        alternateName: ["ПроцентПлюс", "ProcentPlus", "procentplus.ru"],
+        contactPoint: {
+          "@type": "ContactPoint",
+          availableLanguage: ["Russian"],
+          contactType: "customer support",
+          email: "info@procentplus.ru"
+        },
+        logo: {
+          "@type": "ImageObject",
+          height: "50",
+          url: `${siteUrl}/brand-logo.svg`,
+          width: "180"
+        },
         name: settings.seo.siteName,
-        url: settings.seo.siteUrl
+        url: siteUrl
       },
       {
-        "@id": `${settings.seo.siteUrl}/#website`,
+        "@id": `${siteUrl}/#website`,
         "@type": "WebSite",
+        alternateName: ["ПроцентПлюс", "ProcentPlus", "procentplus.ru"],
         description: settings.aiAccess.summary,
+        hasPart: [
+          {
+            "@id": `${siteUrl}/deposits#webpage`,
+            "@type": "WebPage",
+            description: "Сравнение и подбор выгодных банковских вкладов с максимальными процентными ставками",
+            name: "Вклады",
+            url: `${siteUrl}/deposits`
+          },
+          {
+            "@id": `${siteUrl}/rates#webpage`,
+            "@type": "WebPage",
+            description: "Официальные курсы валют ЦБ РФ, доллар, евро, юань и ключевая ставка Банка России",
+            name: "Валюты",
+            url: `${siteUrl}/rates`
+          },
+          {
+            "@id": `${siteUrl}/banks#webpage`,
+            "@type": "WebPage",
+            description: "Каталог проверенных банков России, условия продуктов, надежность и отзывы клиентов",
+            name: "Банки",
+            url: `${siteUrl}/banks`
+          }
+        ],
         inLanguage: "ru-RU",
         name: settings.seo.siteName,
-        publisher: { "@id": `${settings.seo.siteUrl}/#organization` },
-        url: settings.seo.siteUrl
+        potentialAction: {
+          "@type": "SearchAction",
+          "query-input": "required name=search_term_string",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate: `${siteUrl}/deposits?q={search_term_string}`
+          }
+        },
+        publisher: { "@id": `${siteUrl}/#organization` },
+        url: siteUrl
+      },
+      {
+        "@id": `${siteUrl}/#navigation`,
+        "@type": "SiteNavigationElement",
+        name: ["Вклады", "Валюты", "Банки"],
+        url: [
+          `${siteUrl}/deposits`,
+          `${siteUrl}/rates`,
+          `${siteUrl}/banks`
+        ]
+      },
+      {
+        "@id": `${siteUrl}/#sitelinks`,
+        "@type": "ItemList",
+        itemListElement: [
+          {
+            "@type": "SiteNavigationElement",
+            description: "Каталог и калькулятор банковских вкладов России, сравнение ставок и условий",
+            name: "Вклады",
+            position: 1,
+            url: `${siteUrl}/deposits`
+          },
+          {
+            "@type": "SiteNavigationElement",
+            description: "Актуальные курсы валют Банка России, курсы доллара, евро, юаня и ключевая ставка",
+            name: "Валюты",
+            position: 2,
+            url: `${siteUrl}/rates`
+          },
+          {
+            "@type": "SiteNavigationElement",
+            description: "Каталог надежных банков России, официальные рейтинги и отзывы клиентов",
+            name: "Банки",
+            position: 3,
+            url: `${siteUrl}/banks`
+          }
+        ],
+        name: "Главные разделы сайта"
       }
     ]
   };

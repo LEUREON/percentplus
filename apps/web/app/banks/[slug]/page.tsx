@@ -8,6 +8,7 @@ import { BankMark, BankRating } from "../../components/bank-mark";
 import { BankReviewPanel } from "../../components/bank-review-panel";
 import { BankReviewList } from "../../components/bank-review-list";
 import { BankReviewSortSelect } from "../../components/bank-review-sort";
+import { Breadcrumbs } from "../../components/breadcrumbs";
 import { ConfiguredAdSlot } from "../../components/configured-ad-slot";
 import { depositCardKey } from "../../../lib/deposit-variants";
 import { DepositOfferCard } from "../../components/deposit-offer-card";
@@ -130,24 +131,37 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
   ]
     .filter((page) => page >= 1 && page <= totalPages)
     .sort((a, b) => a - b);
-  const bankUrl = `${siteSettings.seo.siteUrl.replace(/\/$/, "")}/banks/${encodeURIComponent(bank.slug)}`;
+  const siteUrl = siteSettings.seo.siteUrl.replace(/\/$/, "");
+  const bankUrl = `${siteUrl}/banks/${encodeURIComponent(bank.slug)}`;
   const structuredData = {
     "@context": "https://schema.org",
-    "@type": "BankOrCreditUnion",
-    description: bank.description ?? undefined,
-    image: bank.logoUrl ?? undefined,
-    name: bank.name,
-    sameAs: bank.websiteUrl ?? undefined,
-    url: bankUrl,
-    ...(reviewData.summary.totalCount > 0 && reviewData.summary.averageRating !== null
-      ? {
-          aggregateRating: {
-            "@type": "AggregateRating",
-            ratingValue: Number(reviewData.summary.averageRating).toFixed(1),
-            reviewCount: reviewData.summary.totalCount
-          }
-        }
-      : {})
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", item: `${siteUrl}/`, name: "Главная", position: 1 },
+          { "@type": "ListItem", item: `${siteUrl}/banks`, name: "Банки", position: 2 },
+          { "@type": "ListItem", item: bankUrl, name: bank.name, position: 3 }
+        ]
+      },
+      {
+        "@type": "BankOrCreditUnion",
+        description: bank.description ?? undefined,
+        image: bank.logoUrl ?? undefined,
+        name: bank.name,
+        sameAs: bank.websiteUrl ?? undefined,
+        url: bankUrl,
+        ...(reviewData.summary.totalCount > 0 && reviewData.summary.averageRating !== null
+          ? {
+              aggregateRating: {
+                "@type": "AggregateRating",
+                ratingValue: Number(reviewData.summary.averageRating).toFixed(1),
+                reviewCount: reviewData.summary.totalCount
+              }
+            }
+          : {})
+      }
+    ]
   };
   const criterionAverages = reviewCriteria.map((criterion) => {
     const values = reviewData.items
@@ -169,6 +183,14 @@ export default async function BankPage({ params, searchParams }: BankPageProps) 
         type="application/ld+json"
       />
       <SiteHeader />
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "Главная" },
+          { href: "/banks", label: "Банки" },
+          { label: bank.name }
+        ]}
+        siteUrl={siteSettings.seo.siteUrl}
+      />
       <main className="deposits-page bank-profile-page">
         <section className="deposit-category-hero bank-profile-page__hero">
           <div className="catalog-container">

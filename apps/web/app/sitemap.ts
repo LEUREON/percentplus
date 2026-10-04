@@ -150,8 +150,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const pageUrl = new URL(page.path, `${base}/`).toString();
       const priority =
         page.path === "/deposits" ? 0.95 :
+        page.path === "/rates" ? 0.9 :
         page.path === "/banks" ? 0.9 :
-        page.path === "/rates" ? 0.85 :
         page.path === "/consultation" ? 0.75 : 0.8;
 
       const changeFrequency =

@@ -26,8 +26,8 @@ function formatMarketDate(value: string): string {
 
 function BrandMark() {
   return (
-    <Link aria-label="Процент Плюс — вклады" className="bank-nav-brand" href="/deposits">
-      <Image className="brand-lockup" src="/brand-logo.svg" alt="Процент Плюс" width={180} height={50} />
+    <Link aria-label="Процент Плюс — главная" className="bank-nav-brand" href="/">
+      <Image alt="Процент Плюс" className="brand-lockup" height={50} priority src="/brand-logo.svg" width={180} />
     </Link>
   );
 }
@@ -156,14 +156,14 @@ export function SiteHeader() {
   }, [mobileMenuOpen]);
 
   const navItems = [
-    { href: "/deposits", label: "Вклады", selected: pathname.startsWith("/deposits") },
-    { href: "/banks", label: "Банки", selected: pathname.startsWith("/banks") },
-    { href: "/rates", label: "Курсы", selected: pathname.startsWith("/rates") }
+    { href: "/deposits", label: "Вклады", title: "Вклады в банках России", selected: pathname.startsWith("/deposits") },
+    { href: "/rates", label: "Валюты", title: "Курсы валют ЦБ РФ", selected: pathname.startsWith("/rates") },
+    { href: "/banks", label: "Банки", title: "Банки России и отзывы", selected: pathname.startsWith("/banks") }
   ];
   const favoritesHref = user === null ? "/favorites" : "/account?tab=favorites";
 
   const navigationLinks = (mobile: boolean) => (
-    <nav aria-label="Разделы банка" className={mobile ? "bank-mobile-links" : "bank-nav-links"}>
+    <nav aria-label="Основная навигация сайта" className={mobile ? "bank-mobile-links" : "bank-nav-links"}>
       {navItems.map((item) => (
         <Link
           aria-current={item.selected ? "page" : undefined}
@@ -171,6 +171,7 @@ export function SiteHeader() {
           data-selected={item.selected ? "true" : "false"}
           href={item.href}
           key={item.href}
+          title={item.title}
           {...(mobile ? { onClick: () => setMobileMenuOpen(false) } : {})}
         >
           <span>{item.label}</span>
