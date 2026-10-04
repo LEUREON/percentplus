@@ -5203,10 +5203,6 @@ button {
     box-shadow 160ms ease;
 }
 
-.deposit-rate-choice:only-child {
-  grid-column: 1 / -1;
-}
-
 .deposit-rate-choice:hover:not(:disabled):not(.is-selected) {
   border-color: color-mix(in srgb, var(--color-action-primary) 24%, var(--color-border-default));
 }
