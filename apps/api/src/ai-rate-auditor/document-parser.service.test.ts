@@ -48,9 +48,9 @@ describe("DocumentParserService", () => {
     expect(window).toContain("18.5%");
   });
 
-  it("handles plain text fallback seamlessly", () => {
+  it("handles plain text fallback seamlessly", async () => {
     const txt = "Базовая процентная ставка по вкладу составляет 15% годовых.";
-    const result = service.parseFromBuffer(Buffer.from(txt, "utf-8"), "text/plain", "rates.txt");
+    const result = await service.parseFromBuffer(Buffer.from(txt, "utf-8"), "text/plain", "rates.txt");
 
     expect(result.format).toBe("text");
     expect(result.text).toBe(txt);

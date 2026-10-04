@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { inflateRawSync } from "node:zlib";
+// @ts-ignore
+import pdfParse from "pdf-parse";
 
 export interface ParsedDocumentResult {
   text: string;
@@ -42,7 +44,7 @@ export class DocumentParserService {
       const arrayBuffer = await response.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
 
-      return this.parseFromBuffer(buffer, contentType, url);
+      return await this.parseFromBuffer(buffer, contentType, url);
     } finally {
       clearTimeout(timer);
     }
@@ -51,12 +53,12 @@ export class DocumentParserService {
   /**
    * Parse document from buffer given mime type or filename
    */
-  parseFromBuffer(buffer: Buffer, mimeType = "", filename = ""): ParsedDocumentResult {
+  async parseFromBuffer(buffer: Buffer, mimeType = "", filename = ""): Promise<ParsedDocumentResult> {
     const lowerName = filename.toLowerCase();
     const lowerMime = mimeType.toLowerCase();
 
     if (lowerName.endsWith(".pdf") || lowerMime.includes("application/pdf")) {
-      return this.parsePdf(buffer);
+      return await this.parsePdf(buffer);
     }
 
     if (
@@ -90,7 +92,7 @@ export class DocumentParserService {
     // Sniff magic bytes if mime type is generic or unknown
     if (buffer.length > 4 && buffer.readUInt32BE(0) === 0x25504446) {
       // '%PDF'
-      return this.parsePdf(buffer);
+      return await this.parsePdf(buffer);
     }
 
     if (buffer.length > 4 && buffer.readUInt32LE(0) === 0x04034b50) {
@@ -181,9 +183,16 @@ export class DocumentParserService {
   /**
    * Parse PDF: provide base64 for Gemini multimodal, plus extract text streams
    */
-  parsePdf(buffer: Buffer): ParsedDocumentResult {
+  async parsePdf(buffer: Buffer): Promise<ParsedDocumentResult> {
     const pdfBase64 = buffer.toString("base64");
-    const extractedText = this.extractPdfTextFallback(buffer);
+    let extractedText = "";
+    try {
+      const data = await pdfParse(buffer);
+      extractedText = data.text;
+    } catch (e) {
+      this.logger.warn(`Failed to parse PDF with pdf-parse, falling back: ${e instanceof Error ? e.message : String(e)}`);
+      extractedText = this.extractPdfTextFallback(buffer);
+    }
 
     return {
       text: extractedText,

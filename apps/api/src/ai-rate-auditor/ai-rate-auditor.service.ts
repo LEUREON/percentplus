@@ -63,6 +63,7 @@ interface StoredAuditorData {
   history?: AiAuditRunRecord[];
   logs?: AiAuditLogEntry[];
   lastRunAt?: string | null;
+  lastScheduledRunDateKey?: string;
 }
 
 @Injectable()
@@ -88,6 +89,15 @@ export class AiRateAuditorService {
     @Inject(GeminiClientService)
     private readonly geminiClient: GeminiClientService
   ) {}
+
+  async getLastScheduledRunDateKey(): Promise<string | null> {
+    const data = await this.loadStoredData();
+    return data.lastScheduledRunDateKey ?? null;
+  }
+
+  async setLastScheduledRunDateKey(dateKey: string): Promise<void> {
+    await this.saveStoredData({ lastScheduledRunDateKey: dateKey });
+  }
 
   /**
    * Read stored auditor state from database
@@ -419,7 +429,7 @@ export class AiRateAuditorService {
         const file = files[0];
         sourceName = file.originalName;
         sourceType = "file";
-        docResult = this.documentParser.parseFromBuffer(
+        docResult = await this.documentParser.parseFromBuffer(
           file.content,
           file.mimeType,
           file.originalName
@@ -523,6 +533,24 @@ export class AiRateAuditorService {
     return { runId };
   }
 
+  private async verifySingleDepositWithRetry(req: VerifySingleDepositRequest, maxRetries = 3): Promise<AiAuditVerdict> {
+    let attempt = 0;
+    while (attempt < maxRetries) {
+      try {
+        const verdict = await this.verifySingleDeposit(req);
+        if (verdict.status !== "error" || attempt === maxRetries - 1) {
+          return verdict;
+        }
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+      } catch (error) {
+        if (attempt === maxRetries - 1) throw error;
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+      }
+      attempt++;
+    }
+    throw new Error("Max retries exceeded");
+  }
+
   /**
    * Background batch execution loop
    */
@@ -543,39 +571,49 @@ export class AiRateAuditorService {
     let matched = 0;
     let mismatched = 0;
     let errors = 0;
+    let completed = 0;
 
-    for (let i = 0; i < depositsToRun.length; i++) {
-      const dep = depositsToRun[i]!;
-      if (this.activeRun) {
-        this.activeRun.currentProduct = `${dep.bankName} — ${dep.productName}`;
+    const concurrencyLimit = 3;
+    let currentIndex = 0;
+
+    const worker = async () => {
+      while (true) {
+        const index = currentIndex++;
+        if (index >= depositsToRun.length) break;
+
+        const dep = depositsToRun[index]!;
+        if (this.activeRun) {
+          this.activeRun.currentProduct = `${dep.bankName} — ${dep.productName}`;
+        }
+
+        try {
+          const verdict = await this.verifySingleDepositWithRetry({ offerPublicId: dep.offerPublicId }, 3);
+          runItems.push({
+            offerPublicId: dep.offerPublicId,
+            bankName: dep.bankName,
+            productName: dep.productName,
+            verdict
+          });
+
+          if (verdict.status === "matched") matched++;
+          else if (verdict.status === "mismatch") mismatched++;
+          else errors++;
+        } catch {
+          errors++;
+        }
+
+        completed++;
+        if (this.activeRun) {
+          this.activeRun.completed = completed;
+          this.activeRun.matched = matched;
+          this.activeRun.mismatched = mismatched;
+          this.activeRun.errors = errors;
+        }
       }
+    };
 
-      try {
-        const verdict = await this.verifySingleDeposit({ offerPublicId: dep.offerPublicId });
-        runItems.push({
-          offerPublicId: dep.offerPublicId,
-          bankName: dep.bankName,
-          productName: dep.productName,
-          verdict
-        });
-
-        if (verdict.status === "matched") matched++;
-        else if (verdict.status === "mismatch") mismatched++;
-        else errors++;
-      } catch {
-        errors++;
-      }
-
-      if (this.activeRun) {
-        this.activeRun.completed = i + 1;
-        this.activeRun.matched = matched;
-        this.activeRun.mismatched = mismatched;
-        this.activeRun.errors = errors;
-      }
-
-      // Small 500ms delay to avoid aggressive rate limits
-      await new Promise((r) => setTimeout(r, 500));
-    }
+    const workers = Array.from({ length: concurrencyLimit }).map(() => worker());
+    await Promise.all(workers);
 
     const finishedAt = new Date().toISOString();
     const runRecord: AiAuditRunRecord = {

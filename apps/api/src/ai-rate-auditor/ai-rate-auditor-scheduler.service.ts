@@ -5,7 +5,6 @@ import { AiRateAuditorService } from "./ai-rate-auditor.service.js";
 export class AiRateAuditorSchedulerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AiRateAuditorSchedulerService.name);
   private timer: NodeJS.Timeout | null = null;
-  private lastCheckedDateKey: string = "";
 
   constructor(@Inject(AiRateAuditorService) private readonly auditorService: AiRateAuditorService) {}
 
@@ -44,7 +43,8 @@ export class AiRateAuditorSchedulerService implements OnModuleInit, OnModuleDest
 
       // Check if current hour and minute match (within same minute)
       if (currentHour === schedHour && currentMinute === schedMinute) {
-        if (this.lastCheckedDateKey === dateKey) {
+        const lastChecked = await this.auditorService.getLastScheduledRunDateKey();
+        if (lastChecked === dateKey) {
           // Already triggered today
           return;
         }
@@ -59,7 +59,7 @@ export class AiRateAuditorSchedulerService implements OnModuleInit, OnModuleDest
           if (now.getDate() !== dayOfMonth) return;
         }
 
-        this.lastCheckedDateKey = dateKey;
+        await this.auditorService.setLastScheduledRunDateKey(dateKey);
         this.logger.log(`Triggering scheduled rate audit according to schedule (${sched.frequency} at ${sched.timeOfDay})`);
         await this.auditorService.runAllBatch("schedule");
       }
