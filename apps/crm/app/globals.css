@@ -3036,6 +3036,12 @@ textarea:focus-visible {
   font-weight: 750;
 }
 
+@media (min-width: 761px) {
+  .crm-main:has(.audit-workspace) > .crm-topbar {
+    display: none;
+  }
+}
+
 .avatar {
   background: #e6f5e9;
   color: var(--accent);
