@@ -1,1 +1,1 @@
-ALTER TABLE "content"."site_setting" ADD COLUMN "features" jsonb DEFAULT '{}'::jsonb NOT NULL;
+ALTER TABLE "content"."site_setting" ADD COLUMN IF NOT EXISTS "features" jsonb DEFAULT '{}'::jsonb NOT NULL;

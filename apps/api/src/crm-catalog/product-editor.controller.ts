@@ -521,15 +521,15 @@ export class ProductEditorController {
             .where(inArray(consultationRequests.depositOfferId, offerIds));
           await tx
             .delete(depositOfferDataIssues)
-            .where(inArray(sql`deposit_offer_id`, offerIds));
+            .where(inArray(depositOfferDataIssues.depositOfferId, offerIds));
           await tx
             .update(depositOffers)
             .set({ currentPublishedVersionId: null })
             .where(inArray(depositOffers.id, offerIds));
           await tx
             .delete(depositOfferVersions)
-            .where(inArray(sql`deposit_offer_id`, offerIds));
-          await tx.delete(depositOffers).where(inArray(sql`id`, offerIds));
+            .where(inArray(depositOfferVersions.depositOfferId, offerIds));
+          await tx.delete(depositOffers).where(inArray(depositOffers.id, offerIds));
         }
 
         await tx
