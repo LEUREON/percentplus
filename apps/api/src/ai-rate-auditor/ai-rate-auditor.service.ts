@@ -83,7 +83,9 @@ export class AiRateAuditorService {
   constructor(
     @Inject(DATABASE_CONNECTION)
     private readonly connection: DatabaseConnection,
+    @Inject(DocumentParserService)
     private readonly documentParser: DocumentParserService,
+    @Inject(GeminiClientService)
     private readonly geminiClient: GeminiClientService
   ) {}
 

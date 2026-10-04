@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { AiRateAuditorService } from "./ai-rate-auditor.service.js";
 
 @Injectable()
@@ -7,7 +7,7 @@ export class AiRateAuditorSchedulerService implements OnModuleInit, OnModuleDest
   private timer: NodeJS.Timeout | null = null;
   private lastCheckedDateKey: string = "";
 
-  constructor(private readonly auditorService: AiRateAuditorService) {}
+  constructor(@Inject(AiRateAuditorService) private readonly auditorService: AiRateAuditorService) {}
 
   onModuleInit() {
     this.logger.log("AI Rate Auditor background scheduler initialized");
