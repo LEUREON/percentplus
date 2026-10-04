@@ -75,6 +75,10 @@
     "./product-editor-public": {
       "types": "./dist/product-editor-public.d.ts",
       "import": "./dist/product-editor-public.js"
+    },
+    "./ai-rate-auditor": {
+      "types": "./dist/ai-rate-auditor.d.ts",
+      "import": "./dist/ai-rate-auditor.js"
     }
   },
   "scripts": {

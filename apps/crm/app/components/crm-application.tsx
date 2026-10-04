@@ -22,6 +22,7 @@ import { ConsultationsWorkspace } from "./consultations-workspace";
 import { SettingsWorkspace } from "./settings-workspace";
 import { FilesWorkspace } from "./files-workspace";
 import { ReviewsWorkspace } from "./reviews-workspace";
+import { AiAnalysisWorkspace } from "./ai-analysis-workspace";
 
 const csrfStorageKey = "bank-scanner-crm-csrf-v1";
 
@@ -58,7 +59,7 @@ function BrandIcon() {
 }
 
 type DrawerState = { mode: "create" } | { mode: "roles"; user: CrmUserSummary } | null;
-type WorkspaceSection = "banks" | "consultations" | "products" | "files" | "settings" | "users" | "audit" | "reviews";
+type WorkspaceSection = "banks" | "consultations" | "products" | "files" | "settings" | "users" | "audit" | "reviews" | "ai_analysis";
 
 import { AuditWorkspace } from "./audit-workspace";
 
@@ -809,11 +810,12 @@ export function CrmApplication() {
         setCurrentUser(response.user);
         let section = firstAvailableSection(response.user);
         const hash = window.location.hash.replace("#", "") as WorkspaceSection;
-        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews"];
+        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews", "ai_analysis"];
         if (
           hash &&
           validSections.includes(hash) &&
-          (hash !== "reviews" || response.user.permissions.includes("catalog.read"))
+          (hash !== "reviews" || response.user.permissions.includes("catalog.read")) &&
+          (hash !== "ai_analysis" || response.user.permissions.includes("catalog.read"))
         ) {
           section = hash;
         }
@@ -1031,6 +1033,22 @@ export function CrmApplication() {
               <span>Банки</span>
           </button>
 
+          <button
+            aria-current={activeSection === "ai_analysis" ? "page" : undefined}
+            className={`sidebar__item${activeSection === "ai_analysis" ? " sidebar__item--active" : ""}`}
+            onClick={() => { setDrawer(null); setActiveSection("ai_analysis"); setSidebarOpen(false); }}
+            type="button"
+            title="ИИ Анализ ставок"
+          >
+            <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
+              <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7">
+                <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+                <path d="M19 3v4M21 5h-4M5 19v2M6 20H4" />
+              </g>
+            </svg>
+            <span>ИИ Анализ</span>
+          </button>
+
           {canReadReviews ? (
             <button
               aria-label="Отзывы"
@@ -1165,12 +1183,14 @@ export function CrmApplication() {
               ? "Банки"
               : activeSection === "products"
                 ? "Карточки вкладов"
-                : activeSection === "consultations"
-                  ? "Заявки на консультацию"
-                  : activeSection === "reviews"
-                    ? "Отзывы"
-                  : activeSection === "settings"
-                    ? "Настройки"
+                : activeSection === "ai_analysis"
+                  ? "ИИ Анализ ставок"
+                  : activeSection === "consultations"
+                    ? "Заявки на консультацию"
+                    : activeSection === "reviews"
+                      ? "Отзывы"
+                    : activeSection === "settings"
+                      ? "Настройки"
                     : activeSection === "files"
                       ? "Файлы"
                     : activeSection === "audit"
@@ -1183,6 +1203,8 @@ export function CrmApplication() {
           <BanksWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         ) : activeSection === "products" ? (
           <CatalogProductsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
+        ) : activeSection === "ai_analysis" ? (
+          <AiAnalysisWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         ) : activeSection === "consultations" ? (
           <ConsultationsWorkspace csrfToken={csrfToken!} currentUser={currentUser} />
         

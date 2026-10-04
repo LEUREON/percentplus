@@ -20,6 +20,7 @@ import { DataIssuesModule } from "./data-issues/data-issues.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { FavoritesModule } from "./favorites/favorites.module.js";
 import { SiteSettingsModule } from "./site-settings/site-settings.module.js";
+import { AiRateAuditorModule } from "./ai-rate-auditor/ai-rate-auditor.module.js";
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { SiteSettingsModule } from "./site-settings/site-settings.module.js";
     CustomerAuthModule,
     FavoritesModule,
     SiteSettingsModule,
+    AiRateAuditorModule,
     ConsultationsModule,
     HealthModule
   ]
