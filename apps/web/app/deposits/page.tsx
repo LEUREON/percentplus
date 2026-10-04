@@ -8,7 +8,6 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 
 import { BankUiDepositFinder } from "../components/bank-ui-deposit-finder";
-import { Breadcrumbs } from "../components/breadcrumbs";
 import { CatalogSearch } from "../components/catalog-search";
 import { ConfiguredAdSlot } from "../components/configured-ad-slot";
 import { DepositOfferModals } from "../components/deposit-offer-modals";
@@ -432,13 +431,6 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
         type="application/ld+json"
       />
       <SiteHeader />
-      <Breadcrumbs
-        items={[
-          { href: "/", label: "Главная" },
-          { label: "Вклады" }
-        ]}
-        siteUrl={siteSettings.seo.siteUrl}
-      />
       <main className="catalog-page deposits-page">
         <section
           aria-labelledby="deposit-finder-title"

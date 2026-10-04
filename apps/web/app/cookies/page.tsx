@@ -23,7 +23,7 @@ export default async function CookiesPage() {
     <>
       <SiteHeader />
       <main className="legal-page catalog-container">
-        <Link className="legal-back" href="/">← На главную</Link>
+        <Link className="legal-back" href="/deposits">← К вкладам</Link>
         <header className="legal-page__header">
           <span>procentplus.ru · Версия {COOKIE_POLICY_VERSION}</span>
           <h1>Использование cookies</h1>

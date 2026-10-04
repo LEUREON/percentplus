@@ -7,8 +7,8 @@ import { getPublicSiteSettings } from "../../lib/site-settings";
 
 const productLinks = [
   { href: "/deposits", label: "Вклады" },
-  { href: "/rates", label: "Валюты" },
   { href: "/banks", label: "Банки" },
+  { href: "/rates", label: "Курсы валют" },
   { href: "/favorites", label: "Избранное" }
 ];
 
@@ -30,7 +30,7 @@ export async function SiteFooter() {
           <div className="site-footer__top">
             <div className="site-footer__brand">
               <Link
-                aria-label="Процент Плюс — вклады"
+                aria-label="Процент Плюс — главная"
                 className="site-footer__brand-link"
                 href="/deposits"
               >

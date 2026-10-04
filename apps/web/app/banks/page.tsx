@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { BankMark, BankRating } from "../components/bank-mark";
-import { Breadcrumbs } from "../components/breadcrumbs";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { SiteSelect } from "../components/site-select";
@@ -112,13 +111,6 @@ export default async function BanksPage({ searchParams }: BanksPageProps) {
         type="application/ld+json"
       />
       <SiteHeader />
-      <Breadcrumbs
-        items={[
-          { href: "/", label: "Главная" },
-          { label: "Банки" }
-        ]}
-        siteUrl={siteSettings.seo.siteUrl}
-      />
       <main className="catalog-page deposits-page banks-directory banks-directory--catalog">
         <section className="deposit-category-hero banks-directory__hero">
           <div className="catalog-container">

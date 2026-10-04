@@ -17,7 +17,6 @@ const RatesDashboard = dynamic(
 
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { Breadcrumbs } from "../components/breadcrumbs";
 import { ConfiguredAdSlot } from "../components/configured-ad-slot";
 import { getPublicSiteSettings, pageMetadata } from "../../lib/site-settings";
 
@@ -45,13 +44,6 @@ export default async function RatesPage() {
         type="application/ld+json"
       />
       <SiteHeader />
-      <Breadcrumbs
-        items={[
-          { href: "/", label: "Главная" },
-          { label: "Валюты" }
-        ]}
-        siteUrl={settings.seo.siteUrl}
-      />
       <main className="catalog-page deposits-page rates-page">
         <RatesDashboard />
         <div className="catalog-container configured-ad-container">
