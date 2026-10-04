@@ -11,8 +11,8 @@ git_safe diff --quiet HEAD -- . || {
   echo "Tracked files have local changes. Review them before updating; nothing stopped." >&2
   exit 1
 }
-git_safe diff --quiet 59323e9 -- packages/database/migrations || {
-  echo "Migration files differ from the reviewed release 59323e9. Review upgrade and rollback compatibility first." >&2
+git_safe diff --quiet 8852e1a -- packages/database/migrations || {
+  echo "Migration files differ from the reviewed release 8852e1a. Review upgrade and rollback compatibility first." >&2
   exit 1
 }
 RELEASE_TAG=$(git_safe rev-parse HEAD)
@@ -26,10 +26,10 @@ test "$(prod exec -T proxy printenv PUBLIC_LAUNCH_ENABLED)" = true || {
   echo "This updater requires an already launched site; launch settings are not changed." >&2
   exit 1
 }
-# These migrations were rehearsed from 0038 through 0050. Refuse unknown baselines.
+# These migrations were rehearsed from 0038 through 0051. Refuse unknown baselines.
 latest=$(prod exec -T postgres sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT max(created_at) FROM migrations.__drizzle_migrations"')
 case "$latest" in
-  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878) ;;
+  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878|1791135200000) ;;
   *) echo "Unreviewed migration baseline: $latest. Nothing stopped." >&2; exit 1 ;;
 esac
 backup_directory=$(mktemp -d "$root/backups/update-XXXXXXXX")
