@@ -70,9 +70,13 @@ export function initialProductEditorValues(
           ratePercent: Number(band.nominalRate),
           rateKind: band.rateKind === "promotional" ? "custom" : band.rateKind,
           customTitle: band.rateKind === "promotional" ? "Специальная ставка" : "",
-          descriptions: band.conditionGroup
-            ? { [band.rateKind === "promotional" ? "custom" : band.rateKind]: band.conditionGroup }
-            : {},
+          descriptions:
+            band.conditionGroup &&
+            !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(band.conditionGroup.trim())
+              ? {
+                  [band.rateKind === "promotional" ? "custom" : band.rateKind]: band.conditionGroup
+                }
+              : {},
           manualReturn:
             band.effectiveRate === null
               ? null

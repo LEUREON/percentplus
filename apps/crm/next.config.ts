@@ -20,6 +20,7 @@ const allowedDevOrigins = Array.from(
 
 const nextConfig: NextConfig = {
   allowedDevOrigins,
+  experimental: { proxyClientMaxBodySize: "16mb", proxyTimeout: 210000 },
 
   async rewrites() {
     return [

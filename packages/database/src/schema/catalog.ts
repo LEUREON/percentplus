@@ -472,6 +472,7 @@ export const productEditorDrafts = catalogSchema.table(
   },
   (table) => [
     uniqueIndex("product_editor_draft_product_uidx").on(table.productPublicId),
+    index("product_editor_draft_offer_idx").on(table.offerPublicId),
     index("product_editor_draft_status_cursor_idx").on(table.status, table.publicId),
     index("product_editor_draft_created_by_idx").on(table.createdBy),
     index("product_editor_draft_updated_by_idx").on(table.updatedBy),

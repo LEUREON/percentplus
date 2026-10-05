@@ -1,0 +1,136 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { discoverLinks, promptUrls, sourceLinkScore } from "./source-discovery.js";
+import { DocumentParserService } from "./document-parser.service.js";
+import { safeHttp } from "./safe-http.js";
+vi.mock("./safe-http.js", () => ({ safeHttp: vi.fn() }));
+afterEach(() => vi.restoreAllMocks());
+describe("official page discovery", () => {
+  it("resolves changing filenames and extensionless tariffs, excluding archives and unsafe protocols", () => {
+    expect(
+      discoverLinks(
+        '<a href="/docs/renamed-2026.pdf">Тариф</a><a href="download?id=17#tariff">Процентные ставки</a><a href="/archive/old.pdf">Архив</a><a href="javascript:alert(1)">Тарифы</a>',
+        "https://bank.example/deposits/"
+      )
+    ).toEqual([
+      { url: "https://bank.example/docs/renamed-2026.pdf", title: "Тариф" },
+      { url: "https://bank.example/deposits/download?id=17", title: "Процентные ставки" }
+    ]);
+  });
+  it("excludes site-wide menus before the document limit and reads download-card titles", () => {
+    const menu = Array.from(
+      { length: 120 },
+      (_, i) => `<a href="/business/tariff-${i}/">Тариф РКО</a>`
+    ).join("");
+    const html = `<header>${menu}</header><nav><a href="/private/tariffs/">Тарифы</a></nav><div role="navigation"><a href="/tariffs/">Тарифы</a></div><footer><a href="/all.pdf">Все тарифы</a></footer><form><a href="/consent.pdf">Согласие</a></form><section><div><span>Процентные ставки по накопительным счетам</span><a href="/renamed.pdf">Скачать 5MB</a></div><div><span>Паспорт продукта ГПБ-счёт</span><a href="/passport.pdf">Скачать</a></div></section>`;
+    const links = discoverLinks(html, "https://bank.example/accounts/product/");
+    expect(links).toHaveLength(2);
+    expect(links[0]?.title).toContain("Процентные ставки");
+    expect(links[1]?.title).toContain("Паспорт продукта");
+    expect(sourceLinkScore(links[0]!, "ГПБ-счёт")).toBeGreaterThan(
+      sourceLinkScore(
+        { url: "https://bank.example/other.pdf", title: "Пример начисления" },
+        "ГПБ-счёт"
+      )
+    );
+  });
+  it("does not borrow a neighbouring document title for a generic link", () => {
+    const links = discoverLinks(
+      '<div><p>Тарифы</p><a href="/a.pdf">Скачать</a><a href="/b.pdf">Скачать</a></div>',
+      "https://bank.example/"
+    );
+    expect(links.map((l) => l.title)).toEqual(["Скачать", "Скачать"]);
+  });
+  it("ignores onboarding reference documents but retains product rules and closed accordions", () => {
+    const links = discoverLinks(
+      '<a href="/tax.pdf">налоговый резидент</a><a href="/sign.pdf">соглашения об использовании простой электронной подписи</a><details><summary>Документы</summary><a href="/rates.pdf">Тарифы накопительного счёта</a></details>',
+      "https://bank.example/"
+    );
+    expect(links).toEqual([
+      { url: "https://bank.example/rates.pdf", title: "Тарифы накопительного счёта" }
+    ]);
+  });
+  it("reads links in prompt and strips markdown punctuation", () => {
+    expect(
+      promptUrls("Смотри [тариф](https://bank.example/rates). Ещё https://bank.example/rates#top")
+    ).toEqual(["https://bank.example/rates"]);
+  });
+  it("resolves links relative to the actual redirect target", async () => {
+    vi.mocked(safeHttp).mockResolvedValue({
+      status: 200,
+      headers: new Headers({ "content-type": "text/html" }),
+      buffer: Buffer.from('<p>Тарифы банка</p><a href="new.pdf">Тариф</a>'),
+      url: "https://bank.example/new/"
+    });
+    expect(
+      (await new DocumentParserService().parseFromUrl("https://bank.example/old")).links?.[0]?.url
+    ).toBe("https://bank.example/new/new.pdf");
+  });
+  it("visits fresh links each run and retains all source evidence", async () => {
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (u) => ({
+      text: u.endsWith(".pdf") ? "Базовая ставка 9%, надбавка 2 п.п." : "Официальная страница",
+      format: u.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100,
+      extractedLength: 30,
+      tablesFound: 0,
+      sourceUrl: u,
+      links: u.endsWith(".pdf")
+        ? []
+        : [{ url: "https://bank.example/new-name.pdf", title: "Тарифы вклада" }]
+    }));
+    const doc = await parser.parseSources("https://bank.example/product", "", "Вклад");
+    expect(doc.sources).toHaveLength(2);
+    expect(doc.documents?.[1]?.document.text).toContain("надбавка");
+    expect(doc.incomplete).toBe(false);
+  });
+  it("does not follow external links automatically and never hides missing coverage", async () => {
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockResolvedValue({
+      text: "Тарифы",
+      format: "html",
+      rawBytesSize: 100,
+      extractedLength: 6,
+      tablesFound: 0,
+      links: [{ url: "https://foreign.example/file.pdf", title: "Ставки" }]
+    });
+    expect((await parser.parseSources("https://bank.example/", "", "Вклад")).incomplete).toBe(true);
+    expect(parser.parseFromUrl).toHaveBeenCalledTimes(1);
+  });
+  it("accepts explicitly supplied external document URLs but records failures", async () => {
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (u) => {
+      if (u.includes("foreign")) throw new Error("HTTP 404");
+      return {
+        text: "Тарифы",
+        format: "html",
+        rawBytesSize: 100,
+        extractedLength: 6,
+        tablesFound: 0
+      };
+    });
+    const doc = await parser.parseSources(
+      "https://bank.example/",
+      "https://foreign.example/tariff.pdf",
+      "Вклад"
+    );
+    expect(doc.sources?.[1]).toMatchObject({ status: "failed", error: "HTTP 404" });
+    expect(doc.incomplete).toBe(true);
+  });
+  it("caps traversal and marks a partial crawl", async () => {
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (u) => ({
+      text: "Тарифы",
+      format: "html",
+      rawBytesSize: 100,
+      extractedLength: 6,
+      tablesFound: 0,
+      links: Array.from({ length: 20 }, (_, i) => ({
+        url: `https://bank.example/${i}.pdf`,
+        title: "Тариф"
+      })),
+      sourceUrl: u
+    }));
+    expect((await parser.parseSources("https://bank.example/", "", "Вклад")).incomplete).toBe(true);
+    expect(parser.parseFromUrl).toHaveBeenCalledTimes(8);
+  });
+});

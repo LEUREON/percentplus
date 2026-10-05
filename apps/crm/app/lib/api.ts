@@ -14,6 +14,21 @@ export class ApiRequestError extends Error {
   }
 }
 
+export class ApiTransportError extends Error {
+  constructor(readonly kind: "timeout" | "cancelled" | "network" | "invalid_response") {
+    super(
+      {
+        timeout: "Сервер не ответил вовремя. Не удалось подтвердить результат запроса.",
+        cancelled: "Ожидание ответа отменено.",
+        network: "Не удалось связаться с сервером. Проверьте подключение.",
+        invalid_response:
+          "Сервер вернул некорректный ответ. Не удалось подтвердить результат запроса."
+      }[kind]
+    );
+    this.name = "ApiTransportError";
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -25,10 +40,14 @@ export async function apiRequest<T>(
   if (csrfToken !== undefined) headers.set("x-csrf-token", csrfToken);
 
   const controller = new AbortController();
-  const timeoutTimer = setTimeout(() => controller.abort(), timeoutMs);
-  if (options.signal) {
-    options.signal.addEventListener("abort", () => controller.abort());
-  }
+  let timedOut = false;
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const abort = () => controller.abort();
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener("abort", abort, { once: true });
 
   try {
     const response = await fetch(`${apiBaseUrl}${path}`, {
@@ -42,17 +61,25 @@ export async function apiRequest<T>(
     try {
       body = text.length === 0 ? undefined : JSON.parse(text);
     } catch {
+      if (response.ok) throw new ApiTransportError("invalid_response");
       body = undefined;
     }
     if (!response.ok) {
       const error = body as ApiErrorBody | undefined;
       throw new ApiRequestError(
-        error?.detail ?? error?.message ?? (text.length > 0 && text.length < 200 ? text : `Ошибка API: ${response.status}`),
+        error?.detail ??
+          error?.message ??
+          (text.length > 0 && text.length < 200 ? text : `Ошибка API: ${response.status}`),
         response.status
       );
     }
     return body as T;
+  } catch (err) {
+    if (controller.signal.aborted) throw new ApiTransportError(timedOut ? "timeout" : "cancelled");
+    if (err instanceof TypeError) throw new ApiTransportError("network");
+    throw err;
   } finally {
     clearTimeout(timeoutTimer);
+    options.signal?.removeEventListener("abort", abort);
   }
 }

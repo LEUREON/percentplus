@@ -26,14 +26,9 @@ import {
   depositProducts,
   productEditorDrafts,
   depositOffers,
-  depositOfferVersions,
-  interestRateBands
+  depositOfferVersions
 } from "@bank-scanner/database/schema";
-import {
-  normalizeProductEditorValues,
-  type CrmProductDraft,
-  type ProductEditorValues
-} from "@bank-scanner/contracts/product-editor";
+import type { CrmProductDraft } from "@bank-scanner/contracts/product-editor";
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
 import { CrmAuthGuard } from "../auth/crm-auth.guard.js";
 import { CsrfGuard } from "../auth/csrf.guard.js";
@@ -42,22 +37,9 @@ import { RequirePermissions } from "../auth/require-permissions.decorator.js";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { parsePublicId, parseRevisionBody } from "./crm-catalog.input.js";
 import { parseEditorValues } from "./product-editor.input.js";
-import { publicationData } from "./product-editor-publication.js";
+import { publishEditorDraft, editorDraftView as view } from "./publish-editor-draft.js";
 import { CbrRateSyncService } from "./cbr-rate-sync.service.js";
 
-function view(row: typeof productEditorDrafts.$inferSelect): CrmProductDraft {
-  return {
-    publishedRevision: row.publishedRevision === null ? null : String(row.publishedRevision),
-    publishedAt: row.publishedAt?.toISOString() ?? null,
-    offerPublicId: row.offerPublicId,
-    publicId: row.publicId,
-    productPublicId: row.productPublicId,
-    revision: String(row.revision),
-    status: row.status as CrmProductDraft["status"],
-    values: normalizeProductEditorValues(row.values as ProductEditorValues),
-    updatedAt: row.updatedAt.toISOString()
-  };
-}
 function bodyObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new BadRequestException("Invalid body.");
@@ -251,174 +233,9 @@ export class ProductEditorController {
   ) {
     const id = parsePublicId(rawId);
     const revision = parseRevisionBody(bodyObject(raw));
-    const actor = request.crmAuth!.user.id;
-    return this.connection.database.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
-      const [before] = await tx
-        .select()
-        .from(productEditorDrafts)
-        .where(eq(productEditorDrafts.publicId, id))
-        .for("update");
-      if (!before) throw new NotFoundException("Карточка не найдена.");
-      if (before.revision !== revision || before.status !== "draft") throw conflict();
-      if (before.publishedRevision === revision && before.offerPublicId) return view(before);
-      const values = parseEditorValues(before.values);
-      const data = publicationData(values);
-      const [bank] = await tx
-        .select()
-        .from(banks)
-        .where(eq(banks.publicId, values.bankPublicId))
-        .for("share");
-      if (!bank || bank.status !== "active" || bank.archivedAt)
-        throw new BadRequestException("Для публикации выберите активный банк.");
-      const [existing] = before.productPublicId
-        ? await tx
-            .select()
-            .from(depositProducts)
-            .where(eq(depositProducts.publicId, before.productPublicId))
-            .for("update")
-        : [];
-      const [product] = existing
-        ? await tx
-            .update(depositProducts)
-            .set({
-              name: values.name.trim(),
-              bankId: bank.id,
-              productType: values.productType,
-              status: "active",
-              archivedAt: null,
-              updatedAt: new Date(),
-              updatedBy: actor,
-              revision: existing.revision + 1n
-            })
-            .where(eq(depositProducts.id, existing.id))
-            .returning()
-        : await tx
-            .insert(depositProducts)
-            .values({
-              name: values.name.trim(),
-              bankId: bank.id,
-              productType: values.productType,
-              slug: `product-${id}`,
-              status: "active",
-              createdBy: actor,
-              updatedBy: actor
-            })
-            .returning();
-      const [existingOffer] = before.offerPublicId
-        ? await tx
-            .select()
-            .from(depositOffers)
-            .where(eq(depositOffers.publicId, before.offerPublicId))
-            .for("update")
-        : existing
-          ? await tx
-              .select()
-              .from(depositOffers)
-              .where(eq(depositOffers.depositProductId, existing.id))
-              .orderBy(asc(depositOffers.id))
-              .limit(1)
-              .for("update")
-          : [];
-      const [offer] = existingOffer
-        ? [existingOffer]
-        : await tx
-            .insert(depositOffers)
-            .values({
-              depositProductId: product!.id,
-              slug: "main",
-              status: "active",
-              createdBy: actor,
-              updatedBy: actor
-            })
-            .returning();
-      const [current] = offer!.currentPublishedVersionId
-        ? await tx
-            .select()
-            .from(depositOfferVersions)
-            .where(eq(depositOfferVersions.id, offer!.currentPublishedVersionId))
-            .for("update")
-        : [];
-      const now = new Date(Math.max(Date.now(), (current?.validFrom?.getTime() ?? 0) + 1));
-      const [sequence] = await tx
-        .select({
-          number: sql<number>`coalesce(max(${depositOfferVersions.versionNumber}),0)::int`
-        })
-        .from(depositOfferVersions)
-        .where(eq(depositOfferVersions.depositOfferId, offer!.id));
-      const [version] = await tx
-        .insert(depositOfferVersions)
-        .values({
-          ...data.version,
-          depositOfferId: offer!.id,
-          versionNumber: (sequence?.number ?? 0) + 1,
-          publicationStatus: "draft",
-          sourceCheckedAt: now,
-          createdBy: actor,
-          updatedBy: actor
-        })
-        .returning();
-      await tx
-        .insert(interestRateBands)
-        .values(data.bands.map((b) => ({ ...b, offerVersionId: version!.id })));
-      if (current)
-        await tx
-          .update(depositOfferVersions)
-          .set({
-            publicationStatus: "archived",
-            validTo: now,
-            updatedAt: now,
-            updatedBy: actor,
-            revision: current.revision + 1n
-          })
-          .where(eq(depositOfferVersions.id, current.id));
-      await tx
-        .update(depositOfferVersions)
-        .set({
-          publicationStatus: "published",
-          publishedAt: now,
-          publishedBy: actor,
-          validFrom: now
-        })
-        .where(eq(depositOfferVersions.id, version!.id));
-      await tx
-        .update(depositOffers)
-        .set({
-          status: "active",
-          archivedAt: null,
-          currentPublishedVersionId: version!.id,
-          updatedBy: actor,
-          updatedAt: now,
-          revision: offer!.revision + 1n
-        })
-        .where(eq(depositOffers.id, offer!.id));
-      const [updated] = await tx
-        .update(productEditorDrafts)
-        .set({
-          productPublicId: product!.publicId,
-          offerPublicId: offer!.publicId,
-          publishedAt: now,
-          publishedRevision: revision + 1n,
-          revision: revision + 1n,
-          updatedAt: now,
-          updatedBy: actor
-        })
-        .where(eq(productEditorDrafts.publicId, id))
-        .returning();
-      await tx
-        .insert(auditLogs)
-        .values({
-          action: "catalog.editor_draft.published",
-          actorUserId: actor,
-          entityType: "catalog.product_editor_draft",
-          entityPublicId: id,
-          requestId: request.id,
-          ipAddress: request.ip,
-          beforeState: view(before),
-          afterState: view(updated!)
-        });
-      return view(updated!);
-    });
+    return this.connection.database.transaction((tx) =>
+      publishEditorDraft(tx, id, revision, request)
+    );
   }
 
   @Patch(":publicId/status")

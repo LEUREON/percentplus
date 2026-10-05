@@ -1,0 +1,61 @@
+import type {
+  AiAuditComparison,
+  AiAuditStatusResponse
+} from "@bank-scanner/contracts/ai-rate-auditor";
+
+export function canApplyComparison(c: AiAuditComparison): boolean {
+  if (
+    c.application ||
+    c.status !== "mismatch" ||
+    c.unit !== "percent" ||
+    typeof c.after !== "number" ||
+    !Number.isFinite(c.after) ||
+    c.after < 0 ||
+    c.after > 100 ||
+    !c.sourceId ||
+    !c.sourceQuote ||
+    !/^(rate|tier|period):/.test(c.id)
+  )
+    return false;
+  try {
+    return JSON.parse(c.context).durationMode !== "cbr";
+  } catch {
+    return false;
+  }
+}
+
+export function pendingRateApplications(status: AiAuditStatusResponse | null) {
+  return (status?.deposits ?? []).flatMap((deposit) => {
+    const verdict = deposit.lastResult;
+    if (!verdict) return [];
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
+    );
+    if (!run || run.status === "running") return [];
+    if (verdict.cardPlan) {
+      if (
+        verdict.cardPlan.application ||
+        !verdict.cardPlan.autoEligible ||
+        (!verdict.cardPlan.changes.length && !verdict.comparisons?.some(canApplyComparison))
+      )
+        return [];
+      return [
+        {
+          runId: run.id,
+          offerPublicId: deposit.offerPublicId,
+          targetId: "card",
+          label: `${deposit.bankName} / ${deposit.productName}: вся карточка`
+        }
+      ];
+    }
+    return (verdict.comparisons ?? []).filter(canApplyComparison).map((comparison) => ({
+      runId: run.id,
+      offerPublicId: deposit.offerPublicId,
+      targetId: comparison.id,
+      label: `${deposit.bankName} / ${deposit.productName}: ${comparison.label}`
+    }));
+  });
+}

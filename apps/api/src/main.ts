@@ -17,6 +17,9 @@ async function bootstrap(): Promise<void> {
     logger: false,
     trustProxy: trustedProxyAddresses(process.env.API_TRUSTED_PROXY_IPS)
   });
+  adapter.getInstance().addHook("onRoute", (route) => {
+    if (route.url.endsWith("/crm/ai-rate-auditor/documents")) route.bodyLimit = 14_100_000;
+  });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true
   });
@@ -54,10 +57,7 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     credentials: true,
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    origin: (
-      origin: string | undefined,
-      callback: (err: Error | null, allow: boolean) => void
-    ) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow: boolean) => void) => {
       if (!origin) {
         callback(null, true);
         return;
@@ -86,6 +86,7 @@ async function bootstrap(): Promise<void> {
 
 void bootstrap().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "Unknown bootstrap error";
-  Logger.error(message, undefined, "Bootstrap"); console.error(error);
+  Logger.error(message, undefined, "Bootstrap");
+  console.error(error);
   process.exitCode = 1;
 });

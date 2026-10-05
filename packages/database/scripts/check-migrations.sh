@@ -64,7 +64,7 @@ migration_check_counts=$(docker compose exec -T postgres \
     || ':' || (select count(*) from identity.permission)
     || ':' || (select count(*) from migrations.__drizzle_migrations);")
 
-if [ "$migration_check_counts" != "31:8:21:48" ]; then
+if [ "$migration_check_counts" != "34:8:21:55" ]; then
   echo "Unexpected migration result: $migration_check_counts" >&2
   exit 1
 fi

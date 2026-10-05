@@ -46,7 +46,11 @@ function view(row: SettingRow): SiteSettings {
     analytics: row.analytics as unknown as SiteAnalyticsSettings,
     features: {
       ...defaultSiteFeaturesSettings,
-      ...(row.features as unknown as import("@bank-scanner/contracts/site-settings").SiteFeaturesSettings)
+      ...Object.fromEntries(
+        Object.entries(row.features).filter(([key]) =>
+          Object.hasOwn(defaultSiteFeaturesSettings, key)
+        )
+      )
     },
     publicId: row.publicId,
     revision: row.revision.toString(),

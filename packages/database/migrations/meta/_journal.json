@@ -365,6 +365,27 @@
       "when": 1791135200000,
       "tag": "0051_allow_product_editor_draft_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1791150447362,
+      "tag": "0052_ai_auditor_private_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1791151053652,
+      "tag": "0053_ai_auditor_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1791154265486,
+      "tag": "0054_product_editor_draft_offer_index",
+      "breakpoints": true
     }
   ]
 }

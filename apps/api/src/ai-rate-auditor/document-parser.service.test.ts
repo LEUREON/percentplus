@@ -23,7 +23,7 @@ describe("DocumentParserService", () => {
     const result = service.parseHtml(html);
     expect(result.format).toBe("html");
     expect(result.tablesFound).toBe(1);
-    expect(result.text).toContain("# Тарифы по вкладу \"Доходный\"");
+    expect(result.text).toContain('# Тарифы по вкладу "Доходный"');
     expect(result.text).toContain("| Срок | Сумма от | Ставка |");
     expect(result.text).toContain("| 181 день | 100 000 руб | 16,50% |");
   });
@@ -39,9 +39,15 @@ describe("DocumentParserService", () => {
   });
 
   it("extracts most relevant window when document exceeds max characters", () => {
-    const longText = Array.from({ length: 500 }, (_, i) => `Параграф ${i}: Общие правила обслуживания банка.`).join("\n") +
+    const longText =
+      Array.from(
+        { length: 500 },
+        (_, i) => `Параграф ${i}: Общие правила обслуживания банка.`
+      ).join("\n") +
       `\n\nТаблица тарифов по вкладу "Премиум": ставка 18.5% годовых на срок 365 дней.\n\n` +
-      Array.from({ length: 500 }, (_, i) => `Параграф юридический ${i}: Страхование вкладов.`).join("\n");
+      Array.from({ length: 500 }, (_, i) => `Параграф юридический ${i}: Страхование вкладов.`).join(
+        "\n"
+      );
 
     const window = service.extractRelevantWindow(longText, ["Премиум", "ставка"], 1000);
     expect(window).toContain("Премиум");
@@ -50,9 +56,136 @@ describe("DocumentParserService", () => {
 
   it("handles plain text fallback seamlessly", async () => {
     const txt = "Базовая процентная ставка по вкладу составляет 15% годовых.";
-    const result = await service.parseFromBuffer(Buffer.from(txt, "utf-8"), "text/plain", "rates.txt");
+    const result = await service.parseFromBuffer(
+      Buffer.from(txt, "utf-8"),
+      "text/plain",
+      "rates.txt"
+    );
 
     expect(result.format).toBe("text");
     expect(result.text).toBe(txt);
   });
+});
+
+describe("real Office and hostile document handling", () => {
+  const service = new DocumentParserService();
+  it("reads DOCX ZIPs and preserves decoded text", async () => {
+    const { zipSync, strToU8 } = await import("fflate");
+    const doc = zipSync({
+      "[Content_Types].xml": strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>'
+      ),
+      "word/document.xml": strToU8(
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Ставка 16,5% &amp; условия</w:t></w:r></w:p></w:body></w:document>'
+      )
+    });
+    expect((await service.parseFromBuffer(Buffer.from(doc), "", "rates.docx")).text).toContain(
+      "Ставка 16,5% & условия"
+    );
+  });
+  it("preserves XLSX sheet names, blank columns, formatted percentages and formula results", async () => {
+    const { default: ExcelJS } = await import("exceljs");
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet("Тарифы");
+    sheet.addRow(["Срок", "", "Ставка"]);
+    sheet.addRow([181, "", 0.165]);
+    sheet.getCell("C2").numFmt = "0.00%";
+    sheet.getCell("C3").value = { formula: "C2+0.01", result: 0.175 };
+    sheet.getCell("C3").numFmt = "0.00%";
+    const parsed = await service.parseFromBuffer(
+      Buffer.from(await book.xlsx.writeBuffer()),
+      "",
+      "rates.xlsx?download=1"
+    );
+    expect(parsed.text).toContain("### Тарифы");
+    expect(parsed.text).toContain("| 181 |  | 16.5% |");
+    expect(parsed.text).toContain("17.5%");
+  });
+  it("supports quoted multiline CSV and Cyrillic windows-1251 text", async () => {
+    expect(service.parseCsv(Buffer.from('Продукт;Ставка\n"Вклад\nПремиум";"16,5"')).text).toContain(
+      "Вклад Премиум"
+    );
+    expect(
+      (
+        await service.parseFromBuffer(
+          Buffer.from([0xd1, 0xf2, 0xe0, 0xe2, 0xea, 0xe0]),
+          "text/plain"
+        )
+      ).text
+    ).toBe("Ставка");
+  });
+  it("rejects unsupported binaries and oversized uploads instead of treating them as text", async () => {
+    await expect(
+      service.parseFromBuffer(Buffer.from([208, 207, 17, 224]), "", "rates.xls")
+    ).rejects.toThrow("не поддерживается");
+    await expect(service.parseFromBuffer(Buffer.alloc(10_485_761))).rejects.toThrow("10 МБ");
+    await expect(service.parseFromBuffer(Buffer.from([0, 1, 2, 3]))).rejects.toThrow("бинарный");
+  });
+  it("limits ZIP expansion before Office parsing", async () => {
+    const { zipSync } = await import("fflate");
+    const zip = zipSync({ "word/document.xml": new Uint8Array(20_000_001) });
+    await expect(service.parseFromBuffer(Buffer.from(zip))).rejects.toThrow("распаковки");
+  });
+});
+
+describe("PDF and OpenDocument", () => {
+  const service = new DocumentParserService();
+  it("extracts text using the installed pdf-parse v2 API", async () => {
+    const stream = "BT /F1 12 Tf 20 100 Td (Deposit rate 16.5% annual) Tj ET";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+    ];
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objects.forEach((object, i) => {
+      offsets.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const start = pdf.length;
+    pdf += `xref\n0 6\n0000000000 65535 f \n${offsets
+      .slice(1)
+      .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
+      .join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+    const result = await service.parseFromBuffer(Buffer.from(pdf), "application/pdf", "rates.pdf");
+    expect(result.text).toContain("Deposit rate 16.5% annual");
+    expect(result.inlineData?.mimeType).toBe("application/pdf");
+  });
+  it("preserves ODS repetitions, percentages and sheet names", async () => {
+    const { zipSync, strToU8 } = await import("fflate");
+    const zip = zipSync({
+      mimetype: strToU8("application/vnd.oasis.opendocument.spreadsheet"),
+      "content.xml": strToU8(
+        '<office:document xmlns:office="office" xmlns:table="table" xmlns:text="text"><table:table table:name="Rates"><table:table-row><table:table-cell><text:p>181 days</text:p></table:table-cell><table:table-cell table:number-columns-repeated="2"/><table:table-cell office:value-type="percentage" office:value="0.165"/><table:table-cell table:number-columns-repeated="100000"/></table:table-row></table:table></office:document>'
+      )
+    });
+    const result = await service.parseFromBuffer(Buffer.from(zip), "", "rates.ods");
+    expect(result.text).toContain("### Rates");
+    expect(result.text).toContain("| 181 days |  |  | 16.5% |");
+  });
+});
+
+it("preserves escaped inequalities in HTML table cells", () => {
+  const result = new DocumentParserService().parseHtml(
+    "<table><tr><td>Сумма &lt; 100000</td><td>16.5%</td></tr></table>"
+  );
+  expect(result.text).toContain("Сумма < 100000");
+});
+it("ignores separators inside quoted CSV headers", () => {
+  const result = new DocumentParserService().parseCsv(
+    Buffer.from('"Продукт, банк, условия";Ставка\nВклад;16.5')
+  );
+  expect(result.text).toContain("| Вклад | 16.5 |");
+});
+
+it("excludes global header menus from extracted product text without dropping tariff accordions", () => {
+  const result = new DocumentParserService().parseHtml(
+    '<header><a href="/business/">Тариф РКО</a></header><div role="navigation">Private Banking</div><h1>ГПБ-счёт</h1><details><summary>Условия</summary><p>Базовая ставка 9%</p></details>'
+  );
+  expect(result.text).toContain("Базовая ставка 9%");
+  expect(result.text).not.toContain("Тариф РКО");
+  expect(result.text).not.toContain("Private Banking");
 });

@@ -5,11 +5,14 @@ import {
   Get,
   Inject,
   Param,
+  Req,
   Patch,
   Post,
   UseGuards
 } from "@nestjs/common";
 import type {
+  ApplyAiRateRequest,
+  ApplyAiCardRequest,
   AiAuditorSettings,
   AiAuditStatusResponse,
   AiAuditVerdict,
@@ -19,6 +22,8 @@ import type {
   UpdateDepositAiConfigRequest,
   VerifySingleDepositRequest
 } from "@bank-scanner/contracts/ai-rate-auditor";
+import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
+import { CsrfGuard } from "../auth/csrf.guard.js";
 import { CrmAuthGuard } from "../auth/crm-auth.guard.js";
 import { PermissionsGuard } from "../auth/permissions.guard.js";
 import { RequirePermissions } from "../auth/require-permissions.decorator.js";
@@ -39,18 +44,38 @@ export class AiRateAuditorController {
   }
 
   @Patch("settings")
-  @RequirePermissions("catalog.offer.write")
-  updateSettings(@Body() body: Partial<AiAuditorSettings>): Promise<AiAuditorSettings> {
-    return this.service.updateSettings(body);
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("site.settings.manage")
+  updateSettings(
+    @Body() body: Partial<AiAuditorSettings>,
+    @Req() request: CrmAuthenticatedRequest
+  ): Promise<AiAuditorSettings> {
+    return this.service.updateSettings(body, request);
+  }
+
+  @Post("apply-rate")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.product.write", "catalog.version.publish")
+  applyRate(@Body() body: ApplyAiRateRequest, @Req() request: CrmAuthenticatedRequest) {
+    return this.service.applyRate(body, request);
+  }
+
+  @Post("apply-changes")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.product.write", "catalog.version.publish")
+  applyChanges(@Body() body: ApplyAiCardRequest, @Req() request: CrmAuthenticatedRequest) {
+    return this.service.applyChanges(body, request);
   }
 
   @Post("test-connection")
-  @RequirePermissions("catalog.offer.write")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("site.settings.manage")
   testConnection(@Body() body: TestConnectionRequest): Promise<TestConnectionResponse> {
     return this.service.testConnection(body);
   }
 
   @Patch("deposits/:offerPublicId")
+  @UseGuards(CsrfGuard)
   @RequirePermissions("catalog.offer.write")
   updateDepositConfig(
     @Param("offerPublicId") offerPublicId: string,
@@ -60,26 +85,58 @@ export class AiRateAuditorController {
   }
 
   @Post("verify-single")
+  @UseGuards(CsrfGuard)
   @RequirePermissions("catalog.offer.write")
   verifySingle(@Body() body: VerifySingleDepositRequest): Promise<AiAuditVerdict> {
     return this.service.verifySingleDeposit(body);
   }
 
+  @Post("start-single")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  startSingle(@Body() body: VerifySingleDepositRequest): Promise<{ runId: string }> {
+    return this.service.startSingleDeposit(body);
+  }
+
   @Post("run-all")
+  @UseGuards(CsrfGuard)
   @RequirePermissions("catalog.offer.write")
   runAll(): Promise<{ runId: string }> {
     return this.service.runAllBatch("manual_batch");
   }
 
+  @Post("retry-errors")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  retryErrors() {
+    return this.service.runAllBatch("manual_batch", true);
+  }
+
   @Get("run-progress")
   @RequirePermissions("catalog.read")
-  getRunProgress() {
+  async getRunProgress() {
     return {
-      activeRun: this.service.getActiveRunProgress()
+      activeRun: await this.service.getActiveRunProgress()
     };
   }
 
+  @Post("documents")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  uploadDocument(@Body() body: unknown) {
+    return this.service.uploadDocument(body);
+  }
+
+  @Post("cancel")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async cancel() {
+    await this.service.cancelRun();
+    return { success: true };
+  }
+
   @Delete("logs")
+  @UseGuards(CsrfGuard)
   @RequirePermissions("catalog.offer.write")
   async clearLogs(): Promise<{ success: boolean }> {
     await this.service.clearLogs();

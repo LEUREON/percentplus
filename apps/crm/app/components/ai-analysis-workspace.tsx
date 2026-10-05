@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrmAuthenticatedUser } from "@bank-scanner/contracts/auth";
 import type {
+  AiAuditComparison,
+  ApplyAiRateResponse,
   AiAuditorSettings,
+  AiAuditProgress,
   AiAuditStatusResponse,
   AiAuditVerdict,
   DepositAiConfig,
   TestConnectionResponse
 } from "@bank-scanner/contracts/ai-rate-auditor";
-import { apiRequest } from "../lib/api";
+import { apiRequest, ApiRequestError, ApiTransportError } from "../lib/api";
+import { pendingRateApplications } from "../lib/ai-rate-application";
 import "./ai-analysis-workspace.css";
+import { AiAnalysisSummary, AiVerdictDetails } from "./ai-analysis-summary";
 
 interface AiAnalysisWorkspaceProps {
   csrfToken: string;
@@ -27,16 +32,40 @@ const DAYS_OF_WEEK = [
   { id: 7, label: "Вс" }
 ];
 
-export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
+export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorkspaceProps) {
+  const canWrite = currentUser?.permissions.includes("catalog.offer.write") ?? false;
+  const canManageSettings = currentUser?.permissions.includes("site.settings.manage") ?? false;
+  const canApplyRates =
+    !!currentUser?.permissions.includes("catalog.product.write") &&
+    !!currentUser?.permissions.includes("catalog.version.publish");
+  const [applyingRateId, setApplyingRateId] = useState<string | null>(null);
+  const applyingRate = useRef(false);
+  const [applyProgress, setApplyProgress] = useState<{ completed: number; total: number } | null>(
+    null
+  );
   const [status, setStatus] = useState<AiAuditStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"deposits" | "history" | "logs" | "settings">("deposits");
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [syncPending, setSyncPending] = useState(false);
+  const startPending = useRef(false);
+  const statusRevision = useRef(0);
+  const observedRunId = useRef<string | null>(null);
+  const [notice, updateNotice] = useState<string | null>(null);
+  const [noticeWarning, setNoticeWarning] = useState(false);
+  const setNotice = useCallback((message: string | null, warning = false) => {
+    updateNotice(message);
+    setNoticeWarning(warning);
+  }, []);
+  const [activeTab, setActiveTab] = useState<
+    "summary" | "deposits" | "history" | "logs" | "settings"
+  >("summary");
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "matched" | "mismatch" | "error" | "not_checked">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "matched" | "mismatch" | "error" | "not_checked"
+  >("all");
   const [onlyMismatched, setOnlyMismatched] = useState(false);
 
   // Deposit drawer state
@@ -51,6 +80,9 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
   const [drawerSingleChecking, setDrawerSingleChecking] = useState(false);
   const [drawerVerdict, setDrawerVerdict] = useState<AiAuditVerdict | null>(null);
 
+  const awaitingDrawerId = useRef<string | null>(null);
+  const currentDrawerId = useRef<string | null>(null);
+
   // File upload input ref
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,14 +91,8 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
   // Batch run state
   const [batchRunning, setBatchRunning] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    total: number;
-    completed: number;
-    matched: number;
-    mismatched: number;
-    errors: number;
-    currentProduct?: string;
-  } | null>(null);
+  const [batchStarting, setBatchStarting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<AiAuditProgress | null>(null);
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<AiAuditorSettings | null>(null);
@@ -78,62 +104,363 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
   // Expanded history row
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
-  // Load status
-  const loadStatus = useCallback(async () => {
-    try {
-      const res = await apiRequest<AiAuditStatusResponse>(
-        "/crm/ai-rate-auditor/status",
-        { method: "GET" },
-        csrfToken
-      );
-      setStatus(res);
-      setSettingsForm(res.settings);
-      setBatchRunning(res.scheduleStatus.isRunning);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось загрузить данные ИИ анализа");
-    } finally {
-      setLoading(false);
-    }
-  }, [csrfToken]);
+  // Only a persisted terminal report can finish a run in the UI.
+  const loadStatus = useCallback(
+    async (signal?: AbortSignal) => {
+      const revision = ++statusRevision.current;
+      try {
+        const res = await apiRequest<AiAuditStatusResponse>(
+          "/crm/ai-rate-auditor/status",
+          { method: "GET", signal: signal ?? null },
+          csrfToken
+        );
+        if (signal?.aborted || revision !== statusRevision.current) return null;
+        setStatus(res);
+        const active = res.history.find((run) => run.status === "running");
+        if (active) {
+          observedRunId.current = active.id;
+          setBatchProgress({
+            runId: active.id,
+            total: active.total,
+            completed: active.completed,
+            matched: active.matchedCount,
+            mismatched: active.mismatchCount,
+            errors: active.errorCount,
+            targets: active.targets ?? [],
+            items: active.items
+          });
+        } else {
+          const finished = res.history.find((run) => run.id === observedRunId.current);
+          if (finished && finished.status !== "running") {
+            setNotice(
+              finished.status === "cancelled"
+                ? "Проверка остановлена. Полученные результаты доступны в истории."
+                : finished.status === "failed" || finished.errorCount > 0
+                  ? `Проверка завершена с ошибками (${finished.errorCount}). Подробности — в истории.`
+                  : "Проверка завершена. Результаты доступны в истории.",
+              finished.status !== "completed" || finished.errorCount > 0
+            );
+            const item = finished.items.find((i) => i.offerPublicId === awaitingDrawerId.current);
+            if (item && currentDrawerId.current === awaitingDrawerId.current)
+              setDrawerVerdict(item.verdict);
+            awaitingDrawerId.current = null;
+            observedRunId.current = null;
+          }
+          setBatchProgress(null);
+        }
+        setConnectionError(null);
+        setSyncPending(false);
+        setSettingsForm((previous) => previous ?? res.settings);
+        setBatchRunning(res.scheduleStatus.isRunning);
+        return res;
+      } catch (err) {
+        if (!signal?.aborted && revision === statusRevision.current)
+          setConnectionError(
+            err instanceof Error ? err.message : "Не удалось загрузить данные ИИ анализа"
+          );
+        return null;
+      } finally {
+        if (!signal?.aborted && revision === statusRevision.current) setLoading(false);
+      }
+    },
+    [csrfToken, setNotice]
+  );
 
   useEffect(() => {
-    void loadStatus();
+    const controller = new AbortController();
+    const timer = setTimeout(() => void loadStatus(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [loadStatus]);
 
-  // Polling for active batch run
   useEffect(() => {
-    if (!batchRunning) return;
-
-    const interval = setInterval(async () => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
       try {
-        const progressRes = await apiRequest<{
-          activeRun: {
-            runId: string;
-            total: number;
-            completed: number;
-            matched: number;
-            mismatched: number;
-            errors: number;
-            currentProduct?: string;
-          } | null;
-        }>("/crm/ai-rate-auditor/run-progress", { method: "GET" }, csrfToken);
-
-        if (progressRes.activeRun) {
-          setBatchProgress(progressRes.activeRun);
-        } else {
-          // Finished
-          setBatchRunning(false);
-          setBatchProgress(null);
-          setNotice("Пакетная проверка успешно завершена!");
-          void loadStatus();
+        if (!startPending.current) {
+          const revision = statusRevision.current;
+          const { activeRun } = await apiRequest<{ activeRun: AiAuditProgress | null }>(
+            "/crm/ai-rate-auditor/run-progress",
+            { method: "GET", signal: controller.signal },
+            csrfToken
+          );
+          if (controller.signal.aborted) return;
+          if (!startPending.current && revision === statusRevision.current) {
+            if (activeRun) {
+              observedRunId.current = activeRun.runId;
+              setBatchRunning(true);
+              setBatchProgress(activeRun);
+              setConnectionError(null);
+              setSyncPending(false);
+            } else {
+              // Also catches checks that completed between two progress requests.
+              await loadStatus(controller.signal);
+            }
+          }
         }
       } catch {
-        // ignore polling errors
+        if (controller.signal.aborted) return;
+        setConnectionError(
+          "Связь с сервером потеряна. Обновляем состояние автоматически; результат проверки пока не подтверждён."
+        );
       }
-    }, 1500);
+      if (!controller.signal.aborted)
+        timer = setTimeout(() => void poll(), batchRunning || syncPending ? 1500 : 5000);
+    };
+    timer = setTimeout(() => void poll(), batchRunning || syncPending ? 0 : 5000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [batchRunning, syncPending, csrfToken, loadStatus]);
 
-    return () => clearInterval(interval);
-  }, [batchRunning, csrfToken, loadStatus]);
+  const auditBusy =
+    batchRunning ||
+    batchStarting ||
+    !!checkingSingleId ||
+    drawerSingleChecking ||
+    syncPending ||
+    !!applyingRateId;
+  const pendingRates = useMemo(() => pendingRateApplications(status), [status]);
+
+  const startAudit = async (path: string, payload: object, message: string, drawerId?: string) => {
+    if (startPending.current || applyingRate.current) return;
+    startPending.current = true;
+    ++statusRevision.current; // Ignore reads initiated before this mutation.
+    setError(null);
+    setNotice(null);
+    setConnectionError(null);
+    try {
+      const { runId } = await apiRequest<{ runId: string }>(
+        path,
+        { method: "POST", body: JSON.stringify(payload) },
+        csrfToken,
+        30000
+      );
+      observedRunId.current = runId;
+      awaitingDrawerId.current = drawerId ?? null;
+      setBatchRunning(true);
+      const selectedId = "offerPublicId" in payload ? payload.offerPublicId : null;
+      const targets = (status?.deposits ?? []).filter((d) =>
+        selectedId
+          ? d.offerPublicId === selectedId
+          : d.enabled &&
+            (d.sourceUrl || d.fileId || /https?:\/\//.test(d.customPrompt)) &&
+            (!path.endsWith("retry-errors") || d.lastStatus === "error")
+      );
+      setBatchProgress({
+        runId,
+        total: targets.length,
+        completed: 0,
+        matched: 0,
+        mismatched: 0,
+        errors: 0,
+        targets: targets.map((d) => ({
+          offerPublicId: d.offerPublicId,
+          bankName: d.bankName,
+          productName: d.productName,
+          state: "queued"
+        })),
+        items: []
+      });
+      setNotice(message);
+      await loadStatus();
+    } catch (err) {
+      // A lost response does not prove the server rejected the job. Never retry this POST.
+      if (err instanceof ApiTransportError) {
+        setSyncPending(true);
+        setConnectionError(
+          `${err.message} Сверяем состояние с сервером; повторный запуск не отправляем.`
+        );
+        const res = await loadStatus();
+        if (res && !res.scheduleStatus.isRunning)
+          setError(
+            "Ответ на запуск не получен. Проверьте последний отчёт в истории перед повторной проверкой."
+          );
+      } else {
+        setError(err instanceof Error ? err.message : "Не удалось запустить проверку");
+        await loadStatus();
+      }
+    } finally {
+      startPending.current = false;
+    }
+  };
+
+  const handleApplyRate = async (
+    deposit: DepositAiConfig,
+    verdict: AiAuditVerdict,
+    comparison: AiAuditComparison
+  ) => {
+    if (applyingRate.current || auditBusy || !canApplyRates) return;
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
+    );
+    if (!run) {
+      setError("Отчёт не найден. Обновите страницу.");
+      return;
+    }
+    applyingRate.current = true;
+    setApplyingRateId(comparison.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await apiRequest<ApplyAiRateResponse>(
+        "/crm/ai-rate-auditor/apply-rate",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            runId: run.id,
+            offerPublicId: deposit.offerPublicId,
+            targetId: comparison.id
+          })
+        },
+        csrfToken,
+        30000
+      );
+      setNotice(
+        result.alreadyApplied
+          ? "Эта ставка уже применена."
+          : `Ставка «${comparison.label}» ${comparison.after}% применена и опубликована на сайте.`
+      );
+      const refreshed = await loadStatus();
+      if (currentDrawerId.current === deposit.offerPublicId)
+        setDrawerVerdict(
+          refreshed?.deposits.find((d) => d.offerPublicId === deposit.offerPublicId)?.lastResult ??
+            null
+        );
+    } catch (err) {
+      const refreshed = await loadStatus();
+      const applied = refreshed?.history
+        .find((r) => r.id === run.id)
+        ?.items.find((i) => i.offerPublicId === deposit.offerPublicId)
+        ?.verdict.comparisons?.find((c) => c.id === comparison.id)?.application;
+      if (applied) setNotice("Ставка применена и опубликована. Состояние подтверждено сервером.");
+      else setError(err instanceof Error ? err.message : "Не удалось применить ставку");
+    } finally {
+      applyingRate.current = false;
+      setApplyingRateId(null);
+    }
+  };
+
+  const handleApplyAll = async (selected = pendingRates) => {
+    if (applyingRate.current || auditBusy || !canApplyRates || !selected.length) return;
+    // Freeze the exact set visible at the click; later audit results require another click.
+    const queue = [...selected];
+    applyingRate.current = true;
+    setApplyingRateId("bulk");
+    setApplyProgress({ completed: 0, total: queue.length });
+    setError(null);
+    setNotice(null);
+    let applied = 0;
+    let attempted = 0;
+    const failures: string[] = [];
+    try {
+      for (const item of queue) {
+        attempted++;
+        try {
+          await apiRequest<ApplyAiRateResponse>(
+            item.targetId === "card" || item.targetId.startsWith("condition:")
+              ? "/crm/ai-rate-auditor/apply-changes"
+              : "/crm/ai-rate-auditor/apply-rate",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                runId: item.runId,
+                offerPublicId: item.offerPublicId,
+                ...(item.targetId.startsWith("condition:")
+                  ? { changeId: item.targetId.slice(10) }
+                  : item.targetId === "card"
+                    ? {}
+                    : { targetId: item.targetId })
+              })
+            },
+            csrfToken,
+            30000
+          );
+          applied++;
+        } catch (err) {
+          // A lost response can hide a committed publication. Read its receipt, never retry blindly.
+          const refreshed = await loadStatus();
+          const savedVerdict = refreshed?.history
+            .find((r) => r.id === item.runId)
+            ?.items.find((i) => i.offerPublicId === item.offerPublicId)?.verdict;
+          const receipt = item.targetId.startsWith("condition:")
+            ? savedVerdict?.cardPlan?.changes.find((c) => c.id === item.targetId.slice(10))
+                ?.application
+            : item.targetId === "card"
+              ? savedVerdict?.cardPlan?.application
+              : savedVerdict?.comparisons?.find((c) => c.id === item.targetId)?.application;
+          if (receipt) applied++;
+          else {
+            failures.push(
+              `${item.label} — ${err instanceof Error ? err.message : "не удалось применить"}`
+            );
+            if (
+              !refreshed ||
+              !(err instanceof ApiRequestError) ||
+              ![400, 404, 409].includes(err.status)
+            )
+              break;
+          }
+        }
+        setApplyProgress({ completed: attempted, total: queue.length });
+      }
+    } finally {
+      const refreshed = await loadStatus();
+      if (refreshed && currentDrawerId.current)
+        setDrawerVerdict(
+          refreshed.deposits.find((d) => d.offerPublicId === currentDrawerId.current)?.lastResult ??
+            null
+        );
+      const remaining = queue.length - attempted;
+      setNotice(
+        `Применено изменений: ${applied} из ${queue.length}.` +
+          (failures.length ? ` Требуют внимания: ${failures.length}. ${failures.join("; ")}` : "") +
+          (remaining
+            ? ` Не обработано: ${remaining}. Обновите результаты перед повторным применением.`
+            : ""),
+        failures.length > 0 || remaining > 0
+      );
+      applyingRate.current = false;
+      setApplyingRateId(null);
+      setApplyProgress(null);
+    }
+  };
+
+  const confirmCondition = (
+    deposit: DepositAiConfig,
+    verdict: AiAuditVerdict,
+    changeId: string
+  ) => {
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
+    );
+    if (run)
+      void handleApplyAll([
+        {
+          runId: run.id,
+          offerPublicId: deposit.offerPublicId,
+          targetId: `condition:${changeId}`,
+          label: deposit.productName
+        }
+      ]);
+  };
+
+  const applyCard = (deposit: DepositAiConfig) => {
+    const selected = pendingRates.filter(
+      (p) => p.offerPublicId === deposit.offerPublicId && p.targetId === "card"
+    );
+    if (selected.length) void handleApplyAll(selected);
+  };
 
   // Filtered deposits
   const filteredDeposits = useMemo(() => {
@@ -153,21 +480,29 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       }
       return true;
     });
-  }, [status?.deposits, searchQuery, statusFilter, onlyMismatched]);
+  }, [status, searchQuery, statusFilter, onlyMismatched]);
 
   // Open edit drawer for a deposit
   const handleOpenDrawer = (dep: DepositAiConfig) => {
+    currentDrawerId.current = dep.offerPublicId;
     setEditingDeposit(dep);
     setDrawerPrompt(dep.customPrompt);
     setDrawerUrl(dep.sourceUrl);
     setDrawerFileId(dep.fileId ?? null);
     setDrawerFileName(dep.fileName ?? null);
     setDrawerEnabled(dep.enabled);
-    setDrawerVerdict(dep.lastResult ?? null);
+    const target = batchProgress?.targets?.find((t) => t.offerPublicId === dep.offerPublicId);
+    const pending =
+      checkingSingleId === dep.offerPublicId ||
+      target?.state === "queued" ||
+      target?.state === "running";
+    setDrawerVerdict(pending ? null : (dep.lastResult ?? null));
   };
 
   // Close drawer
   const handleCloseDrawer = () => {
+    if (drawerSaving || drawerUploading || drawerSingleChecking) return;
+    currentDrawerId.current = null;
     setEditingDeposit(null);
     setDrawerVerdict(null);
   };
@@ -193,9 +528,11 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       );
       setNotice(`Параметры для "${editingDeposit.productName}" сохранены`);
       await loadStatus();
-      handleCloseDrawer();
+      currentDrawerId.current = null;
+      setEditingDeposit(null);
+      setDrawerVerdict(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Ошибка при сохранении");
+      setError(err instanceof Error ? err.message : "Ошибка при сохранении");
     } finally {
       setDrawerSaving(false);
     }
@@ -206,17 +543,21 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 20_000_000) {
-      alert("Файл слишком большой. Максимальный размер 20 МБ.");
+    if (file.size > 10_485_760) {
+      setError("Файл слишком большой. Максимальный размер 10 МБ.");
       return;
     }
 
     setDrawerUploading(true);
     try {
-      const buffer = await file.arrayBuffer();
-      const base64 = Buffer.from(buffer).toString("base64");
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+        reader.onerror = () => reject(new Error("Не удалось прочитать файл"));
+        reader.readAsDataURL(file);
+      });
       const res = await apiRequest<{ publicId: string }>(
-        "/crm/common-files",
+        "/crm/ai-rate-auditor/documents",
         {
           method: "POST",
           body: JSON.stringify({
@@ -232,7 +573,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       setDrawerFileName(file.name);
       setNotice(`Файл "${file.name}" успешно загружен и прикреплен`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Не удалось загрузить файл");
+      setError(err instanceof Error ? err.message : "Не удалось загрузить файл");
     } finally {
       setDrawerUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -241,36 +582,19 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
   // Quick single check from list
   const handleQuickCheck = async (dep: DepositAiConfig) => {
-    if (!dep.sourceUrl && !dep.fileId) {
-      alert("Сначала настройте URL источника или прикрепите файл для этого вклада.");
+    if (!dep.sourceUrl && !dep.fileId && !/https?:\/\//.test(dep.customPrompt)) {
+      setError("Сначала настройте URL источника или прикрепите файл для этого вклада.");
       handleOpenDrawer(dep);
       return;
     }
 
     setCheckingSingleId(dep.offerPublicId);
     try {
-      const verdict = await apiRequest<AiAuditVerdict>(
-        "/crm/ai-rate-auditor/verify-single",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            offerPublicId: dep.offerPublicId
-          })
-        },
-        csrfToken,
-        60000 // 60s timeout for AI call
+      await startAudit(
+        "/crm/ai-rate-auditor/start-single",
+        { offerPublicId: dep.offerPublicId },
+        `Проверка «${dep.productName}» запущена. Прогресс — в сводке по банкам.`
       );
-
-      setNotice(
-        verdict.status === "matched"
-          ? `✅ Ставка ${dep.productName} подтверждена (${verdict.detectedRate}%)`
-          : verdict.status === "mismatch"
-            ? `⚠️ Найдено расхождение для ${dep.productName}: в базе ${verdict.currentRate}%, найдено ${verdict.detectedRate}%`
-            : `❌ Ошибка проверки для ${dep.productName}: ${verdict.summary}`
-      );
-      await loadStatus();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Ошибка при проверке");
     } finally {
       setCheckingSingleId(null);
     }
@@ -279,54 +603,50 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
   // Single check from inside drawer
   const handleDrawerCheckNow = async () => {
     if (!editingDeposit) return;
-    if (!drawerUrl && !drawerFileId) {
-      alert("Укажите ссылку на сайт банка или прикрепите файл тарифов");
+    if (!drawerUrl && !drawerFileId && !/https?:\/\//.test(drawerPrompt)) {
+      setError("Укажите ссылку на сайт банка или прикрепите файл тарифов");
       return;
     }
 
     setDrawerSingleChecking(true);
     try {
-      const verdict = await apiRequest<AiAuditVerdict>(
-        "/crm/ai-rate-auditor/verify-single",
+      setDrawerVerdict(null);
+      await startAudit(
+        "/crm/ai-rate-auditor/start-single",
         {
-          method: "POST",
-          body: JSON.stringify({
-            offerPublicId: editingDeposit.offerPublicId,
-            customPrompt: drawerPrompt,
-            sourceUrl: drawerUrl,
-            fileId: drawerFileId
-          })
+          offerPublicId: editingDeposit.offerPublicId,
+          customPrompt: drawerPrompt,
+          sourceUrl: drawerUrl,
+          fileId: drawerFileId
         },
-        csrfToken,
-        60000
+        "Проверка запущена. Можно закрыть карточку — результат сохранится в истории.",
+        editingDeposit.offerPublicId
       );
-      setDrawerVerdict(verdict);
-      await loadStatus();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Ошибка при проверке");
     } finally {
       setDrawerSingleChecking(false);
     }
   };
 
   // Trigger Run All Batch
-  const handleRunAll = async () => {
-    if (!status?.deposits.some((d) => d.enabled && (d.sourceUrl || d.fileId))) {
-      alert("Нет активных вкладов с настроенными источниками. Настройте хотя бы один вклад.");
+  const handleRunAll = async (onlyErrors = false) => {
+    if (
+      !status?.deposits.some(
+        (d) => d.enabled && (d.sourceUrl || d.fileId || /https?:\/\//.test(d.customPrompt))
+      )
+    ) {
+      setError("Нет активных вкладов с настроенными источниками. Настройте хотя бы один вклад.");
       return;
     }
 
-    setBatchRunning(true);
+    setBatchStarting(true);
     try {
-      await apiRequest(
-        "/crm/ai-rate-auditor/run-all",
-        { method: "POST", body: "{}" },
-        csrfToken
+      await startAudit(
+        onlyErrors ? "/crm/ai-rate-auditor/retry-errors" : "/crm/ai-rate-auditor/run-all",
+        {},
+        "Проверка запущена в фоновом режиме"
       );
-      setNotice("Пакетная проверка запущена в фоновом режиме");
-    } catch (err) {
-      setBatchRunning(false);
-      alert(err instanceof Error ? err.message : "Не удалось запустить пакетную проверку");
+    } finally {
+      setBatchStarting(false);
     }
   };
 
@@ -380,7 +700,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       setNotice("Настройки подключения и расписания сохранены");
       await loadStatus();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Ошибка при сохранении настроек");
+      setError(err instanceof Error ? err.message : "Ошибка при сохранении настроек");
     } finally {
       setSettingsSaving(false);
     }
@@ -394,7 +714,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       setNotice("Журнал логов очищен");
       await loadStatus();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Не удалось очистить логи");
+      setError(err instanceof Error ? err.message : "Не удалось очистить логи");
     }
   };
 
@@ -418,32 +738,33 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
         <div>
           <h2>🤖 ИИ Анализ ставок</h2>
           <p>
-            Автоматическая сверка ставок с официальными сайтами банков, тарифными PDF, Word и Excel
-            документами
+            Проверка базовых ставок, надбавок и условий по страницам банков и тарифным документам
           </p>
 
-          <div className="ai-stats-bar">
-            <span className="ai-stat-badge">
-              <span className="ai-stat-dot" style={{ background: "#6b7280" }} />
-              Всего вкладов: {status?.stats.totalConfigured ?? 0}
-            </span>
-            <span className="ai-stat-badge is-matched">
-              <span className="ai-stat-dot" />
-              Подтверждены: {status?.stats.matched ?? 0}
-            </span>
-            <span className="ai-stat-badge is-mismatch">
-              <span className="ai-stat-dot" />
-              Расхождения: {status?.stats.mismatched ?? 0}
-            </span>
-            <span className="ai-stat-badge is-error">
-              <span className="ai-stat-dot" />
-              Ошибки: {status?.stats.errors ?? 0}
-            </span>
-            <span className="ai-stat-badge">
-              <span className="ai-stat-dot" style={{ background: "#9ca3af" }} />
-              Не проверено: {status?.stats.notChecked ?? 0}
-            </span>
-          </div>
+          {activeTab !== "summary" && (
+            <div className="ai-stats-bar">
+              <span className="ai-stat-badge">
+                <span className="ai-stat-dot" style={{ background: "#6b7280" }} />
+                Всего вкладов: {status?.stats.totalConfigured ?? 0}
+              </span>
+              <span className="ai-stat-badge is-matched">
+                <span className="ai-stat-dot" />
+                Подтверждены: {status?.stats.matched ?? 0}
+              </span>
+              <span className="ai-stat-badge is-mismatch">
+                <span className="ai-stat-dot" />
+                Расхождения: {status?.stats.mismatched ?? 0}
+              </span>
+              <span className="ai-stat-badge is-error">
+                <span className="ai-stat-dot" />
+                Ошибки: {status?.stats.errors ?? 0}
+              </span>
+              <span className="ai-stat-badge">
+                <span className="ai-stat-dot" style={{ background: "#9ca3af" }} />
+                Не проверено: {status?.stats.notChecked ?? 0}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="ai-actions-bar">
@@ -456,14 +777,43 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
           </button>
           <button
             className="ai-btn-primary"
-            disabled={batchRunning}
+            disabled={auditBusy || !canWrite}
             onClick={() => void handleRunAll()}
             type="button"
           >
             {batchRunning ? "⏳ Проверка выполняется…" : "▶️ Проверить все вклады"}
           </button>
+          <button
+            className="ai-btn-secondary"
+            disabled={auditBusy || !canWrite || !status?.stats.errors}
+            onClick={() => void handleRunAll(true)}
+            type="button"
+          >
+            Повторить ошибки
+          </button>
+          {canApplyRates && (
+            <button
+              className="ai-btn-primary"
+              disabled={auditBusy || !pendingRates.length || !!connectionError}
+              onClick={() => void handleApplyAll()}
+              type="button"
+              title="Применить подтверждённые изменения карточек по последним проверкам всех вкладов"
+            >
+              {applyProgress
+                ? `Применяем ${applyProgress.completed} из ${applyProgress.total}…`
+                : `Применить все (${pendingRates.length})`}
+            </button>
+          )}
         </div>
       </div>
+      {canApplyRates && (
+        <p className="ai-apply-all-hint">
+          {applyProgress && "Идёт применение. Не закрывайте страницу до завершения. "}
+          «Применить все» обновляет ставки и условия по всем вкладам независимо от фильтра. Новые
+          проверки поддерживают изменения всей карточки и перенос в архив. Неподтверждённые
+          изменения остаются для ручной проверки.
+        </p>
+      )}
 
       {/* Notices */}
       {error && (
@@ -474,8 +824,13 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
           </button>
         </div>
       )}
-      {notice && (
-        <div className="page-message" role="status">
+      {connectionError && (
+        <div className="page-message page-message--error" role="alert">
+          {connectionError}
+        </div>
+      )}
+      {notice && !connectionError && !error && (
+        <div className={`page-message${noticeWarning ? " ai-notice-warning" : ""}`} role="status">
           {notice}
           <button onClick={() => setNotice(null)} type="button">
             ×
@@ -488,8 +843,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
         <div className="ai-progress-banner">
           <div className="ai-progress-header">
             <span>
-              🔍 Пакетная проверка: {batchProgress.completed} из {batchProgress.total} вкладов
-              {batchProgress.currentProduct ? ` (${batchProgress.currentProduct})` : ""}
+              🔍 Проверка: {batchProgress.completed} из {batchProgress.total} вкладов
             </span>
             <span>
               {Math.round((batchProgress.completed / Math.max(batchProgress.total, 1)) * 100)}%
@@ -511,8 +865,35 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
         </div>
       )}
 
+      {batchRunning && (
+        <button
+          className="ai-btn-secondary"
+          type="button"
+          onClick={async () => {
+            try {
+              await apiRequest(
+                "/crm/ai-rate-auditor/cancel",
+                { method: "POST", body: "{}" },
+                csrfToken
+              );
+              setNotice("Остановка запрошена. Текущие запросы завершатся, новые начаты не будут.");
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Не удалось остановить проверку");
+            }
+          }}
+        >
+          Остановить проверку
+        </button>
+      )}
       {/* Tabs */}
       <div className="ai-tabs">
+        <button
+          className={`ai-tab-btn${activeTab === "summary" ? " is-active" : ""}`}
+          type="button"
+          onClick={() => setActiveTab("summary")}
+        >
+          Сводка по банкам
+        </button>
         <button
           className={`ai-tab-btn${activeTab === "deposits" ? " is-active" : ""}`}
           onClick={() => setActiveTab("deposits")}
@@ -543,6 +924,25 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
         </button>
       </div>
 
+      {activeTab === "summary" && (
+        <AiAnalysisSummary
+          deposits={status?.deposits ?? []}
+          progress={batchProgress}
+          latestRun={status?.history[0]}
+          checkingId={
+            checkingSingleId ??
+            (drawerSingleChecking ? (editingDeposit?.offerPublicId ?? null) : null)
+          }
+          canWrite={canWrite}
+          busy={auditBusy}
+          applyingId={applyingRateId}
+          onApply={canApplyRates ? (d, v, c) => void handleApplyRate(d, v, c) : undefined}
+          onApplyCard={canApplyRates ? applyCard : undefined}
+          onConfirmCondition={canApplyRates ? confirmCondition : undefined}
+          onCheck={(dep) => void handleQuickCheck(dep)}
+          onConfigure={handleOpenDrawer}
+        />
+      )}
       {/* TAB 1: DEPOSITS & PROMPTS */}
       {activeTab === "deposits" && (
         <>
@@ -571,7 +971,15 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               <option value="not_checked">⚪ Не проверено</option>
             </select>
 
-            <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "14px", cursor: "pointer" }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                fontSize: "14px",
+                cursor: "pointer"
+              }}
+            >
               <input
                 checked={onlyMismatched}
                 onChange={(e) => setOnlyMismatched(e.target.checked)}
@@ -597,7 +1005,10 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               <tbody>
                 {filteredDeposits.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "32px", color: "#6b7280" }}>
+                    <td
+                      colSpan={7}
+                      style={{ textAlign: "center", padding: "32px", color: "#6b7280" }}
+                    >
                       Вклады по заданным фильтрам не найдены.
                     </td>
                   </tr>
@@ -620,7 +1031,9 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                             {dep.lastStatus === "matched"
                               ? `✅ ${dep.lastResult?.detectedRate ?? dep.currentRate}% подтверждена`
                               : dep.lastStatus === "mismatch"
-                                ? `⚠️ В базе ${dep.currentRate}%, найдено ${dep.lastResult?.detectedRate}% (${dep.lastResult?.difference && dep.lastResult.difference > 0 ? `+${dep.lastResult.difference}` : dep.lastResult?.difference}%)`
+                                ? dep.lastResult?.coverage
+                                  ? `Изменений: ${dep.lastResult.coverage.changed}`
+                                  : `Расхождение ставки`
                                 : dep.lastStatus === "error"
                                   ? "❌ Ошибка проверки"
                                   : "⚪ Не проверено"}
@@ -628,14 +1041,27 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                         </td>
                         <td style={{ maxWidth: "200px" }}>
                           {dep.fileName ? (
-                            <span style={{ fontSize: "12px", color: "#2563eb", display: "inline-flex", alignItems: "center", gap: "4px" }} title={dep.fileName}>
+                            <span
+                              style={{
+                                fontSize: "12px",
+                                color: "#2563eb",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              }}
+                              title={dep.fileName}
+                            >
                               📎 {dep.fileName.slice(0, 24)}...
                             </span>
                           ) : dep.sourceUrl ? (
                             <a
                               href={dep.sourceUrl}
                               rel="noreferrer"
-                              style={{ fontSize: "12px", color: "#16a34a", textDecoration: "underline" }}
+                              style={{
+                                fontSize: "12px",
+                                color: "#16a34a",
+                                textDecoration: "underline"
+                              }}
                               target="_blank"
                               title={dep.sourceUrl}
                             >
@@ -661,7 +1087,9 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                               {dep.customPrompt}
                             </span>
                           ) : (
-                            <span style={{ color: "#9ca3af", fontSize: "12px" }}>Базовый промпт</span>
+                            <span style={{ color: "#9ca3af", fontSize: "12px" }}>
+                              Базовый промпт
+                            </span>
                           )}
                         </td>
                         <td style={{ whiteSpace: "nowrap", fontSize: "12px", color: "#6b7280" }}>
@@ -678,7 +1106,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                           <div style={{ display: "inline-flex", gap: "8px" }}>
                             <button
                               className="ai-btn-secondary"
-                              disabled={isChecking || batchRunning}
+                              disabled={isChecking || auditBusy || !canWrite}
                               onClick={() => void handleQuickCheck(dep)}
                               style={{ padding: "6px 12px", fontSize: "12px" }}
                               type="button"
@@ -722,9 +1150,12 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               </tr>
             </thead>
             <tbody>
-              {(!status?.history || status.history.length === 0) ? (
+              {!status?.history || status.history.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: "center", padding: "32px", color: "#6b7280" }}>
+                  <td
+                    colSpan={8}
+                    style={{ textAlign: "center", padding: "32px", color: "#6b7280" }}
+                  >
                     История проверок пока пуста. Запустите проверку всех вкладов.
                   </td>
                 </tr>
@@ -732,7 +1163,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                 status.history.map((run) => {
                   const isExpanded = expandedRunId === run.id;
                   return (
-                    <tbody key={run.id}>
+                    <Fragment key={run.id}>
                       <tr>
                         <td>
                           <strong>{new Date(run.startedAt).toLocaleString("ru-RU")}</strong>
@@ -748,13 +1179,19 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                           <strong>{run.total}</strong> вкладов
                         </td>
                         <td>
-                          <span style={{ color: "#15803d", fontWeight: 600 }}>{run.matchedCount}</span>
+                          <span style={{ color: "#15803d", fontWeight: 600 }}>
+                            {run.matchedCount}
+                          </span>
                         </td>
                         <td>
-                          <span style={{ color: "#b45309", fontWeight: 600 }}>{run.mismatchCount}</span>
+                          <span style={{ color: "#b45309", fontWeight: 600 }}>
+                            {run.mismatchCount}
+                          </span>
                         </td>
                         <td>
-                          <span style={{ color: "#b91c1c", fontWeight: 600 }}>{run.errorCount}</span>
+                          <span style={{ color: "#b91c1c", fontWeight: 600 }}>
+                            {run.errorCount}
+                          </span>
                         </td>
                         <td>
                           <span
@@ -767,10 +1204,14 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                             }`}
                           >
                             {run.status === "completed"
-                              ? "Успешно"
+                              ? run.errorCount
+                                ? "Завершено с ошибками"
+                                : "Завершено"
                               : run.status === "running"
                                 ? "Выполняется"
-                                : "Ошибка"}
+                                : run.status === "cancelled"
+                                  ? "Остановлено"
+                                  : "Ошибка"}
                           </span>
                         </td>
                         <td style={{ textAlign: "right" }}>
@@ -790,6 +1231,34 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                             <h4 style={{ margin: "0 0 12px 0", fontSize: "14px", color: "#111" }}>
                               Детализированный отчет проверки ({run.items.length} вкладов):
                             </h4>
+                            <p>
+                              Расход запуска:{" "}
+                              {run.items
+                                .reduce(
+                                  (sum, item) => sum + (item.verdict.usage?.weightedTokens ?? 0),
+                                  0
+                                )
+                                .toLocaleString("ru-RU")}{" "}
+                              ед. (вход + выход × 4; по доступным данным шлюза)
+                            </p>
+                            <button
+                              className="ai-btn-secondary"
+                              type="button"
+                              onClick={() => {
+                                const url = URL.createObjectURL(
+                                  new Blob([JSON.stringify(run, null, 2)], {
+                                    type: "application/json"
+                                  })
+                                );
+                                const link = document.createElement("a");
+                                link.href = url;
+                                link.download = `ai-audit-${run.id}.json`;
+                                link.click();
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                              }}
+                            >
+                              Скачать отчёт JSON
+                            </button>
                             <div style={{ display: "grid", gap: "10px" }}>
                               {run.items.map((item, idx) => (
                                 <div
@@ -804,7 +1273,13 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                                     gap: "6px"
                                   }}
                                 >
-                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center"
+                                    }}
+                                  >
                                     <strong>
                                       {item.bankName} — {item.productName}
                                     </strong>
@@ -812,13 +1287,48 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                                       {item.verdict.status === "matched"
                                         ? "✅ Ставка совпадает"
                                         : item.verdict.status === "mismatch"
-                                          ? `⚠️ В базе ${item.verdict.currentRate}%, найдено ${item.verdict.detectedRate}%`
+                                          ? item.verdict.coverage
+                                            ? `Изменений: ${item.verdict.coverage.changed}`
+                                            : "Расхождение ставки"
                                           : "❌ Ошибка"}
                                     </span>
                                   </div>
                                   <p style={{ margin: 0, fontSize: "13px", color: "#4b5563" }}>
                                     {item.verdict.summary}
+                                    {item.verdict.usage && (
+                                      <small style={{ display: "block" }}>
+                                        Токены: вход {item.verdict.usage.inputTokens}, выход{" "}
+                                        {item.verdict.usage.outputTokens}; расход{" "}
+                                        {item.verdict.usage.weightedTokens} ед.
+                                      </small>
+                                    )}
+                                    {item.verdict.warnings?.map((warning) => (
+                                      <small key={warning} style={{ display: "block" }}>
+                                        {warning}
+                                      </small>
+                                    ))}
                                   </p>
+                                  <AiVerdictDetails
+                                    verdict={item.verdict}
+                                    applyingId={applyingRateId}
+                                    onApply={
+                                      canApplyRates &&
+                                      !auditBusy &&
+                                      status.deposits.some(
+                                        (d) =>
+                                          d.offerPublicId === item.offerPublicId &&
+                                          d.lastResult?.checkedAt === item.verdict.checkedAt
+                                      )
+                                        ? (c) => {
+                                            const deposit = status.deposits.find(
+                                              (d) => d.offerPublicId === item.offerPublicId
+                                            );
+                                            if (deposit)
+                                              void handleApplyRate(deposit, item.verdict, c);
+                                          }
+                                        : undefined
+                                    }
+                                  />
                                   {item.verdict.sourceQuote && (
                                     <blockquote
                                       style={{
@@ -840,7 +1350,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                           </td>
                         </tr>
                       )}
-                    </tbody>
+                    </Fragment>
                   );
                 })
               )}
@@ -854,15 +1364,20 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: "14px", color: "#6b7280" }}>
-              Записи журнала работы ИИ аудитора (последние {status?.recentLogs.length ?? 0} записей):
+              Записи журнала работы ИИ аудитора (последние {status?.recentLogs.length ?? 0}{" "}
+              записей):
             </span>
-            <button className="ai-btn-secondary" onClick={() => void handleClearLogs()} type="button">
+            <button
+              className="ai-btn-secondary"
+              onClick={() => void handleClearLogs()}
+              type="button"
+            >
               🗑️ Очистить журнал
             </button>
           </div>
 
           <div className="ai-log-terminal">
-            {(!status?.recentLogs || status.recentLogs.length === 0) ? (
+            {!status?.recentLogs || status.recentLogs.length === 0 ? (
               <p style={{ color: "#64748b", margin: 0 }}>Журнал пуст.</p>
             ) : (
               status.recentLogs.map((log, idx) => (
@@ -889,16 +1404,33 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
           {/* Connection Settings */}
           <div className="ai-card">
             <h3>🔑 Подключение к нейросети</h3>
+            {settingsForm.provider === "gemini" &&
+              !settingsForm.baseUrl.startsWith("https://generativelanguage.googleapis.com") && (
+                <p role="alert" className="page-message page-message--error">
+                  Для стороннего адреса выбран официальный протокол. Выберите формат вашего шлюза и
+                  введите ключ заново перед сохранением.
+                </p>
+              )}
             <p className="ai-card-desc">
               Настройка прямого доступа к Google Gemini API или стороннему шлюзу/прокси
             </p>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 Формат шлюза / Провайдер:
               </label>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
                   <input
                     checked={settingsForm.provider === "gemini"}
                     name="provider"
@@ -916,7 +1448,15 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                   </span>
                 </label>
 
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
                   <input
                     checked={settingsForm.provider === "gemini_proxy"}
                     name="provider"
@@ -934,7 +1474,15 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                   </span>
                 </label>
 
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
                   <input
                     checked={settingsForm.provider === "openai_compatible"}
                     name="provider"
@@ -955,14 +1503,20 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 API Ключ:
               </label>
               <div style={{ display: "flex", gap: "8px" }}>
                 <input
                   className="ai-search-input"
                   onChange={(e) => setSettingsForm({ ...settingsForm, apiKey: e.target.value })}
-                  placeholder="Вставьте ваш API ключ (например, AIzaSy...)"
+                  placeholder={
+                    settingsForm.apiKeyConfigured
+                      ? "Ключ сохранён. Оставьте пустым, чтобы сохранить его"
+                      : "Введите ключ шлюза"
+                  }
                   type={showApiKey ? "text" : "password"}
                   value={settingsForm.apiKey}
                 />
@@ -977,8 +1531,21 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               </div>
             </div>
 
+            <label style={{ fontSize: "13px" }}>
+              <input
+                type="checkbox"
+                checked={settingsForm.clearApiKey ?? false}
+                disabled={!canManageSettings}
+                onChange={(e) =>
+                  setSettingsForm({ ...settingsForm, clearApiKey: e.target.checked, apiKey: "" })
+                }
+              />{" "}
+              Удалить сохранённый ключ при сохранении
+            </label>
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 Базовый URL шлюза (Endpoint):
               </label>
               <input
@@ -1040,41 +1607,52 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 Название модели:
               </label>
               <input
                 className="ai-search-input"
                 onChange={(e) => setSettingsForm({ ...settingsForm, model: e.target.value })}
-                placeholder="gemini-2.0-flash"
+                placeholder="gemini-3.8-flash"
                 value={settingsForm.model}
               />
               <div className="ai-chip-group">
                 <span
                   className="ai-chip"
-                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-2.0-flash" })}
+                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-3.8-flash" })}
                 >
-                  gemini-2.0-flash
+                  gemini-3.8-flash
                 </span>
                 <span
                   className="ai-chip"
-                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-1.5-flash" })}
+                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-3.7-flash" })}
                 >
-                  gemini-1.5-flash
+                  gemini-3.7-flash
                 </span>
                 <span
                   className="ai-chip"
-                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-1.5-pro" })}
+                  onClick={() => setSettingsForm({ ...settingsForm, model: "gemini-3.6-flash" })}
                 >
-                  gemini-1.5-pro
+                  gemini-3.6-flash
                 </span>
               </div>
             </div>
 
-            <div style={{ paddingTop: "12px", borderTop: "1px solid #e5e7eb", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+            <div
+              style={{
+                paddingTop: "12px",
+                borderTop: "1px solid #e5e7eb",
+                display: "flex",
+                gap: "10px",
+                alignItems: "center",
+                flexWrap: "wrap"
+              }}
+            >
               <button
                 className="ai-btn-secondary"
-                disabled={testConnLoading}
+                disabled={testConnLoading || !canManageSettings}
                 onClick={() => void handleTestConnection()}
                 type="button"
               >
@@ -1099,12 +1677,41 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
           {/* Schedule Settings */}
           <div className="ai-card">
+            <h3>Автоматическое обновление карточек</h3>
+            <label>
+              <input
+                type="checkbox"
+                checked={settingsForm.autoApplyChanges ?? false}
+                disabled={!canManageSettings || !canApplyRates}
+                onChange={(e) =>
+                  setSettingsForm({ ...settingsForm, autoApplyChanges: e.target.checked })
+                }
+              />{" "}
+              Применять подтверждённые изменения после проверки
+            </label>
+            <p className="ai-card-desc">
+              Исправлять ставки, названия и условия; добавлять новые подтверждённые варианты.
+              Переносить вклад в архив только при явном сообщении банка. Неопубликованные ручные
+              правки и неполные проверки блокируют применение. Работает и при проверке по
+              расписанию.
+            </p>
+          </div>
+          <div className="ai-card">
             <h3>🕒 Автоматическая проверка по расписанию</h3>
             <p className="ai-card-desc">
-              Фоновый робот будет автоматически сверять ставки и уведомлять о расхождениях
+              Проверки выполняются, пока сервер API работает. Результаты сохраняются в истории.
             </p>
 
-            <label style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", fontWeight: 600, cursor: "pointer" }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                fontSize: "14px",
+                fontWeight: 600,
+                cursor: "pointer"
+              }}
+            >
               <input
                 checked={settingsForm.schedule.enabled}
                 onChange={(e) =>
@@ -1119,7 +1726,9 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             </label>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 Периодичность:
               </label>
               <select
@@ -1143,7 +1752,14 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
             {settingsForm.schedule.frequency === "weekly" && (
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    display: "block",
+                    marginBottom: "6px"
+                  }}
+                >
                   Дни недели для проверки:
                 </label>
                 <div style={{ display: "flex", gap: "8px" }}>
@@ -1174,17 +1790,27 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
             {settingsForm.schedule.frequency === "monthly" && (
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
-                  День месяца (1-28):
+                <label
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    display: "block",
+                    marginBottom: "6px"
+                  }}
+                >
+                  День месяца (1–31; если дня нет — последний день):
                 </label>
                 <input
                   className="ai-search-input"
-                  max={28}
+                  max={31}
                   min={1}
                   onChange={(e) =>
                     setSettingsForm({
                       ...settingsForm,
-                      schedule: { ...settingsForm.schedule, dayOfMonth: parseInt(e.target.value, 10) || 1 }
+                      schedule: {
+                        ...settingsForm.schedule,
+                        dayOfMonth: parseInt(e.target.value, 10) || 1
+                      }
                     })
                   }
                   style={{ maxWidth: "120px" }}
@@ -1195,8 +1821,10 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             )}
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
-                Время запуска (по МСК):
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
+                Время запуска (в выбранном часовом поясе):
               </label>
               <input
                 className="ai-search-input"
@@ -1212,22 +1840,161 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               />
             </div>
 
-            <div style={{ background: "#f8fafc", padding: "12px 16px", borderRadius: "10px", fontSize: "13px", color: "#475569" }}>
+            <div
+              style={{
+                background: "#f8fafc",
+                padding: "12px 16px",
+                borderRadius: "10px",
+                fontSize: "13px",
+                color: "#475569"
+              }}
+            >
               Следующий запуск:{" "}
               <strong>
                 {status?.scheduleStatus.nextRunAt
-                  ? new Date(status.scheduleStatus.nextRunAt).toLocaleString("ru-RU")
+                  ? new Date(status.scheduleStatus.nextRunAt).toLocaleString("ru-RU", {
+                      timeZone: settingsForm.schedule.timezone ?? "Europe/Moscow"
+                    })
                   : "Расписание выключено"}
               </strong>
             </div>
 
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+              <label>
+                Часовой пояс
+                <input
+                  className="ai-search-input"
+                  aria-label="Часовой пояс"
+                  value={settingsForm.schedule.timezone ?? "Europe/Moscow"}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      schedule: { ...settingsForm.schedule, timezone: e.target.value }
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Начало периода{" "}
+                <input
+                  className="ai-search-input"
+                  aria-label="Начало периода"
+                  type="date"
+                  value={settingsForm.schedule.startDate ?? ""}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      schedule: { ...settingsForm.schedule, startDate: e.target.value }
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Конец периода{" "}
+                <input
+                  className="ai-search-input"
+                  aria-label="Конец периода"
+                  type="date"
+                  value={settingsForm.schedule.endDate ?? ""}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      schedule: { ...settingsForm.schedule, endDate: e.target.value }
+                    })
+                  }
+                />
+              </label>
+              <p className="ai-card-desc">
+                Пустые даты — без ограничения. После простоя пропущенный запуск выполняется один раз
+                в пределах текущего дня.
+              </p>
+            </div>
+            <div>
+              <label>
+                Глубина анализа Gemini 3
+                <select
+                  className="ai-search-input"
+                  aria-label="Глубина анализа"
+                  value={settingsForm.thinkingLevel ?? "medium"}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      thinkingLevel: e.target.value as "low" | "medium" | "high"
+                    })
+                  }
+                >
+                  <option value="low">Быстрый (low)</option>
+                  <option value="medium">Сбалансированный (medium)</option>
+                  <option value="high">Углублённый (high)</option>
+                </select>
+              </label>
+              <p className="ai-card-desc">
+                Для протокола Gemini. Через OpenAI-совместимый шлюз глубину определяет сам шлюз.
+                Углублённый анализ может потребовать увеличения лимита ответа.
+              </p>
+              <label>
+                Лимит токенов ответа
+                <input
+                  className="ai-search-input"
+                  aria-label="Лимит токенов ответа"
+                  type="number"
+                  min={256}
+                  max={32768}
+                  value={settingsForm.maxOutputTokens ?? 8192}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, maxOutputTokens: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <p className="ai-card-desc">
+                До 32 768 токенов. Для подробного анализа нескольких документов может понадобиться
+                16 384–32 768. Это верхний предел, а не фиксированный расход; выход учитывается ×4.
+              </p>
+              <label>
+                Лимит текста документа (символов)
+                <input
+                  className="ai-search-input"
+                  aria-label="Лимит текста документа"
+                  type="number"
+                  min={1000}
+                  max={500000}
+                  value={settingsForm.maxInputChars ?? 120000}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, maxInputChars: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Одновременных проверок
+                <input
+                  className="ai-search-input"
+                  aria-label="Одновременных проверок"
+                  type="number"
+                  min={1}
+                  max={4}
+                  value={settingsForm.concurrency ?? 2}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, concurrency: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <p className="ai-card-desc">
+                Расход: вход × 1 + выход × 4, включая токены размышления, если шлюз их сообщает. Это
+                условные единицы, не денежная цена. PDF и изображения учитываются шлюзом отдельно от
+                лимита текста.
+              </p>
+            </div>
+            <div>
+              <label
+                style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}
+              >
                 Базовый системный промпт (для всех вкладов):
               </label>
               <textarea
                 className="ai-search-input"
-                onChange={(e) => setSettingsForm({ ...settingsForm, defaultPrompt: e.target.value })}
+                onChange={(e) =>
+                  setSettingsForm({ ...settingsForm, defaultPrompt: e.target.value })
+                }
                 rows={3}
                 value={settingsForm.defaultPrompt}
               />
@@ -1235,7 +2002,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
             <button
               className="ai-btn-primary"
-              disabled={settingsSaving}
+              disabled={settingsSaving || !canManageSettings}
               onClick={() => void handleSaveSettings()}
               style={{ marginTop: "12px" }}
               type="button"
@@ -1249,7 +2016,13 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
       {/* DRAWER MODAL FOR EDITING DEPOSIT PROMPT & SOURCE */}
       {editingDeposit && (
         <div className="ai-modal-overlay" onClick={handleCloseDrawer}>
-          <div className="ai-modal-drawer" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="ai-modal-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Настройка проверки вклада"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="ai-drawer-header">
               <div>
                 <h3>Настройка проверки вклада</h3>
@@ -1268,9 +2041,24 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             </div>
 
             <div className="ai-drawer-body">
-              <div style={{ display: "flex", gap: "16px", background: "#f9fafb", padding: "12px 16px", borderRadius: "12px" }}>
+              {(error || connectionError) && (
+                <p role="alert" className="page-message page-message--error">
+                  {error || connectionError}
+                </p>
+              )}
+              <div
+                style={{
+                  display: "flex",
+                  gap: "16px",
+                  background: "#f9fafb",
+                  padding: "12px 16px",
+                  borderRadius: "12px"
+                }}
+              >
                 <div>
-                  <small style={{ color: "#6b7280", display: "block" }}>Текущая ставка в каталоге:</small>
+                  <small style={{ color: "#6b7280", display: "block" }}>
+                    Текущая ставка в каталоге:
+                  </small>
                   <strong style={{ fontSize: "18px", color: "#111" }}>
                     {editingDeposit.currentRate !== null ? `${editingDeposit.currentRate}%` : "—"}
                   </strong>
@@ -1279,7 +2067,8 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                   <div>
                     <small style={{ color: "#6b7280", display: "block" }}>Срок:</small>
                     <strong style={{ fontSize: "16px", color: "#111" }}>
-                      {editingDeposit.minTermDays}–{editingDeposit.maxTermDays ?? editingDeposit.minTermDays} дн.
+                      {editingDeposit.minTermDays}–
+                      {editingDeposit.maxTermDays ?? editingDeposit.minTermDays} дн.
                     </strong>
                   </div>
                 )}
@@ -1295,7 +2084,14 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
               {/* Source URL */}
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    display: "block",
+                    marginBottom: "6px"
+                  }}
+                >
                   Ссылка на страницу вклада или онлайн-тариф:
                 </label>
                 <input
@@ -1308,8 +2104,16 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
               {/* Document File Attachment */}
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
-                  Файл официальных тарифов (PDF, Word .docx, Excel .xlsx, HTML):
+                <label
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    display: "block",
+                    marginBottom: "6px"
+                  }}
+                >
+                  Файл тарифов: PDF, DOCX, XLSX, HTML, CSV, ODT, ODS, текст или изображение (до 10
+                  МБ):
                 </label>
                 {drawerFileName ? (
                   <div
@@ -1341,7 +2145,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                 ) : (
                   <div>
                     <input
-                      accept=".pdf,.docx,.xlsx,.xls,.html,.htm,.csv,.txt"
+                      accept=".pdf,.docx,.xlsx,.html,.htm,.csv,.tsv,.txt,.md,.json,.xml,.odt,.ods,.png,.jpg,.jpeg,.webp"
                       onChange={(e) => void handleFileUpload(e)}
                       ref={fileInputRef}
                       style={{ display: "none" }}
@@ -1349,12 +2153,14 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                     />
                     <button
                       className="ai-btn-secondary"
-                      disabled={drawerUploading}
+                      disabled={drawerUploading || !canWrite}
                       onClick={() => fileInputRef.current?.click()}
                       style={{ width: "100%", justifyContent: "center" }}
                       type="button"
                     >
-                      {drawerUploading ? "⏳ Загружаем файл…" : "📤 Загрузить PDF / DOCX / XLSX тарифов"}
+                      {drawerUploading
+                        ? "⏳ Загружаем файл…"
+                        : "📤 Загрузить PDF / DOCX / XLSX тарифов"}
                     </button>
                   </div>
                 )}
@@ -1362,28 +2168,49 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
 
               {/* Custom Prompt */}
               <div>
-                <label style={{ fontSize: "13px", fontWeight: 600, display: "block", marginBottom: "6px" }}>
+                <label
+                  style={{
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    display: "block",
+                    marginBottom: "6px"
+                  }}
+                >
                   Индивидуальный ИИ-промпт (Инструкция для нейросети):
                 </label>
                 <textarea
                   className="ai-search-input"
                   onChange={(e) => setDrawerPrompt(e.target.value)}
-                  placeholder="Например: Ищи базовую ставку для действующих клиентов БЕЗ подписки СберПрайм на срок 181 день (6 месяцев). Не учитывай промо-ставки для новых денег."
-                  rows={4}
+                  placeholder="Проверь базовую ставку и все надбавки, включая новые деньги. Сопоставь суммы, сроки и правила совместимости. Актуальные тарифы ищи на странице: https://…"
+                  rows={6}
                   value={drawerPrompt}
                 />
+                <p style={{ fontSize: "12px", color: "#64748b" }}>
+                  Можно вставить до четырёх ссылок прямо в промпт. На странице банка проверка ищет
+                  актуальные тарифные документы заново при каждом запуске. Укажите название вклада,
+                  сроки и нужные надбавки. Для полной проверки полезен лимит ответа от 8 192
+                  токенов.
+                </p>
                 <div className="ai-chip-group">
                   <span
                     className="ai-chip"
-                    onClick={() => insertPromptChip("Ищи базовую ставку без платных подписок.")}
+                    onClick={() =>
+                      insertPromptChip(
+                        "Проверь базовую ставку и все надбавки отдельно, включая подписки."
+                      )
+                    }
                   >
-                    + Без подписок
+                    + Все надбавки
                   </span>
                   <span
                     className="ai-chip"
-                    onClick={() => insertPromptChip("Не учитывай ставку для 'новых денег', ищи для действующих.")}
+                    onClick={() =>
+                      insertPromptChip(
+                        "Проверь надбавку за новые деньги: размер, период сравнения остатков и совместимость."
+                      )
+                    }
                   >
-                    + Не новые деньги
+                    + Новые деньги
                   </span>
                   <span
                     className="ai-chip"
@@ -1407,7 +2234,15 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               </div>
 
               {/* Enable in Auto schedule */}
-              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  fontSize: "14px",
+                  cursor: "pointer"
+                }}
+              >
                 <input
                   checked={drawerEnabled}
                   onChange={(e) => setDrawerEnabled(e.target.checked)}
@@ -1440,7 +2275,13 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                     gap: "8px"
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center"
+                    }}
+                  >
                     <strong style={{ fontSize: "14px" }}>
                       Результат проверки от{" "}
                       {new Date(drawerVerdict.checkedAt).toLocaleTimeString("ru-RU", {
@@ -1452,7 +2293,9 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                       {drawerVerdict.status === "matched"
                         ? "✅ Ставка совпадает"
                         : drawerVerdict.status === "mismatch"
-                          ? `⚠️ В базе ${drawerVerdict.currentRate}%, найдено ${drawerVerdict.detectedRate}%`
+                          ? drawerVerdict.coverage
+                            ? `Изменений: ${drawerVerdict.coverage.changed}`
+                            : "Расхождение ставки"
                           : "❌ Ошибка"}
                     </span>
                   </div>
@@ -1461,8 +2304,34 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
                     {drawerVerdict.summary}
                   </p>
 
+                  <AiVerdictDetails
+                    verdict={drawerVerdict}
+                    onConfirmCondition={
+                      canApplyRates && !auditBusy
+                        ? (id) => confirmCondition(editingDeposit, drawerVerdict, id)
+                        : undefined
+                    }
+                    applyingId={applyingRateId}
+                    onApplyCard={
+                      canApplyRates && !auditBusy ? () => applyCard(editingDeposit) : undefined
+                    }
+                    onApply={
+                      canApplyRates && !auditBusy
+                        ? (c) => void handleApplyRate(editingDeposit, drawerVerdict, c)
+                        : undefined
+                    }
+                  />
                   {drawerVerdict.sourceQuote && (
-                    <div style={{ fontSize: "12px", color: "#4b5563", fontStyle: "italic", background: "rgba(0,0,0,0.03)", padding: "8px", borderRadius: "6px" }}>
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        color: "#4b5563",
+                        fontStyle: "italic",
+                        background: "rgba(0,0,0,0.03)",
+                        padding: "8px",
+                        borderRadius: "6px"
+                      }}
+                    >
                       «{drawerVerdict.sourceQuote}»
                     </div>
                   )}
@@ -1484,7 +2353,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
             <div className="ai-drawer-footer">
               <button
                 className="ai-btn-secondary"
-                disabled={drawerSingleChecking}
+                disabled={drawerUploading || auditBusy || !canWrite}
                 onClick={() => void handleDrawerCheckNow()}
                 type="button"
               >
@@ -1492,7 +2361,7 @@ export function AiAnalysisWorkspace({ csrfToken }: AiAnalysisWorkspaceProps) {
               </button>
               <button
                 className="ai-btn-primary"
-                disabled={drawerSaving}
+                disabled={drawerSaving || !canWrite}
                 onClick={() => void handleSaveDrawer()}
                 type="button"
               >

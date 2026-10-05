@@ -86,7 +86,10 @@ export const siteSettings = contentSchema.table(
     publicId: uuid("public_id").defaultRandom().notNull(),
     key: text("key").default("primary").notNull(),
     seo: jsonb("seo").$type<Record<string, unknown>>().notNull(),
-    features: jsonb("features").$type<Record<string, unknown>>().default(sql`'{}'::jsonb`).notNull(),
+    features: jsonb("features")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
     aiAccess: jsonb("ai_access").$type<Record<string, unknown>>().notNull(),
     advertising: jsonb("advertising").$type<Record<string, unknown>>().notNull(),
     analytics: jsonb("analytics").$type<Record<string, unknown>>().notNull(),
@@ -127,3 +130,21 @@ export const commonFiles = contentSchema.table(
     index("common_file_created_by_idx").on(table.createdBy)
   ]
 );
+
+// Private module state: never exposed through public site settings.
+export const aiAuditorState = contentSchema.table("ai_auditor_state", {
+  key: text("key").primaryKey(),
+  data: jsonb("data")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+});
+
+export const aiAuditorDocuments = contentSchema.table("ai_auditor_document", {
+  publicId: uuid("public_id").primaryKey().defaultRandom(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  content: bytea("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+});

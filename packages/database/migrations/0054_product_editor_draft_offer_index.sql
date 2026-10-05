@@ -1,0 +1,1 @@
+CREATE INDEX "product_editor_draft_offer_idx" ON "catalog"."product_editor_draft" USING btree ("offer_public_id");
