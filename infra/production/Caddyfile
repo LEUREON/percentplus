@@ -15,7 +15,30 @@
 		handle @notLaunched {
 			header Retry-After 3600
 			header X-Robots-Tag "noindex, nofollow"
-			respond "Процент Плюс — готовимся к запуску." 503
+			header Content-Type "text/html; charset=utf-8"
+			respond `<!DOCTYPE html>
+<html lang="ru">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Обновление — Процент Плюс</title>
+	<style>
+		body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f7f9f8; color: #1a1a1a; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+		.container { text-align: center; background: white; padding: 40px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); max-width: 400px; width: 90%; }
+		h1 { font-size: 24px; color: #26734d; margin-bottom: 16px; margin-top: 0; }
+		p { font-size: 16px; color: #666; line-height: 1.5; margin-bottom: 0; }
+		.loader { margin: 0 auto 24px; width: 40px; height: 40px; border: 4px solid #e2e8e4; border-top: 4px solid #26734d; border-radius: 50%; animation: spin 1s linear infinite; }
+		@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+	</style>
+</head>
+<body>
+	<div class="container">
+		<div class="loader"></div>
+		<h1>Обновляем платформу</h1>
+		<p>Ведутся технические работы.<br>Пожалуйста, обновите страницу чуть позже.</p>
+	</div>
+</body>
+</html>` 503
 		}
 		handle /api/v1/* {
 			reverse_proxy api:4000 {
