@@ -245,7 +245,13 @@ function analytics(value: unknown): SiteAnalyticsSettings {
     "analytics"
   );
   const yandexMetrikaId = text(body, "yandexMetrikaId", 20, { allowEmpty: true });
-  const googleAnalyticsId = text(body, "googleAnalyticsId", 32, { allowEmpty: true }).toUpperCase();
+  let googleAnalyticsId = text(body, "googleAnalyticsId", 2000, { allowEmpty: true }).toUpperCase();
+  const gaMatch = googleAnalyticsId.match(/G-[A-Z0-9]{4,24}/);
+  if (gaMatch) {
+    googleAnalyticsId = gaMatch[0];
+  } else if (googleAnalyticsId.length > 0) {
+    googleAnalyticsId = googleAnalyticsId.slice(0, 32); // fallback to raw input for the error check
+  }
   const customPixelUrl = text(body, "customPixelUrl", 2_000, { allowEmpty: true });
   if (yandexMetrikaId.length > 0 && !/^[1-9][0-9]{0,19}$/.test(yandexMetrikaId)) {
     invalid('Field "analytics.yandexMetrikaId" must be a numeric tag ID.');

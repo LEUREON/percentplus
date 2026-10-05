@@ -12,6 +12,32 @@ export function SiteAnalytics({ settings }: { settings: SiteAnalyticsSettings })
   const { analytics } = useCookiePreferences();
   const pathname = usePathname();
   const id = /^[1-9][0-9]{0,19}$/.test(settings.yandexMetrikaId) ? settings.yandexMetrikaId : "";
+  const gaId = /^G-[A-Z0-9]{4,24}$/.test(settings.googleAnalyticsId) ? settings.googleAnalyticsId : "";
+
+  useEffect(() => {
+    if (!analytics || !settings.enabled || !gaId || !isAnalyticsPage(pathname)) return;
+    const target = window as Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+    
+    let script = document.querySelector(`script[src="https://www.googletagmanager.com/gtag/js?id=${gaId}"]`) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${gaId}`;
+      script.async = true;
+      document.head.append(script);
+    }
+    
+    if (!target.dataLayer) {
+      target.dataLayer = [];
+      target.gtag = function gtag() { target.dataLayer?.push(arguments); };
+      target.gtag("js", new Date());
+      target.gtag("config", gaId, {
+        page_path: pathname,
+        anonymize_ip: settings.maskIp ?? true
+      });
+    } else {
+      target.gtag?.("event", "page_view", { page_path: pathname });
+    }
+  }, [analytics, settings.enabled, gaId, pathname, settings.maskIp]);
 
   useEffect(() => {
     if (!analytics || !settings.enabled || !id || !isAnalyticsPage(pathname)) return;
