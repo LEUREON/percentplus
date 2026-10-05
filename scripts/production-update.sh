@@ -11,8 +11,8 @@ git_safe diff --quiet HEAD -- . || {
   echo "Tracked files have local changes. Review them before updating; nothing stopped." >&2
   exit 1
 }
-git_safe diff --quiet 8852e1a -- packages/database/migrations || {
-  echo "Migration files differ from the reviewed release 8852e1a. Review upgrade and rollback compatibility first." >&2
+git_safe diff --quiet 4590e96 -- packages/database/migrations || {
+  echo "Migration files differ from the reviewed release 4590e96. Review upgrade and rollback compatibility first." >&2
   exit 1
 }
 RELEASE_TAG=$(git_safe rev-parse HEAD)
