@@ -1212,6 +1212,15 @@ function LegacyDepositOfferModals({
     return () => window.cancelAnimationFrame(frame);
   }, [item.publicId, item.offer.primaryVariant, item.offer.rates]);
 
+  function handleOpen() {
+    setModalOpen(true);
+    const url = new URL(window.location.href);
+    url.searchParams.set(MODAL_QUERY_PARAM, item.publicId);
+    if (item.offer.primaryVariant === false && item.offer.rates[0]) {
+      url.searchParams.set(MODAL_RATE_QUERY_PARAM, rateBandKey(item.offer.rates[0]));
+    }
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
   function handleClose() {
     setModalOpen(false);
     clearDepositModalUrl();
@@ -1222,7 +1231,7 @@ function LegacyDepositOfferModals({
       <Button
         aria-haspopup="dialog"
         className="deposit-details-button"
-        onClick={() => setModalOpen(true)}
+        onClick={handleOpen}
         type="button"
       >
         Подробнее

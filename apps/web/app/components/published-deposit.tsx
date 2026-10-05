@@ -173,7 +173,9 @@ export function PublishedDepositInformation({
   const isDeposit = v.productType === "deposit";
   const [money, setMoney] = useState(amount);
   const [rowId, setRowId] = useState(first.id);
-  const [requestedDays, setDays] = useState(!isDeposit ? 30 : (item.offer.editorTermDays ?? rowDays(v, first)));
+  const [requestedDays, setDays] = useState(
+    !isDeposit ? 30 : (item.offer.editorTermDays ?? rowDays(v, first))
+  );
   const openingDate = currentOpeningDate();
   const channel = item.offer.editorChannel ?? v.openingChannel;
   const selected = v.rates.find((r) => r.id === rowId) ?? v.rates[0]!;
@@ -232,7 +234,15 @@ export function PublishedDepositInformation({
     ).values()
   ];
   const currentRows = matchingEditorRows(v, undefined, isDeposit ? days : undefined, channel);
-  const conditions = v.conditions.enabled ? v.conditions.items : [];
+  const conditions = [
+    ...(v.conditions.enabled ? v.conditions.items : []),
+    ...(selected.conditions ?? [])
+  ].filter(
+    (c, i, all) =>
+      all.findIndex(
+        (x) => x.title.trim() === c.title.trim() && x.description.trim() === c.description.trim()
+      ) === i
+  );
   const interest = interestContent(v);
   const renewal = operationContent(v.operations.renewal, true);
   const capitalizationDescription = selected.includeCapitalization
@@ -274,7 +284,7 @@ export function PublishedDepositInformation({
               icon="spark"
               label="Ставка"
               note={
-                (rateDurationMode(selected) === "cbr" || changing) ? (
+                rateDurationMode(selected) === "cbr" || changing ? (
                   <div className="deposit-details-rate-badges">
                     {rateDurationMode(selected) === "cbr" && (
                       <span
@@ -284,9 +294,7 @@ export function PublishedDepositInformation({
                         {formatCbrFormula(selected.cbrOffset)}
                       </span>
                     )}
-                    {changing && (
-                      <span className="changing-rate-badge">Может меняться</span>
-                    )}
+                    {changing && <span className="changing-rate-badge">Может меняться</span>}
                   </div>
                 ) : undefined
               }
@@ -442,7 +450,7 @@ export function PublishedDepositInformation({
                         <strong>{rowTitle(r)}</strong>
                         <small>
                           {r.conditions?.length
-                            ? r.conditions.map((c) => c.description).join(" ")
+                            ? "При выполнении условий."
                             : rateVariantDescription(r, item.bank.name)}
                         </small>
                         {rateDurationMode(r) === "periods" && (
@@ -458,7 +466,8 @@ export function PublishedDepositInformation({
                             : `${nominal.format(headlineRate(r)!)}%`}
                         </strong>
                         <small>{rateCaption(r)}</small>
-                        {(rateDurationMode(r) === "cbr" || calculationRateCanChange(r, isDeposit)) && (
+                        {(rateDurationMode(r) === "cbr" ||
+                          calculationRateCanChange(r, isDeposit)) && (
                           <div className="deposit-rate-choice-badges">
                             {rateDurationMode(r) === "cbr" && (
                               <span
@@ -798,6 +807,15 @@ export function PublishedDepositModals({
     [loadError, setLoadError] = useState("");
   const dialog = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
+  function openModal() {
+    setOpen(true);
+    const url = new URL(window.location.href);
+    url.searchParams.set("deposit", item.publicId);
+    if (item.offer.primaryVariant === false && item.offer.variantKey) {
+      url.searchParams.set("variant", item.offer.variantKey);
+    }
+    window.history.replaceState(window.history.state, "", url.href);
+  }
   function closeModal() {
     setOpen(false);
     const url = new URL(window.location.href);
@@ -919,7 +937,7 @@ export function PublishedDepositModals({
         ref={trigger}
         className="deposit-details-button"
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={openModal}
       >
         Подробнее
       </Button>
