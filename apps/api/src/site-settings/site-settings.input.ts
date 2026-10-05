@@ -246,7 +246,7 @@ function analytics(value: unknown): SiteAnalyticsSettings {
   );
   const yandexMetrikaId = text(body, "yandexMetrikaId", 20, { allowEmpty: true });
   let googleAnalyticsId = text(body, "googleAnalyticsId", 2000, { allowEmpty: true }).toUpperCase();
-  const gaMatch = googleAnalyticsId.match(/G-[A-Z0-9]{4,24}/);
+  const gaMatch = googleAnalyticsId.match(/(GTM?-[A-Z0-9]{4,24})/);
   if (gaMatch) {
     googleAnalyticsId = gaMatch[0];
   } else if (googleAnalyticsId.length > 0) {
@@ -256,8 +256,8 @@ function analytics(value: unknown): SiteAnalyticsSettings {
   if (yandexMetrikaId.length > 0 && !/^[1-9][0-9]{0,19}$/.test(yandexMetrikaId)) {
     invalid('Field "analytics.yandexMetrikaId" must be a numeric tag ID.');
   }
-  if (googleAnalyticsId.length > 0 && !/^G-[A-Z0-9]{4,24}$/.test(googleAnalyticsId)) {
-    invalid('Field "analytics.googleAnalyticsId" must be a GA4 measurement ID.');
+  if (googleAnalyticsId.length > 0 && !/^(G|GTM)-[A-Z0-9]{4,24}$/.test(googleAnalyticsId)) {
+    invalid('Field "analytics.googleAnalyticsId" must be a GA4 or GTM ID.');
   }
   if (customPixelUrl.length > 0) {
     const normalized = webUrl(customPixelUrl, "analytics.customPixelUrl");
