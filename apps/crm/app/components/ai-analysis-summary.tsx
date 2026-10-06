@@ -1,7 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { canApplyComparison, canApplySingleChange } from "../lib/ai-rate-application";
+import {
+  canApplyComparison,
+  canApplySingleChange,
+  canDismissComparison,
+  canRemoveCondition
+} from "../lib/ai-rate-application";
 import type {
   AiAuditComparison,
   AiAuditProgress,
@@ -60,12 +65,18 @@ export function AiVerdictDetails({
   onApply,
   onApplyCard,
   onConfirmCondition,
+  onDismiss,
+  onRemoveCondition,
+  onPromptAndApply,
   applyingId
 }: {
   verdict: AiAuditVerdict;
   onApply?: ((comparison: AiAuditComparison) => void) | undefined;
   onApplyCard?: (() => void) | undefined;
   onConfirmCondition?: ((changeId: string) => void) | undefined;
+  onDismiss?: ((id: string, isCardChange?: boolean) => void) | undefined;
+  onRemoveCondition?: ((targetId: string) => void) | undefined;
+  onPromptAndApply?: ((comparison: AiAuditComparison) => void) | undefined;
   applyingId?: string | null | undefined;
 }) {
   return (
@@ -94,19 +105,38 @@ export function AiVerdictDetails({
                     <blockquote>{c.sourceQuote}</blockquote>
                   </details>
                   {c.application || verdict.cardPlan?.application ? (
-                    <p className="ai-applied-label">✓ Применено</p>
-                  ) : onConfirmCondition ? (
-                    <button
-                      type="button"
-                      className="ai-btn-primary"
-                      disabled={!!applyingId}
-                      onClick={() => onConfirmCondition(c.id)}
-                    >
-                      {c.type === "remove_condition"
-                        ? "Подтвердить удаление"
-                        : "Подтвердить и применить"}
-                    </button>
-                  ) : null}
+                    <p className="ai-applied-label">
+                      ✓{" "}
+                      {c.application?.appliedBy?.includes("отклонено")
+                        ? "Отклонено"
+                        : "Применено"}
+                    </p>
+                  ) : (
+                    <div style={{ display: "flex", gap: "8px", marginTop: "6px", flexWrap: "wrap" }}>
+                      {onConfirmCondition && (
+                        <button
+                          type="button"
+                          className="ai-btn-primary"
+                          disabled={!!applyingId}
+                          onClick={() => onConfirmCondition(c.id)}
+                        >
+                          {c.type === "remove_condition"
+                            ? "Подтвердить удаление"
+                            : "Подтвердить и применить"}
+                        </button>
+                      )}
+                      {onDismiss && (
+                        <button
+                          type="button"
+                          className="ai-btn-secondary"
+                          disabled={!!applyingId}
+                          onClick={() => onDismiss(c.id, true)}
+                        >
+                          Отклонить
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -184,20 +214,65 @@ export function AiVerdictDetails({
               <div className="ai-evidence">
                 <p>{c.explanation}</p>
                 {c.application ? (
-                  <p className="ai-applied-label">✓ Применено {date(c.application.appliedAt)}</p>
+                  <p className="ai-applied-label">
+                    ✓{" "}
+                    {c.application.appliedBy?.includes("отклонено")
+                      ? "Отклонено (оставлено в базе)"
+                      : c.application.appliedBy?.includes("удалено")
+                        ? "Удалено из базы"
+                        : "Применено"}{" "}
+                    {date(c.application.appliedAt)}
+                  </p>
                 ) : (
-                  onApply &&
-                  !verdict.cardPlan &&
-                  canApplyComparison(c) && (
-                    <button
-                      type="button"
-                      className="ai-btn-primary"
-                      disabled={!!applyingId}
-                      onClick={() => onApply(c)}
-                    >
-                      {applyingId === c.id ? "Применяем…" : "Применить ставку"}
-                    </button>
-                  )
+                  <div style={{ display: "flex", gap: "8px", marginTop: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    {c.after !== null && onApply && canApplySingleChange(c) && (
+                      <button
+                        type="button"
+                        className="ai-btn-primary"
+                        disabled={!!applyingId}
+                        onClick={() => onApply(c)}
+                      >
+                        {applyingId === c.id
+                          ? "Применяем…"
+                          : c.unit === "percent"
+                            ? "Применить ставку"
+                            : "Применить значение"}
+                      </button>
+                    )}
+                    {c.after === null && canRemoveCondition(c) && onRemoveCondition && (
+                      <button
+                        type="button"
+                        className="ai-btn-secondary"
+                        style={{ color: "#b91c1c", borderColor: "#fca5a5" }}
+                        disabled={!!applyingId}
+                        onClick={() => onRemoveCondition(c.id)}
+                        title="Удалить это условие из базы данных и опубликовать"
+                      >
+                        {applyingId === c.id ? "Удаляем…" : "Удалить условие из базы"}
+                      </button>
+                    )}
+                    {c.after === null && c.unit === "percent" && onPromptAndApply && (
+                      <button
+                        type="button"
+                        className="ai-btn-primary"
+                        disabled={!!applyingId}
+                        onClick={() => onPromptAndApply(c)}
+                      >
+                        {applyingId === c.id ? "Применяем…" : "Задать ставку вручную"}
+                      </button>
+                    )}
+                    {canDismissComparison(c) && onDismiss && (
+                      <button
+                        type="button"
+                        className="ai-btn-secondary"
+                        disabled={!!applyingId}
+                        onClick={() => onDismiss(c.id, false)}
+                        title="Оставить текущее значение в базе данных и снять предупреждение"
+                      >
+                        {applyingId === c.id ? "Отклоняем…" : "Отклонить (оставить в базе)"}
+                      </button>
+                    )}
+                  </div>
                 )}
                 {c.sourceQuote && <blockquote>{c.sourceQuote}</blockquote>}
                 {c.sourceId && <p>Источник {c.sourceId}</p>}
@@ -261,6 +336,9 @@ export function AiAnalysisSummary({
   onApply,
   onApplyCard,
   onConfirmCondition,
+  onDismiss,
+  onRemoveCondition,
+  onPromptAndApply,
   onClearResult,
   applyingId
 }: {
@@ -278,6 +356,12 @@ export function AiAnalysisSummary({
   onApplyCard?: ((deposit: DepositAiConfig) => void) | undefined;
   onConfirmCondition?:
     ((deposit: DepositAiConfig, verdict: AiAuditVerdict, changeId: string) => void) | undefined;
+  onDismiss?:
+    ((deposit: DepositAiConfig, verdict: AiAuditVerdict, id: string, isCardChange?: boolean) => void) | undefined;
+  onRemoveCondition?:
+    ((deposit: DepositAiConfig, verdict: AiAuditVerdict, comparison: AiAuditComparison) => void) | undefined;
+  onPromptAndApply?:
+    ((deposit: DepositAiConfig, verdict: AiAuditVerdict, comparison: AiAuditComparison) => void) | undefined;
   onClearResult?: ((deposit: DepositAiConfig) => void) | undefined;
   applyingId?: string | null | undefined;
 }) {
@@ -506,47 +590,106 @@ export function AiAnalysisSummary({
                           </button>
                         )}
                       {(() => {
-                        const mismatches = verdict.comparisons?.filter((c) => c.status === "mismatch");
-                        if (!mismatches || mismatches.length === 0) return null;
+                        const items = verdict.comparisons?.filter(
+                          (c) => c.status === "mismatch" || c.status === "unverified"
+                        );
+                        if (!items || items.length === 0) return null;
                         return (
                           <details className="ai-product-detail" open>
                             <summary style={{ fontWeight: 600, color: "#26734d" }}>
-                              Список изменений ({mismatches.length})
+                              Список изменений и несоответствий ({items.length})
                             </summary>
                             <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
-                              {mismatches.map((c) => (
-                                <p
-                                  key={c.id}
-                                  className="ai-change-line"
-                                  style={{
-                                    margin: 0,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "space-between",
-                                    flexWrap: "wrap",
-                                    gap: "8px"
-                                  }}
-                                >
-                                  <span>
-                                    <strong>{c.label}:</strong> {format(c.before, c.unit)}{" "}
-                                    <span aria-label="стало">→</span>{" "}
-                                    <strong>{format(c.after, c.unit)}</strong>
-                                  </span>
-                                  {c.application ? (
-                                    <span className="ai-applied-label">✓ Применено</span>
-                                  ) : onApply && canApplySingleChange(c) ? (
-                                    <button
-                                      type="button"
-                                      className="ai-btn-primary"
-                                      disabled={busy || !!applyingId}
-                                      aria-label={`Применить «${c.label}»`}
-                                      onClick={() => onApply(deposit, verdict, c)}
-                                    >
-                                      {applyingId === c.id ? "Применяем…" : "Применить"}
-                                    </button>
-                                  ) : null}
-                                </p>
-                              ))}
+                              {items.map((c) => {
+                                const receiptText = c.application
+                                  ? c.application.appliedBy?.includes("отклонено")
+                                    ? "Отклонено"
+                                    : c.application.appliedBy?.includes("удалено")
+                                      ? "Удалено из базы"
+                                      : "Применено"
+                                  : null;
+                                return (
+                                  <div
+                                    key={c.id}
+                                    className="ai-change-line"
+                                    style={{
+                                      margin: 0,
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      flexWrap: "wrap",
+                                      gap: "8px"
+                                    }}
+                                  >
+                                    <span>
+                                      <strong>{c.label}:</strong> {format(c.before, c.unit)}{" "}
+                                      <span aria-label="стало">→</span>{" "}
+                                      <strong>{format(c.after, c.unit)}</strong>
+                                      {c.status === "unverified" && (
+                                        <span
+                                          className="ai-status-pill unverified"
+                                          style={{ marginLeft: "8px", fontSize: "11px", padding: "2px 6px" }}
+                                        >
+                                          Не подтверждено
+                                        </span>
+                                      )}
+                                    </span>
+                                    {receiptText ? (
+                                      <span className="ai-applied-label">✓ {receiptText}</span>
+                                    ) : (
+                                      <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                                        {c.after !== null && onApply && canApplySingleChange(c) ? (
+                                          <button
+                                            type="button"
+                                            className="ai-btn-primary"
+                                            disabled={busy || !!applyingId}
+                                            aria-label={`Применить «${c.label}»`}
+                                            onClick={() => onApply(deposit, verdict, c)}
+                                          >
+                                            {applyingId === c.id ? "Применяем…" : "Применить"}
+                                          </button>
+                                        ) : null}
+                                        {c.after === null && canRemoveCondition(c) && onRemoveCondition ? (
+                                          <button
+                                            type="button"
+                                            className="ai-btn-secondary"
+                                            style={{ color: "#b91c1c", borderColor: "#fca5a5" }}
+                                            disabled={busy || !!applyingId}
+                                            aria-label={`Удалить из базы «${c.label}»`}
+                                            onClick={() => onRemoveCondition(deposit, verdict, c)}
+                                            title="Удалить это условие из базы данных и опубликовать"
+                                          >
+                                            {applyingId === c.id ? "Удаляем…" : "Удалить из базы"}
+                                          </button>
+                                        ) : null}
+                                        {c.after === null && c.unit === "percent" && onPromptAndApply ? (
+                                          <button
+                                            type="button"
+                                            className="ai-btn-primary"
+                                            disabled={busy || !!applyingId}
+                                            aria-label={`Задать ставку «${c.label}»`}
+                                            onClick={() => onPromptAndApply(deposit, verdict, c)}
+                                          >
+                                            {applyingId === c.id ? "Применяем…" : "Задать ставку"}
+                                          </button>
+                                        ) : null}
+                                        {onDismiss && canDismissComparison(c) ? (
+                                          <button
+                                            type="button"
+                                            className="ai-btn-secondary"
+                                            disabled={busy || !!applyingId}
+                                            aria-label={`Отклонить «${c.label}»`}
+                                            onClick={() => onDismiss(deposit, verdict, c.id, false)}
+                                            title="Оставить текущее значение в базе данных"
+                                          >
+                                            {applyingId === c.id ? "Отклоняем…" : "Отклонить"}
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           </details>
                         );
@@ -562,9 +705,37 @@ export function AiAnalysisSummary({
                         <AiVerdictDetails
                           verdict={verdict}
                           applyingId={applyingId}
+                          onApply={
+                            onApply && !busy
+                              ? (c) => onApply(deposit, verdict, c)
+                              : undefined
+                          }
+                          onApplyCard={
+                            onApplyCard && !busy
+                              ? () => onApplyCard(deposit)
+                              : undefined
+                          }
                           onConfirmCondition={
                             onConfirmCondition && !busy
                               ? (id) => onConfirmCondition(deposit, verdict, id)
+                              : undefined
+                          }
+                          onDismiss={
+                            onDismiss && !busy
+                              ? (id, isCardChange) => onDismiss(deposit, verdict, id, isCardChange)
+                              : undefined
+                          }
+                          onRemoveCondition={
+                            onRemoveCondition && !busy
+                              ? (targetId) => {
+                                  const c = verdict.comparisons?.find((comp) => comp.id === targetId);
+                                  if (c) onRemoveCondition(deposit, verdict, c);
+                                }
+                              : undefined
+                          }
+                          onPromptAndApply={
+                            onPromptAndApply && !busy
+                              ? (c) => onPromptAndApply(deposit, verdict, c)
                               : undefined
                           }
                         />

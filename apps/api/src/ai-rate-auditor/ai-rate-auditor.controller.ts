@@ -13,6 +13,10 @@ import {
 import type {
   ApplyAiRateRequest,
   ApplyAiCardRequest,
+  DismissAiComparisonRequest,
+  DismissAiComparisonResponse,
+  RemoveAiConditionRequest,
+  RemoveAiConditionResponse,
   AiAuditorSettings,
   AiAuditStatusResponse,
   AiAuditVerdict,
@@ -65,6 +69,23 @@ export class AiRateAuditorController {
   @RequirePermissions("catalog.product.write", "catalog.version.publish")
   applyChanges(@Body() body: ApplyAiCardRequest, @Req() request: CrmAuthenticatedRequest) {
     return this.service.applyChanges(body, request);
+  }
+
+  @Post("remove-condition")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.product.write", "catalog.version.publish")
+  removeCondition(@Body() body: RemoveAiConditionRequest, @Req() request: CrmAuthenticatedRequest) {
+    return this.service.removeCondition(body, request);
+  }
+
+  @Post("dismiss-comparison")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  dismissComparison(
+    @Body() body: DismissAiComparisonRequest,
+    @Req() request: CrmAuthenticatedRequest
+  ) {
+    return this.service.dismissComparison(body, request);
   }
 
   @Post("test-connection")

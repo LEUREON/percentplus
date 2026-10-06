@@ -25,7 +25,7 @@ export function canApplyComparison(c: AiAuditComparison): boolean {
 }
 
 export function canApplySingleChange(c: AiAuditComparison): boolean {
-  if (c.application || c.status !== "mismatch") return false;
+  if (c.application || !["mismatch", "unverified"].includes(c.status)) return false;
   if (c.unit === "percent") {
     return (
       typeof c.after === "number" &&
@@ -39,6 +39,17 @@ export function canApplySingleChange(c: AiAuditComparison): boolean {
   }
   return true;
 }
+
+export function canRemoveCondition(c: AiAuditComparison): boolean {
+  if (c.application) return false;
+  return c.id.startsWith("condition:") || c.id.startsWith("condition_title:");
+}
+
+export function canDismissComparison(c: AiAuditComparison): boolean {
+  if (c.application) return false;
+  return c.status === "mismatch" || c.status === "unverified";
+}
+
 
 export function pendingRateApplications(status: AiAuditStatusResponse | null) {
   return (status?.deposits ?? []).flatMap((deposit) => {

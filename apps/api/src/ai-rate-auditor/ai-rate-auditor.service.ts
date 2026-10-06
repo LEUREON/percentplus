@@ -6,7 +6,12 @@ import { isDeepStrictEqual } from "node:util";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { editorDraftView, publishEditorDraft } from "../crm-catalog/publish-editor-draft.js";
 import { applyComparedRate } from "./apply-rate.js";
-import { applyCardPlan, cardSnapshotHash, setComparedText } from "./card-changes.js";
+import {
+  applyCardPlan,
+  cardSnapshotHash,
+  removeConditionFromValues,
+  setComparedText
+} from "./card-changes.js";
 import { buildAuditTargets } from "./audit-targets.js";
 import { promptUrls } from "./source-discovery.js";
 import {
@@ -23,6 +28,10 @@ import type {
   ApplyAiRateRequest,
   ApplyAiCardRequest,
   ApplyAiRateResponse,
+  DismissAiComparisonRequest,
+  DismissAiComparisonResponse,
+  RemoveAiConditionRequest,
+  RemoveAiConditionResponse,
   AiAuditLogEntry,
   AiAuditorSettings,
   AiAuditRunRecord,
@@ -338,11 +347,104 @@ export class AiRateAuditorService {
     const changeId = input.changeId === undefined ? undefined : publicId(input.changeId);
     return this.applySaved({ ...input, targetId: "card" }, request, true, changeId);
   }
+  async removeCondition(
+    input: RemoveAiConditionRequest,
+    request: CrmAuthenticatedRequest
+  ): Promise<RemoveAiConditionResponse> {
+    const res = await this.applySaved(input, request, false, undefined, true);
+    return { removedAt: res.appliedAt };
+  }
+  async dismissComparison(
+    input: DismissAiComparisonRequest,
+    request: CrmAuthenticatedRequest
+  ): Promise<DismissAiComparisonResponse> {
+    const body = record(input);
+    const runId = publicId(body.runId),
+      offerId = publicId(body.offerPublicId);
+    const targetId = body.targetId ? boundedText(body.targetId, "Пункт сравнения", 500) : undefined;
+    const changeId = body.changeId ? publicId(body.changeId) : undefined;
+    if (!targetId && !changeId) {
+      throw new BadRequestException("Укажите targetId или changeId для отклонения.");
+    }
+    return this.connection.database.transaction(async (tx) => {
+      const [state] = await tx
+        .select()
+        .from(aiAuditorState)
+        .where(eq(aiAuditorState.key, "primary"))
+        .for("update");
+      const data = (state?.data ?? {}) as StoredData;
+      const run = data.history?.find((r) => r.id === runId);
+      const item = run?.items.find((i) => i.offerPublicId === offerId);
+      if (!run || !item) {
+        throw new NotFoundException("Результат проверки не найден.");
+      }
+      const latest = data.depositConfigs?.[offerId]?.lastResult;
+      const actor = request.crmAuth!.user;
+      const application = {
+        appliedAt: new Date().toISOString(),
+        appliedBy: `${actor.displayName} (отклонено)`
+      };
+      let label = "";
+
+      if (changeId) {
+        const change = item.verdict.cardPlan?.changes.find((c) => c.id === changeId);
+        if (!change) throw new NotFoundException("Изменение карточки не найдено.");
+        change.application = application;
+        label = change.label;
+        const latestChange = latest?.cardPlan?.changes.find((c) => c.id === changeId);
+        if (latestChange) latestChange.application = application;
+        if (item.verdict.cardPlan?.changes.every((c) => c.application)) {
+          item.verdict.cardPlan.application = application;
+          if (latest?.cardPlan) latest.cardPlan.application = application;
+        }
+      } else if (targetId) {
+        const comparison = item.verdict.comparisons?.find((c) => c.id === targetId);
+        if (!comparison) throw new NotFoundException("Пункт сравнения не найден.");
+        comparison.application = application;
+        comparison.status = "matched";
+        label = comparison.label;
+        const latestComparison = latest?.comparisons?.find((c) => c.id === targetId);
+        if (latestComparison) {
+          latestComparison.application = application;
+          latestComparison.status = "matched";
+        }
+      }
+
+      const unresolvedComparisons = (item.verdict.comparisons ?? []).filter(
+        (c) => (c.status === "mismatch" || c.status === "unverified") && !c.application
+      );
+      const unresolvedChanges = (item.verdict.cardPlan?.changes ?? []).filter(
+        (c) => !c.application
+      );
+      if (unresolvedComparisons.length === 0 && unresolvedChanges.length === 0) {
+        item.verdict.status = "matched";
+        if (latest) latest.status = "matched";
+        if (data.depositConfigs?.[offerId]) {
+          data.depositConfigs[offerId].lastStatus = "matched";
+        }
+      }
+
+      const log = this.entry(
+        "info",
+        `${item.bankName} / ${item.productName}: отклонено предупреждение «${label}», текущее значение оставлено в базе`
+      );
+      run.logs.push(log);
+      data.logs = [log, ...(data.logs ?? [])].slice(0, 300);
+
+      await tx
+        .update(aiAuditorState)
+        .set({ data: { ...data }, updatedAt: new Date() })
+        .where(eq(aiAuditorState.key, "primary"));
+
+      return { dismissedAt: application.appliedAt };
+    });
+  }
   private async applySaved(
     input: ApplyAiRateRequest,
     request: CrmAuthenticatedRequest,
     wholeCard: boolean,
-    changeId?: string
+    changeId?: string,
+    isRemoveCondition?: boolean
   ): Promise<ApplyAiRateResponse> {
     const body = record(input);
     const runId = publicId(body.runId),
@@ -485,6 +587,19 @@ export class AiRateAuditorService {
         wholeCard && !selectedChange && plan!.changes.some((c) => c.type === "archive");
       if (wholeCard && cardSnapshotHash(published) !== plan!.snapshotHash)
         throw new ConflictException("Карточка изменилась после анализа. Запустите новую проверку.");
+
+      if (comparison && body.value !== undefined && body.value !== null) {
+        if (comparison.unit === "percent") {
+          const num = Number(body.value);
+          if (!Number.isFinite(num) || num < 0 || num > 100) {
+            throw new BadRequestException("Ставка должна быть числом от 0% до 100%.");
+          }
+          comparison.after = num;
+        } else {
+          comparison.after = String(body.value);
+        }
+      }
+
       const values = archive
         ? published
         : wholeCard
@@ -493,13 +608,15 @@ export class AiRateAuditorService {
               selectedChange ? { ...plan!, changes: [selectedChange] } : plan!,
               selectedChange ? [] : (item.verdict.comparisons ?? [])
             )
-          : comparison!.unit === "percent"
-            ? applyComparedRate(published, comparison!)
-            : (() => {
-                const next = structuredClone(published);
-                setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
-                return next;
-              })();
+          : isRemoveCondition
+            ? removeConditionFromValues(published, targetId)
+            : comparison!.unit === "percent"
+              ? applyComparedRate(published, comparison!, true)
+              : (() => {
+                  const next = structuredClone(published);
+                  setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
+                  return next;
+                })();
       const actor = request.crmAuth!.user;
       const [updated] = await tx
         .update(productEditorDrafts)
@@ -517,7 +634,9 @@ export class AiRateAuditorService {
           ? "catalog.ai_product.archived"
           : wholeCard
             ? "catalog.ai_card.applied"
-            : "catalog.ai_rate.applied",
+            : isRemoveCondition
+              ? "catalog.ai_condition.removed"
+              : "catalog.ai_rate.applied",
         actorUserId: actor.id,
         entityType: "catalog.product_editor_draft",
         entityPublicId: draft.publicId,
@@ -533,7 +652,13 @@ export class AiRateAuditorService {
                 archived: archive,
                 manuallyConfirmed: !!selectedChange
               }
-            : { runId, targetId, before: comparison!.before, after: comparison!.after }
+            : {
+                runId,
+                targetId,
+                before: comparison!.before,
+                after: comparison!.after,
+                removed: isRemoveCondition
+              }
         }
       });
       if (archive) {
@@ -568,7 +693,10 @@ export class AiRateAuditorService {
           current.id,
           product.revision
         );
-      const application = { appliedAt: new Date().toISOString(), appliedBy: actor.displayName };
+      const application = {
+        appliedAt: new Date().toISOString(),
+        appliedBy: isRemoveCondition ? `${actor.displayName} (удалено)` : actor.displayName
+      };
       if (selectedChange) {
         selectedChange.application = application;
         const selectedLatest = latest.cardPlan?.changes.find((c) => c.id === changeId);
@@ -615,13 +743,30 @@ export class AiRateAuditorService {
       } else comparison!.application = application;
       const latestComparison = latest.comparisons?.find((c) => c.id === targetId);
       if (latestComparison) latestComparison.application = application;
+
+      const unresolvedComparisons = (item.verdict.comparisons ?? []).filter(
+        (c) => (c.status === "mismatch" || c.status === "unverified") && !c.application
+      );
+      const unresolvedChanges = (item.verdict.cardPlan?.changes ?? []).filter(
+        (c) => !c.application
+      );
+      if (unresolvedComparisons.length === 0 && unresolvedChanges.length === 0) {
+        item.verdict.status = "matched";
+        if (latest) latest.status = "matched";
+        if (data.depositConfigs?.[offerId]) {
+          data.depositConfigs[offerId].lastStatus = "matched";
+        }
+      }
+
       const log = this.entry(
         "info",
         wholeCard
           ? `${item.bankName} / ${item.productName}: ${selectedChange ? `подтверждено и опубликовано условие «${selectedChange.label}»` : archive ? "вклад перенесён в архив" : "изменения карточки применены и опубликованы"}`
-          : comparison!.unit === "percent"
-            ? `${item.bankName} / ${item.productName}: применена ставка «${comparison!.label}» ${comparison!.before}% → ${comparison!.after}%`
-            : `${item.bankName} / ${item.productName}: применено изменение «${comparison!.label}» → ${comparison!.after}`
+          : isRemoveCondition
+            ? `${item.bankName} / ${item.productName}: условие «${comparison!.label}» удалено из базы и опубликовано`
+            : comparison!.unit === "percent"
+              ? `${item.bankName} / ${item.productName}: применена ставка «${comparison!.label}» ${comparison!.before}% → ${comparison!.after}%`
+              : `${item.bankName} / ${item.productName}: применено изменение «${comparison!.label}» → ${comparison!.after}`
       );
       run.logs.push(log);
       data.logs = [log, ...(data.logs ?? [])].slice(0, 300);

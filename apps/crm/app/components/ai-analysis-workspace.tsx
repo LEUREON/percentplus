@@ -292,7 +292,8 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
   const handleApplyRate = async (
     deposit: DepositAiConfig,
     verdict: AiAuditVerdict,
-    comparison: AiAuditComparison
+    comparison: AiAuditComparison,
+    manualValue?: number | string
   ) => {
     if (applyingRate.current || auditBusy || !canApplyRates) return;
     const run = status?.history.find((r) =>
@@ -317,16 +318,18 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
           body: JSON.stringify({
             runId: run.id,
             offerPublicId: deposit.offerPublicId,
-            targetId: comparison.id
+            targetId: comparison.id,
+            ...(manualValue !== undefined ? { value: manualValue } : {})
           })
         },
         csrfToken,
         30000
       );
+      const appliedVal = manualValue !== undefined ? manualValue : comparison.after;
       setNotice(
         result.alreadyApplied
           ? "Эта ставка уже применена."
-          : `Ставка «${comparison.label}» ${comparison.after}% применена и опубликована на сайте.`
+          : `Изменение «${comparison.label}» ${appliedVal !== null ? `${appliedVal}${comparison.unit === "percent" ? "%" : ""}` : ""} применено и опубликовано на сайте.`
       );
       const refreshed = await loadStatus();
       if (currentDrawerId.current === deposit.offerPublicId)
@@ -340,13 +343,132 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
         .find((r) => r.id === run.id)
         ?.items.find((i) => i.offerPublicId === deposit.offerPublicId)
         ?.verdict.comparisons?.find((c) => c.id === comparison.id)?.application;
-      if (applied) setNotice("Ставка применена и опубликована. Состояние подтверждено сервером.");
-      else setError(err instanceof Error ? err.message : "Не удалось применить ставку");
+      if (applied) setNotice("Изменение применено и опубликовано. Состояние подтверждено сервером.");
+      else setError(err instanceof Error ? err.message : "Не удалось применить изменение");
     } finally {
       applyingRate.current = false;
       setApplyingRateId(null);
     }
   };
+
+  const handleRemoveCondition = async (
+    deposit: DepositAiConfig,
+    verdict: AiAuditVerdict,
+    comparison: AiAuditComparison
+  ) => {
+    if (applyingRate.current || auditBusy || !canApplyRates) return;
+    if (!confirm(`Удалить условие «${comparison.label}» из карточки вклада «${deposit.productName}» в базе данных?`)) return;
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
+    );
+    if (!run) {
+      setError("Отчёт не найден. Обновите страницу.");
+      return;
+    }
+    applyingRate.current = true;
+    setApplyingRateId(comparison.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest<{ removedAt: string }>(
+        "/crm/ai-rate-auditor/remove-condition",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            runId: run.id,
+            offerPublicId: deposit.offerPublicId,
+            targetId: comparison.id
+          })
+        },
+        csrfToken,
+        30000
+      );
+      setNotice(`Условие «${comparison.label}» удалено из базы и опубликовано.`);
+      const refreshed = await loadStatus();
+      if (currentDrawerId.current === deposit.offerPublicId)
+        setDrawerVerdict(
+          refreshed?.deposits.find((d) => d.offerPublicId === deposit.offerPublicId)?.lastResult ??
+            null
+        );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось удалить условие");
+    } finally {
+      applyingRate.current = false;
+      setApplyingRateId(null);
+    }
+  };
+
+  const handleDismissComparison = async (
+    deposit: DepositAiConfig,
+    verdict: AiAuditVerdict,
+    id: string,
+    isCardChange = false
+  ) => {
+    if (applyingRate.current || auditBusy || !canApplyRates) return;
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
+    );
+    if (!run) {
+      setError("Отчёт не найден. Обновите страницу.");
+      return;
+    }
+    applyingRate.current = true;
+    setApplyingRateId(id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest<{ dismissedAt: string }>(
+        "/crm/ai-rate-auditor/dismiss-comparison",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            runId: run.id,
+            offerPublicId: deposit.offerPublicId,
+            ...(isCardChange ? { changeId: id } : { targetId: id })
+          })
+        },
+        csrfToken,
+        30000
+      );
+      setNotice("Предупреждение отклонено. Текущее значение оставлено в базе данных.");
+      const refreshed = await loadStatus();
+      if (currentDrawerId.current === deposit.offerPublicId)
+        setDrawerVerdict(
+          refreshed?.deposits.find((d) => d.offerPublicId === deposit.offerPublicId)?.lastResult ??
+            null
+        );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось отклонить пункт");
+    } finally {
+      applyingRate.current = false;
+      setApplyingRateId(null);
+    }
+  };
+
+  const handlePromptAndApply = async (
+    deposit: DepositAiConfig,
+    verdict: AiAuditVerdict,
+    comparison: AiAuditComparison
+  ) => {
+    const entered = prompt(
+      `Введите числовую ставку (%) для «${comparison.label}» (было в CRM: ${comparison.before}%):`,
+      comparison.before !== null ? String(comparison.before) : ""
+    );
+    if (entered === null) return;
+    const rateNum = Number(entered.trim().replace(",", "."));
+    if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100) {
+      alert("Некорректная ставка. Введите число от 0 до 100.");
+      return;
+    }
+    await handleApplyRate(deposit, verdict, comparison, rateNum);
+  };
+
 
   const handleApplyAll = async (selected = pendingRates) => {
     if (applyingRate.current || auditBusy || !canApplyRates || !selected.length) return;
@@ -1016,6 +1138,17 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
           onApply={canApplyRates ? (d, v, c) => void handleApplyRate(d, v, c) : undefined}
           onApplyCard={canApplyRates ? applyCard : undefined}
           onConfirmCondition={canApplyRates ? confirmCondition : undefined}
+          onDismiss={
+            canApplyRates
+              ? (d, v, id, isCard) => void handleDismissComparison(d, v, id, isCard)
+              : undefined
+          }
+          onRemoveCondition={
+            canApplyRates ? (d, v, c) => void handleRemoveCondition(d, v, c) : undefined
+          }
+          onPromptAndApply={
+            canApplyRates ? (d, v, c) => void handlePromptAndApply(d, v, c) : undefined
+          }
           onClearResult={canWrite ? (dep) => void handleClearResult(dep) : undefined}
           onCheck={(dep) => void handleQuickCheck(dep)}
           onConfigure={handleOpenDrawer}
@@ -1438,6 +1571,55 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
                                             );
                                             if (deposit)
                                               void handleApplyRate(deposit, item.verdict, c);
+                                          }
+                                        : undefined
+                                    }
+                                    onDismiss={
+                                      canApplyRates && !auditBusy
+                                        ? (id, isCard) => {
+                                            const deposit = status.deposits.find(
+                                              (d) => d.offerPublicId === item.offerPublicId
+                                            );
+                                            if (deposit)
+                                              void handleDismissComparison(
+                                                deposit,
+                                                item.verdict,
+                                                id,
+                                                isCard
+                                              );
+                                          }
+                                        : undefined
+                                    }
+                                    onRemoveCondition={
+                                      canApplyRates && !auditBusy
+                                        ? (targetId) => {
+                                            const deposit = status.deposits.find(
+                                              (d) => d.offerPublicId === item.offerPublicId
+                                            );
+                                            const c = item.verdict.comparisons?.find(
+                                              (comp) => comp.id === targetId
+                                            );
+                                            if (deposit && c)
+                                              void handleRemoveCondition(
+                                                deposit,
+                                                item.verdict,
+                                                c
+                                              );
+                                          }
+                                        : undefined
+                                    }
+                                    onPromptAndApply={
+                                      canApplyRates && !auditBusy
+                                        ? (c) => {
+                                            const deposit = status.deposits.find(
+                                              (d) => d.offerPublicId === item.offerPublicId
+                                            );
+                                            if (deposit)
+                                              void handlePromptAndApply(
+                                                deposit,
+                                                item.verdict,
+                                                c
+                                              );
                                           }
                                         : undefined
                                     }
@@ -2446,6 +2628,42 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
                     onApply={
                       canApplyRates && !auditBusy
                         ? (c) => void handleApplyRate(editingDeposit, drawerVerdict, c)
+                        : undefined
+                    }
+                    onDismiss={
+                      canApplyRates && !auditBusy
+                        ? (id, isCard) =>
+                            void handleDismissComparison(
+                              editingDeposit,
+                              drawerVerdict,
+                              id,
+                              isCard
+                            )
+                        : undefined
+                    }
+                    onRemoveCondition={
+                      canApplyRates && !auditBusy
+                        ? (targetId) => {
+                            const c = drawerVerdict.comparisons?.find(
+                              (comp) => comp.id === targetId
+                            );
+                            if (c)
+                              void handleRemoveCondition(
+                                editingDeposit,
+                                drawerVerdict,
+                                c
+                              );
+                          }
+                        : undefined
+                    }
+                    onPromptAndApply={
+                      canApplyRates && !auditBusy
+                        ? (c) =>
+                            void handlePromptAndApply(
+                              editingDeposit,
+                              drawerVerdict,
+                              c
+                            )
                         : undefined
                     }
                   />

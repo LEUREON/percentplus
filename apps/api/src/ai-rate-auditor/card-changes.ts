@@ -420,3 +420,26 @@ export function applyCardPlan(
   }
   return next;
 }
+
+export function removeConditionFromValues(
+  values: ProductEditorValues,
+  targetId: string
+): ProductEditorValues {
+  const parts = targetId.split(":");
+  const next = structuredClone(values);
+  if (parts.length === 3) {
+    const rowId = parts[1];
+    const condId = parts[2];
+    const row = next.rates.find((r) => r.id === rowId);
+    if (!row) throw new ConflictException("Строка условия отсутствует");
+    row.conditions = row.conditions?.filter((v) => v.id !== condId);
+  } else if (parts.length === 2) {
+    const condId = parts[1];
+    next.conditions.items = next.conditions.items.filter((v) => v.id !== condId);
+    if (!next.conditions.items.length) next.conditions.enabled = false;
+  } else {
+    throw new BadRequestException("Неверный формат идентификатора условия");
+  }
+  return next;
+}
+

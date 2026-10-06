@@ -7,17 +7,18 @@ import { buildAuditTargets } from "./audit-targets.js";
 // Locate by generated ID, never by array index or a model-provided field path.
 export function applyComparedRate(
   values: ProductEditorValues,
-  comparison: AiAuditComparison
+  comparison: AiAuditComparison,
+  allowUnverified = false
 ): ProductEditorValues {
+  const allowed = allowUnverified ? ["mismatch", "unverified"] : ["mismatch"];
   if (
-    comparison.status !== "mismatch" ||
+    !allowed.includes(comparison.status) ||
     comparison.unit !== "percent" ||
     typeof comparison.after !== "number" ||
     !Number.isFinite(comparison.after) ||
     comparison.after < 0 ||
     comparison.after > 100 ||
-    !comparison.sourceId ||
-    !comparison.sourceQuote
+    (!allowUnverified && (!comparison.sourceId || !comparison.sourceQuote))
   )
     throw new BadRequestException(
       "Можно применить только подтверждённое изменение числовой ставки."

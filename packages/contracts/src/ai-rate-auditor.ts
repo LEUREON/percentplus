@@ -260,8 +260,29 @@ export interface ApplyAiRateRequest {
   runId: string;
   offerPublicId: string;
   targetId: string;
+  value?: number | string | null;
 }
 export interface ApplyAiRateResponse {
   appliedAt: string;
   alreadyApplied: boolean;
 }
+
+export interface DismissAiComparisonRequest {
+  runId: string;
+  offerPublicId: string;
+  targetId?: string;
+  changeId?: string;
+}
+export interface DismissAiComparisonResponse {
+  dismissedAt: string;
+}
+
+export interface RemoveAiConditionRequest {
+  runId: string;
+  offerPublicId: string;
+  targetId: string;
+}
+export interface RemoveAiConditionResponse {
+  removedAt: string;
+}
+
