@@ -343,8 +343,13 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
         .find((r) => r.id === run.id)
         ?.items.find((i) => i.offerPublicId === deposit.offerPublicId)
         ?.verdict.comparisons?.find((c) => c.id === comparison.id)?.application;
-      if (applied) setNotice("Изменение применено и опубликовано. Состояние подтверждено сервером.");
-      else setError(err instanceof Error ? err.message : "Не удалось применить изменение");
+      if (applied) {
+        setNotice("Изменение применено и опубликовано. Состояние подтверждено сервером.");
+      } else {
+        const msg = err instanceof Error ? err.message : "Не удалось применить изменение";
+        setError(msg);
+        alert(`Ошибка применения: ${msg}`);
+      }
     } finally {
       applyingRate.current = false;
       setApplyingRateId(null);
@@ -394,7 +399,9 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
             null
         );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось удалить условие");
+      const msg = err instanceof Error ? err.message : "Не удалось удалить условие";
+      setError(msg);
+      alert(`Ошибка удаления условия: ${msg}`);
     } finally {
       applyingRate.current = false;
       setApplyingRateId(null);
@@ -444,7 +451,9 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
             null
         );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось отклонить пункт");
+      const msg = err instanceof Error ? err.message : "Не удалось отклонить пункт";
+      setError(msg);
+      alert(`Ошибка: ${msg}`);
     } finally {
       applyingRate.current = false;
       setApplyingRateId(null);

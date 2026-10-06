@@ -3,7 +3,7 @@ import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor
 import type { AiAuditComparison } from "@bank-scanner/contracts/ai-rate-auditor";
 import { buildAuditTargets } from "./audit-targets.js";
 import { parseComparisonVerdict } from "./audit-comparison.js";
-import { parseCardPlan, applyCardPlan, cardSnapshotHash } from "./card-changes.js";
+import { parseCardPlan, applyCardPlan, cardSnapshotHash, setComparedText } from "./card-changes.js";
 const values = {
   name: "Новые деньги",
   currencyCode: "RUB",
@@ -228,4 +228,12 @@ describe("complete card reconciliation", () => {
     );
     expect(result.comparisons[0]!.status).toBe("mismatch");
   });
+  it("handles period and formula targets gracefully in setComparedText", () => {
+    const v = structuredClone(values);
+    v.rates[0]!.periods = [{ id: "p1", startDay: 1, endDay: 30, unit: "days", rateSource: "base", bankCanChange: false }];
+    expect(() => setComparedText(v, "period:base:p1", "text")).not.toThrow();
+    expect(() => setComparedText(v, "formula:base", "text")).not.toThrow();
+    expect(() => setComparedText(v, "legacy:special", "text")).not.toThrow();
+  });
 });
+

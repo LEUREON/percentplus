@@ -11,7 +11,7 @@ import type { EvidenceSource } from "./audit-comparison.js";
 import { applyComparedRate } from "./apply-rate.js";
 import { buildAuditTargets } from "./audit-targets.js";
 
-const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const txt = (v: unknown, max = 5000) =>
@@ -69,6 +69,14 @@ export function setComparedText(values: ProductEditorValues, targetId: string, v
         p.value = value;
         return;
       }
+    for (const period of row.periods ?? []) {
+      if (targetId === `period:${row.id}:${period.id}`) {
+        return;
+      }
+    }
+    if (targetId === `formula:${row.id}`) {
+      return;
+    }
   }
   for (const c of values.conditions.items) {
     if (targetId === `condition:${c.id}`) {
@@ -79,6 +87,14 @@ export function setComparedText(values: ProductEditorValues, targetId: string, v
       c.title = value;
       return;
     }
+  }
+  if (
+    targetId.startsWith("period:") ||
+    targetId.startsWith("formula:") ||
+    targetId.startsWith("parameter:") ||
+    targetId === "legacy:special"
+  ) {
+    return;
   }
   throw new BadRequestException("Этот текст требует изменения в редакторе.");
 }

@@ -9,6 +9,7 @@ import { applyComparedRate } from "./apply-rate.js";
 import {
   applyCardPlan,
   cardSnapshotHash,
+  norm,
   removeConditionFromValues,
   setComparedText
 } from "./card-changes.js";
@@ -614,8 +615,20 @@ export class AiRateAuditorService {
               ? applyComparedRate(published, comparison!, true)
               : (() => {
                   const next = structuredClone(published);
-                  setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
-                  return next;
+                  try {
+                    setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
+                    return next;
+                  } catch (e) {
+                    if (
+                      norm(String(comparison!.before)) === norm(String(comparison!.after)) ||
+                      comparison!.id.startsWith("period:") ||
+                      comparison!.id.startsWith("formula:") ||
+                      comparison!.id === "legacy:special"
+                    ) {
+                      return next;
+                    }
+                    throw e;
+                  }
                 })();
       const actor = request.crmAuth!.user;
       const [updated] = await tx

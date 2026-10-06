@@ -9,7 +9,7 @@ RUN npm install --global pnpm@11.9.0
 FROM base AS dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm fetch --frozen-lockfile
-ARG CACHE_BUST=5
+ARG CACHE_BUST=6
 COPY . .
 RUN pnpm install --offline --frozen-lockfile
 
