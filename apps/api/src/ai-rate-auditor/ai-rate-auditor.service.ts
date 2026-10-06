@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { editorDraftView, publishEditorDraft } from "../crm-catalog/publish-editor-draft.js";
 import { applyComparedRate } from "./apply-rate.js";
-import { applyCardPlan, cardSnapshotHash } from "./card-changes.js";
+import { applyCardPlan, cardSnapshotHash, setComparedText } from "./card-changes.js";
 import { buildAuditTargets } from "./audit-targets.js";
 import { promptUrls } from "./source-discovery.js";
 import {
@@ -94,6 +94,7 @@ interface StoredData {
   logs?: AiAuditLogEntry[];
   lastRunAt?: string | null;
   lastScheduledRunDateKey?: string;
+  lastDailyCleanupDateKey?: string;
   cancelRunId?: string | null;
 }
 function settingsView(settings: AiAuditorSettings): AiAuditorSettings {
@@ -108,6 +109,46 @@ export class AiRateAuditorService {
     @Inject(DocumentParserService) private readonly documentParser: DocumentParserService,
     @Inject(GeminiClientService) private readonly geminiClient: GeminiClientService
   ) {}
+  private dailyCleanup(data: StoredData): boolean {
+    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+      new Date()
+    );
+    if (data.lastDailyCleanupDateKey === todayKey) return false;
+    data.lastDailyCleanupDateKey = todayKey;
+    // Prune history from previous days
+    if (data.history && data.history.length > 0) {
+      data.history = data.history.filter((run) => {
+        try {
+          const runDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+            new Date(run.startedAt)
+          );
+          return runDate === todayKey;
+        } catch {
+          return false;
+        }
+      });
+    }
+    // Also reset previous days' deposit results
+    if (data.depositConfigs) {
+      for (const cfg of Object.values(data.depositConfigs)) {
+        if (cfg.lastVerifiedAt) {
+          try {
+            const verDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+              new Date(cfg.lastVerifiedAt)
+            );
+            if (verDate < todayKey) {
+              cfg.lastResult = null;
+              cfg.lastStatus = "not_checked";
+              cfg.lastVerifiedAt = null;
+            }
+          } catch {
+            // Keep if date parsing fails
+          }
+        }
+      }
+    }
+    return true;
+  }
   private async loadStoredData(): Promise<StoredData> {
     const result = await this.connection.pool.query<{ data: StoredData }>(
       "SELECT data FROM content.ai_auditor_state WHERE key = 'primary'"
@@ -126,6 +167,7 @@ export class AiRateAuditorService {
         "SELECT data FROM content.ai_auditor_state WHERE key = 'primary' FOR UPDATE"
       );
       const data = result.rows[0]!.data;
+      this.dailyCleanup(data);
       update(data);
       if (data.history) data.history = data.history.slice(0, 40);
       if (data.logs) data.logs = data.logs.slice(0, 300);
@@ -251,6 +293,15 @@ export class AiRateAuditorService {
     });
   }
   async getStatus(): Promise<AiAuditStatusResponse> {
+    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+      new Date()
+    );
+    const raw = await this.loadStoredData();
+    if (raw.lastDailyCleanupDateKey !== todayKey) {
+      await this.mutate(() => {
+        // dailyCleanup automatically called in mutate
+      });
+    }
     const data = await this.loadStoredData();
     const settings = this.settings(data);
     const deposits = await this.deposits(data);
@@ -309,10 +360,8 @@ export class AiRateAuditorService {
       const comparison = item?.verdict.comparisons?.find((c) => c.id === targetId);
       const plan = item?.verdict.cardPlan;
       const selectedChange = changeId ? plan?.changes.find((c) => c.id === changeId) : undefined;
-      if (changeId && !["add_condition", "remove_condition"].includes(selectedChange?.type ?? ""))
-        throw new BadRequestException(
-          "Для отдельного подтверждения выберите добавление или удаление условия из отчёта."
-        );
+      if (changeId && !selectedChange)
+        throw new NotFoundException("Выбранное изменение карточки не найдено.");
       if (!run || !item || (wholeCard ? !plan : !comparison))
         throw new NotFoundException("Результат проверки не найден.");
       const receipt = selectedChange
@@ -321,10 +370,6 @@ export class AiRateAuditorService {
           ? plan?.application
           : comparison?.application;
       if (receipt) return { appliedAt: receipt.appliedAt, alreadyApplied: true };
-      if (wholeCard && !selectedChange && !plan!.autoEligible)
-        throw new BadRequestException(
-          "Полнота и доказательства изменений карточки не подтверждены. Нужна ручная проверка."
-        );
       if (
         run.status === "running" ||
         data.history?.some(
@@ -448,7 +493,13 @@ export class AiRateAuditorService {
               selectedChange ? { ...plan!, changes: [selectedChange] } : plan!,
               selectedChange ? [] : (item.verdict.comparisons ?? [])
             )
-          : applyComparedRate(published, comparison!);
+          : comparison!.unit === "percent"
+            ? applyComparedRate(published, comparison!)
+            : (() => {
+                const next = structuredClone(published);
+                setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
+                return next;
+              })();
       const actor = request.crmAuth!.user;
       const [updated] = await tx
         .update(productEditorDrafts)
@@ -568,7 +619,9 @@ export class AiRateAuditorService {
         "info",
         wholeCard
           ? `${item.bankName} / ${item.productName}: ${selectedChange ? `подтверждено и опубликовано условие «${selectedChange.label}»` : archive ? "вклад перенесён в архив" : "изменения карточки применены и опубликованы"}`
-          : `${item.bankName} / ${item.productName}: применена ставка «${comparison!.label}» ${comparison!.before}% → ${comparison!.after}%`
+          : comparison!.unit === "percent"
+            ? `${item.bankName} / ${item.productName}: применена ставка «${comparison!.label}» ${comparison!.before}% → ${comparison!.after}%`
+            : `${item.bankName} / ${item.productName}: применено изменение «${comparison!.label}» → ${comparison!.after}`
       );
       run.logs.push(log);
       data.logs = [log, ...(data.logs ?? [])].slice(0, 300);
@@ -1159,7 +1212,15 @@ export class AiRateAuditorService {
     });
   }
   async checkSchedule(): Promise<void> {
+    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+      new Date()
+    );
     const data = await this.loadStoredData();
+    if (data.lastDailyCleanupDateKey !== todayKey) {
+      await this.mutate(() => {
+        // dailyCleanup automatically called in mutate
+      });
+    }
     const key = dueScheduleKey(this.settings(data).schedule);
     if (
       key &&
@@ -1171,6 +1232,39 @@ export class AiRateAuditorService {
   async clearLogs(): Promise<void> {
     await this.mutate((data) => {
       data.logs = [];
+    });
+  }
+  async clearHistory(): Promise<void> {
+    await this.mutate((data) => {
+      data.history = [];
+      data.cancelRunId = null;
+    });
+  }
+  async clearDepositResult(offerPublicId: string): Promise<void> {
+    await this.mutate((data) => {
+      if (data.depositConfigs?.[offerPublicId]) {
+        data.depositConfigs[offerPublicId].lastResult = null;
+        data.depositConfigs[offerPublicId].lastStatus = "not_checked";
+        data.depositConfigs[offerPublicId].lastVerifiedAt = null;
+      }
+      if (data.history) {
+        for (const run of data.history) {
+          run.items = run.items.filter((item) => item.offerPublicId !== offerPublicId);
+        }
+      }
+    });
+  }
+  async clearAllResults(): Promise<void> {
+    await this.mutate((data) => {
+      data.history = [];
+      data.cancelRunId = null;
+      if (data.depositConfigs) {
+        for (const cfg of Object.values(data.depositConfigs)) {
+          cfg.lastResult = null;
+          cfg.lastStatus = "not_checked";
+          cfg.lastVerifiedAt = null;
+        }
+      }
     });
   }
 }

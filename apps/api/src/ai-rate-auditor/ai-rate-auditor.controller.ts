@@ -142,4 +142,40 @@ export class AiRateAuditorController {
     await this.service.clearLogs();
     return { success: true };
   }
+
+  @Delete("history")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async clearHistory(): Promise<{ success: boolean }> {
+    await this.service.clearHistory();
+    return { success: true };
+  }
+
+  @Delete("results")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async clearAllResults(): Promise<{ success: boolean }> {
+    await this.service.clearAllResults();
+    return { success: true };
+  }
+
+  @Delete("deposits/:offerPublicId/result")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async clearDepositResult(
+    @Param("offerPublicId") offerPublicId: string
+  ): Promise<{ success: boolean }> {
+    await this.service.clearDepositResult(offerPublicId);
+    return { success: true };
+  }
+
+  @Post("deposits/:offerPublicId/clear-result")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async clearDepositResultPost(
+    @Param("offerPublicId") offerPublicId: string
+  ): Promise<{ success: boolean }> {
+    await this.service.clearDepositResult(offerPublicId);
+    return { success: true };
+  }
 }

@@ -456,10 +456,74 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
   };
 
   const applyCard = (deposit: DepositAiConfig) => {
-    const selected = pendingRates.filter(
-      (p) => p.offerPublicId === deposit.offerPublicId && p.targetId === "card"
+    const verdict = deposit.lastResult;
+    if (!verdict) return;
+    const run = status?.history.find((r) =>
+      r.items.some(
+        (i) =>
+          i.offerPublicId === deposit.offerPublicId && i.verdict.checkedAt === verdict.checkedAt
+      )
     );
-    if (selected.length) void handleApplyAll(selected);
+    if (!run) {
+      setError("Отчёт не найден. Запустите новую проверку.");
+      return;
+    }
+    void handleApplyAll([
+      {
+        runId: run.id,
+        offerPublicId: deposit.offerPublicId,
+        targetId: "card",
+        label: `${deposit.bankName} / ${deposit.productName}: вся карточка`
+      }
+    ]);
+  };
+
+  const handleClearResult = async (deposit: DepositAiConfig) => {
+    if (!confirm(`Очистить результат проверки для «${deposit.productName}»?`)) return;
+    try {
+      await apiRequest(
+        `/crm/ai-rate-auditor/deposits/${deposit.offerPublicId}/result`,
+        { method: "DELETE" },
+        csrfToken
+      );
+      setNotice(`Результат проверки для «${deposit.productName}» очищен.`);
+      const refreshed = await loadStatus();
+      if (currentDrawerId.current === deposit.offerPublicId) {
+        setDrawerVerdict(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось очистить результат");
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (!confirm("Очистить историю всех запусков?")) return;
+    try {
+      await apiRequest(
+        "/crm/ai-rate-auditor/history",
+        { method: "DELETE" },
+        csrfToken
+      );
+      setNotice("История запусков очищена.");
+      await loadStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось очистить историю");
+    }
+  };
+
+  const handleClearAllResults = async () => {
+    if (!confirm("Сбросить результаты проверок по всем вкладам и очистить историю?")) return;
+    try {
+      await apiRequest(
+        "/crm/ai-rate-auditor/results",
+        { method: "DELETE" },
+        csrfToken
+      );
+      setNotice("Все результаты проверок сброшены.");
+      await loadStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось сбросить результаты");
+    }
   };
 
   // Filtered deposits
@@ -791,6 +855,19 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
           >
             Повторить ошибки
           </button>
+          <button
+            className="ai-btn-secondary"
+            disabled={
+              auditBusy ||
+              !canWrite ||
+              (!status?.stats.mismatched && !status?.stats.errors && !status?.history?.length)
+            }
+            onClick={() => void handleClearAllResults()}
+            type="button"
+            title="Очистить результаты проверок по всем вкладам и сбросить статусы"
+          >
+            🗑️ Сбросить результаты
+          </button>
           {canApplyRates && (
             <button
               className="ai-btn-primary"
@@ -939,6 +1016,7 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
           onApply={canApplyRates ? (d, v, c) => void handleApplyRate(d, v, c) : undefined}
           onApplyCard={canApplyRates ? applyCard : undefined}
           onConfirmCondition={canApplyRates ? confirmCondition : undefined}
+          onClearResult={canWrite ? (dep) => void handleClearResult(dep) : undefined}
           onCheck={(dep) => void handleQuickCheck(dep)}
           onConfigure={handleOpenDrawer}
         />
@@ -1121,6 +1199,18 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
                             >
                               ✏️ Настроить
                             </button>
+                            {dep.lastResult && canWrite && (
+                              <button
+                                className="ai-btn-secondary"
+                                disabled={isChecking || auditBusy}
+                                onClick={() => void handleClearResult(dep)}
+                                style={{ padding: "6px 12px", fontSize: "12px" }}
+                                title="Очистить результат проверки и сбросить статус этого вклада"
+                                type="button"
+                              >
+                                🗑️ Очистить
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1135,7 +1225,30 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
 
       {/* TAB 2: RUN HISTORY */}
       {activeTab === "history" && (
-        <div className="ai-table-wrap">
+        <>
+          <div
+            className="ai-filters-row"
+            style={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "16px"
+            }}
+          >
+            <p style={{ margin: 0, fontSize: "13px", color: "#52665b" }}>
+              История автоматически очищается каждый новый день, сохраняя только проверки за текущие сутки.
+            </p>
+            {status?.history && status.history.length > 0 && (
+              <button
+                className="ai-btn-secondary"
+                disabled={auditBusy || !canWrite}
+                onClick={() => void handleClearHistory()}
+                type="button"
+              >
+                🗑️ Очистить историю
+              </button>
+            )}
+          </div>
+          <div className="ai-table-wrap">
           <table className="ai-table">
             <thead>
               <tr>
@@ -1357,7 +1470,8 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
             </tbody>
           </table>
         </div>
-      )}
+      </>
+    )}
 
       {/* TAB 3: LOGS & CONSOLE */}
       {activeTab === "logs" && (
@@ -2289,15 +2403,29 @@ export function AiAnalysisWorkspace({ csrfToken, currentUser }: AiAnalysisWorksp
                         minute: "2-digit"
                       })}
                     </strong>
-                    <span className={`ai-status-pill ${drawerVerdict.status}`}>
-                      {drawerVerdict.status === "matched"
-                        ? "✅ Ставка совпадает"
-                        : drawerVerdict.status === "mismatch"
-                          ? drawerVerdict.coverage
-                            ? `Изменений: ${drawerVerdict.coverage.changed}`
-                            : "Расхождение ставки"
-                          : "❌ Ошибка"}
-                    </span>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <span className={`ai-status-pill ${drawerVerdict.status}`}>
+                        {drawerVerdict.status === "matched"
+                          ? "✅ Ставка совпадает"
+                          : drawerVerdict.status === "mismatch"
+                            ? drawerVerdict.coverage
+                              ? `Изменений: ${drawerVerdict.coverage.changed}`
+                              : "Расхождение ставки"
+                            : "❌ Ошибка"}
+                      </span>
+                      {canWrite && editingDeposit && (
+                        <button
+                          type="button"
+                          className="ai-btn-secondary"
+                          style={{ padding: "4px 8px", fontSize: "11px" }}
+                          disabled={auditBusy}
+                          onClick={() => void handleClearResult(editingDeposit)}
+                          title="Очистить результат проверки этого вклада"
+                        >
+                          🗑️ Очистить
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <p style={{ margin: 0, fontSize: "13px", color: "#374151" }}>

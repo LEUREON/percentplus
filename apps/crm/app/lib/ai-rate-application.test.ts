@@ -3,7 +3,7 @@ import type {
   AiAuditComparison,
   AiAuditStatusResponse
 } from "@bank-scanner/contracts/ai-rate-auditor";
-import { canApplyComparison, pendingRateApplications } from "./ai-rate-application";
+import { canApplyComparison, canApplySingleChange, pendingRateApplications } from "./ai-rate-application";
 
 const comparison: AiAuditComparison = {
   id: "rate:base",
@@ -93,5 +93,31 @@ describe("bulk rate application selection", () => {
     verdict.cardPlan.autoEligible = true;
     verdict.cardPlan.application = { appliedAt: "now", appliedBy: "test" };
     expect(pendingRateApplications(status)).toEqual([]);
+  });
+});
+
+describe("single change application check", () => {
+  it("allows applying text and conditions changes manually if not applied", () => {
+    expect(canApplySingleChange(comparison)).toBe(true);
+    expect(
+      canApplySingleChange({
+        ...comparison,
+        unit: "text",
+        before: "first-rate",
+        after: "Без надбавки"
+      })
+    ).toBe(true);
+    expect(
+      canApplySingleChange({
+        ...comparison,
+        application: { appliedAt: "now", appliedBy: "test" }
+      })
+    ).toBe(false);
+    expect(
+      canApplySingleChange({
+        ...comparison,
+        status: "matched"
+      })
+    ).toBe(false);
   });
 });

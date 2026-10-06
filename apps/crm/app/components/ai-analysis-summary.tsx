@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { canApplyComparison } from "../lib/ai-rate-application";
+import { canApplyComparison, canApplySingleChange } from "../lib/ai-rate-application";
 import type {
   AiAuditComparison,
   AiAuditProgress,
@@ -95,8 +95,7 @@ export function AiVerdictDetails({
                   </details>
                   {c.application || verdict.cardPlan?.application ? (
                     <p className="ai-applied-label">✓ Применено</p>
-                  ) : (c.type === "add_condition" || c.type === "remove_condition") &&
-                    onConfirmCondition ? (
+                  ) : onConfirmCondition ? (
                     <button
                       type="button"
                       className="ai-btn-primary"
@@ -121,20 +120,21 @@ export function AiVerdictDetails({
               {date(verdict.cardPlan.application.appliedAt)}
             </p>
           ) : onApplyCard &&
-            verdict.cardPlan.autoEligible &&
             (verdict.cardPlan.changes.length > 0 ||
-              verdict.comparisons?.some(canApplyComparison)) ? (
+              verdict.comparisons?.some(canApplySingleChange)) ? (
             <button
               type="button"
               className="ai-btn-primary"
               disabled={!!applyingId}
               onClick={onApplyCard}
             >
-              Применить изменения карточки
+              {verdict.cardPlan.autoEligible
+                ? "Применить изменения карточки"
+                : "Подтвердить и применить карточку"}
             </button>
           ) : null}
-          {!verdict.cardPlan.autoEligible && (
-            <p>Автоприменение недоступно: требуется полная проверка и подтверждённые источники.</p>
+          {!verdict.cardPlan.autoEligible && !verdict.cardPlan.application && (
+            <p>Требуется ручная проверка. Вы можете подтвердить изменения карточки вручную кнопкой выше.</p>
           )}
           {verdict.cardPlan.warnings.map((w, i) => (
             <p key={i}>{w}</p>
@@ -261,6 +261,7 @@ export function AiAnalysisSummary({
   onApply,
   onApplyCard,
   onConfirmCondition,
+  onClearResult,
   applyingId
 }: {
   deposits: DepositAiConfig[];
@@ -277,6 +278,7 @@ export function AiAnalysisSummary({
   onApplyCard?: ((deposit: DepositAiConfig) => void) | undefined;
   onConfirmCondition?:
     ((deposit: DepositAiConfig, verdict: AiAuditVerdict, changeId: string) => void) | undefined;
+  onClearResult?: ((deposit: DepositAiConfig) => void) | undefined;
   applyingId?: string | null | undefined;
 }) {
   const [query, setQuery] = useState("");
@@ -460,6 +462,17 @@ export function AiAnalysisSummary({
                       >
                         Промпт и источники
                       </button>
+                      {verdict && onClearResult && (
+                        <button
+                          type="button"
+                          className="ai-btn-secondary"
+                          disabled={!canWrite || busy}
+                          onClick={() => onClearResult(deposit)}
+                          title="Очистить результат проверки и сбросить статус"
+                        >
+                          Очистить
+                        </button>
+                      )}
                     </div>
                   </div>
                   {verdict && (
@@ -478,17 +491,18 @@ export function AiAnalysisSummary({
                       )}
                       {verdict.cardPlan &&
                         !verdict.cardPlan.application &&
-                        verdict.cardPlan.autoEligible &&
                         onApplyCard &&
                         (verdict.cardPlan.changes.length > 0 ||
-                          verdict.comparisons?.some(canApplyComparison)) && (
+                          verdict.comparisons?.some(canApplySingleChange)) && (
                           <button
                             type="button"
                             className="ai-btn-primary"
                             disabled={busy || !!applyingId}
                             onClick={() => onApplyCard(deposit)}
                           >
-                            Применить изменения карточки
+                            {verdict.cardPlan.autoEligible
+                              ? "Применить изменения карточки"
+                              : "Подтвердить и применить карточку"}
                           </button>
                         )}
                       {(() => {
@@ -501,27 +515,36 @@ export function AiAnalysisSummary({
                             </summary>
                             <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
                               {mismatches.map((c) => (
-                                <p key={c.id} className="ai-change-line" style={{ margin: 0 }}>
-                                  <strong>{c.label}:</strong> {format(c.before, c.unit)}{" "}
-                                  <span aria-label="стало">→</span>{" "}
-                                  <strong>{format(c.after, c.unit)}</strong>{" "}
+                                <p
+                                  key={c.id}
+                                  className="ai-change-line"
+                                  style={{
+                                    margin: 0,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    flexWrap: "wrap",
+                                    gap: "8px"
+                                  }}
+                                >
+                                  <span>
+                                    <strong>{c.label}:</strong> {format(c.before, c.unit)}{" "}
+                                    <span aria-label="стало">→</span>{" "}
+                                    <strong>{format(c.after, c.unit)}</strong>
+                                  </span>
                                   {c.application ? (
                                     <span className="ai-applied-label">✓ Применено</span>
-                                  ) : (
-                                    onApply &&
-                                    !verdict.cardPlan &&
-                                    canApplyComparison(c) && (
-                                      <button
-                                        type="button"
-                                        className="ai-btn-primary"
-                                        disabled={busy || !!applyingId}
-                                        aria-label={`Применить ставку «${c.label}»: ${c.before}% → ${c.after}%`}
-                                        onClick={() => onApply(deposit, verdict, c)}
-                                      >
-                                        {applyingId === c.id ? "Применяем…" : "Применить"}
-                                      </button>
-                                    )
-                                  )}
+                                  ) : onApply && canApplySingleChange(c) ? (
+                                    <button
+                                      type="button"
+                                      className="ai-btn-primary"
+                                      disabled={busy || !!applyingId}
+                                      aria-label={`Применить «${c.label}»`}
+                                      onClick={() => onApply(deposit, verdict, c)}
+                                    >
+                                      {applyingId === c.id ? "Применяем…" : "Применить"}
+                                    </button>
+                                  ) : null}
                                 </p>
                               ))}
                             </div>
