@@ -219,10 +219,18 @@ export function DepositOfferCard({
         interestPaymentFrequency: item.offer.interestPaymentFrequency,
         capitalizationInterval: item.offer.capitalizationInterval
       }) !== null;
+  const isBaseRate = published?.row?.rateKind === "base";
   const editorConditions = editor
-    ? editor.conditions.enabled
-      ? editor.conditions.items
-      : []
+    ? isBaseRate
+      ? []
+      : Array.from(
+          new Map(
+            [
+              ...(editor.conditions.enabled ? editor.conditions.items : []),
+              ...(published?.row?.conditions ?? [])
+            ].map((c) => [c.title.trim().toLowerCase(), c])
+          ).values()
+        )
     : null;
   const hasConditions = editorConditions
     ? editorConditions.length > 0
