@@ -166,7 +166,8 @@ function rateKindPriority(rateKind: string): number {
   );
 }
 
-function rateChoiceTitle(band: PublicRateBand): string {
+function rateChoiceTitle(band: PublicRateBand, editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow): string {
+  if (editorRow?.variantName) return editorRow.variantName;
   if (band.rateKind === "custom" && band.conditionGroup) {
     return band.conditionGroup.split("|#|")[0] || "Своя ставка";
   }
@@ -218,7 +219,8 @@ function amountFitsRateBand(amount: number, band: PublicRateBand): boolean {
   return amount >= amountFrom && (amountTo === null || amount <= amountTo);
 }
 
-function rateChoiceDescription(band: PublicRateBand): string {
+function rateChoiceDescription(band: PublicRateBand, editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow): string {
+  if (editorRow?.customRateDescription) return editorRow.customRateDescription;
   if (band.rateKind === "custom" && band.conditionGroup) {
     const parts = band.conditionGroup.split("|#|");
     if (parts.length > 1) return parts[1] || "";
@@ -631,9 +633,23 @@ function DepositDetailsDialog({
   };
   const sourceUrl = offer.sourceUrl;
   const editorial = deposit?.offer.details;
-  const hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
-  const maximumRateConditions = item.offer.conditions.filter((condition) => condition.affectsRate);
-  const otherConditions = item.offer.conditions.filter((condition) => !condition.affectsRate);
+  let hasConditions = item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
+  let maximumRateConditions = item.offer.conditions.filter((condition) => condition.affectsRate);
+  let otherConditions = item.offer.conditions.filter((condition) => !condition.affectsRate);
+
+  if (offer.editorValues) {
+    const globalConditions = offer.editorValues.conditions.enabled ? offer.editorValues.conditions.items : [];
+    maximumRateConditions = globalConditions.map((c) => ({
+      title: c.title,
+      description: c.description,
+      affectsRate: true,
+      required: false,
+      buttonUrl: c.buttonUrl,
+      buttonLabel: c.buttonLabel
+    })) as any;
+    otherConditions = [];
+    hasConditions = maximumRateConditions.length > 0 || item.offer.specialConditions !== null;
+  }
   const openingItems: DetailItem[] = [
     {
       description: editorial?.opening.note,
@@ -938,6 +954,7 @@ function DepositDetailsDialog({
                         const bandKey = rateBandKey(band);
                         const selected = bandKey === selectedRateBandKey;
                         const available = amountFitsRateBand(amount, band);
+                        const editorRow = offer.editorValues?.rates?.find((r) => r.id === band.conditionGroup);
                         return (
                           <button
                             aria-pressed={selected}
@@ -950,8 +967,21 @@ function DepositDetailsDialog({
                           >
                             <span aria-hidden="true" className="deposit-rate-choice-radio" />
                             <span className="deposit-rate-choice-copy">
-                              <strong>{rateChoiceTitle(band)}</strong>
-                              <small>{rateChoiceDescription(band)}</small>
+                              <strong>{rateChoiceTitle(band, editorRow)}</strong>
+                              <small>{rateChoiceDescription(band, editorRow)}</small>
+                              {offer.editorValues && (
+                                <ul className="deposit-rate-choice-conditions" style={{ marginTop: '8px', paddingLeft: '16px', fontSize: '13px', opacity: 0.85, listStyleType: 'disc' }}>
+                                  {editorRow?.conditions?.length ? (
+                                    editorRow.conditions.map((c) => (
+                                      <li key={c.id}>
+                                        <strong>{c.title}:</strong> {c.description}
+                                      </li>
+                                    ))
+                                  ) : (
+                                    <li>Без дополнительных условий</li>
+                                  )}
+                                </ul>
+                              )}
                             </span>
                             <span className="deposit-rate-choice-value">
                               <strong>{RATE_FORMATTER.format(Number(band.nominalRate))}%</strong>

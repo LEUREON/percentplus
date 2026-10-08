@@ -255,6 +255,7 @@ export function ProductRatesTable({
                           </option>
                         ))}
                       </select>
+                      
                       {productRateKind(row) === "custom" && (
                         <input
                           aria-label={`Название варианта — строка ${number}`}
@@ -271,6 +272,26 @@ export function ProductRatesTable({
                           }
                         />
                       )}
+                      {productRateKind(row) !== "custom" && (
+                        <input
+                          aria-label={`Название варианта — строка ${number}`}
+                          placeholder={productRateKindLabels[productRateKind(row)]}
+                          maxLength={180}
+                          value={row.variantName ?? ""}
+                          onChange={(e) => update(row.id, { variantName: e.target.value })}
+                          style={{ marginTop: 4 }}
+                        />
+                      )}
+                      <textarea
+                        aria-label={`Свой текст варианта — строка ${number}`}
+                        placeholder="Свой текст ставки (описание)"
+                        maxLength={300}
+                        rows={2}
+                        value={row.customRateDescription ?? ""}
+                        onChange={(e) => update(row.id, { customRateDescription: e.target.value })}
+                        style={{ marginTop: 4, width: "100%", resize: "vertical" }}
+                      />
+
                       <button
                         type="button"
                         className="rate-text-button"
