@@ -1262,6 +1262,7 @@ export class CatalogService {
           salary: row.salaryClientsAllowed ?? details.audiences.salary
         },
         showEffectiveRate: row.showEffectiveRate ?? details.showEffectiveRate,
+        residentOnly: row.residentOnly,
         terms: readDepositTerms(
           editorValues && editorRow
             ? {

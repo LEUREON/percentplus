@@ -18,6 +18,12 @@ import { SiteHeader } from "../components/site-header";
 import { SiteSelect } from "../components/site-select";
 import { SystemIcon } from "../components/system-icon";
 import { getBanks, getDeposit, getDepositCurrencies, getDeposits } from "../../lib/catalog";
+import {
+  buildDepositFacets,
+  selectedDepositFacets,
+  filterDepositFacets,
+  facetLabel
+} from "../../lib/deposit-facets";
 import { matchesBankSearch } from "../../lib/bank-aliases";
 import { depositCardKey, productModalTarget } from "../../lib/deposit-variants";
 import { getPublicSiteSettings, pageMetadata } from "../../lib/site-settings";
@@ -116,15 +122,21 @@ function hasQueryParameter(
 function removeFilterHref(
   params: Record<string, string | string[] | undefined>,
   keys: string[],
-  bankSlug?: string
+  bankSlug?: string,
+  facetId?: string
 ): string {
   const query = new URLSearchParams();
-  const removedKeys = new Set(["cursor", ...keys]);
+  const removedKeys = new Set(["cursor", "p", ...keys]);
 
   for (const [key, rawValue] of Object.entries(params)) {
     if (removedKeys.has(key)) continue;
     for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
-      if (value !== undefined && (key !== "bank" || value !== bankSlug)) query.append(key, value);
+      if (
+        value !== undefined &&
+        (key !== "bank" || value !== bankSlug) &&
+        (key !== "filter" || value !== facetId)
+      )
+        query.append(key, value);
     }
   }
 
@@ -193,16 +205,55 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     termFromDays: first(params.termFromDays, ""),
     termToDays: first(params.termToDays, "")
   };
-  const cursor = first(params.cursor, "");
   const modalId = first(params.modal, first(params.deposit, ""));
   const modalVariant = first(params.variant, "");
-  const [deposits, modalOffer] = await Promise.all([
-    getDeposits(filters, cursor.length > 0 ? cursor : undefined),
+  const [baseDeposits, modalOffer] = await Promise.all([
+    getDeposits({
+      ...filters,
+      bankSlugs: [],
+      openingChannel: "",
+      rateFrom: "",
+      rateTo: "",
+      accrualBalance: "",
+      interestPaymentFrequency: "",
+      earlyTerminationRule: "",
+      autoRenewal: false,
+      capitalization: false,
+      replenishment: false,
+      partialWithdrawal: false,
+      nonResident: false,
+      premium: false,
+      salary: false,
+      pension: false
+    }),
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(modalId)
       ? getDeposit(modalId)
       : Promise.resolve(null)
   ]);
-  const banks = allBanks.filter((bank) => bank.hasActiveDeposits);
+  const q = first(params.q, "");
+  const baselineItems = (baseDeposits?.items ?? []).filter(
+    (item) =>
+      !q ||
+      item.product.name.toLocaleLowerCase("ru-RU").includes(q.toLocaleLowerCase("ru-RU")) ||
+      matchesBankSearch(item.bank, q)
+  );
+  const facetCatalog = buildDepositFacets(baselineItems, Number(filters.amount) || 500000);
+  const selectedFacetIds = selectedDepositFacets(filters, values(params.filter));
+  const selection = {
+    ids: selectedFacetIds,
+    banks: filters.bankSlugs,
+    opening: filters.openingChannel,
+    minRate: filters.rateFrom ? Number(filters.rateFrom) : 0,
+    maxRate: filters.rateTo ? Number(filters.rateTo) : 100
+  };
+  const deposits =
+    baseDeposits === null
+      ? null
+      : { ...baseDeposits, items: filterDepositFacets(baselineItems, facetCatalog, selection) };
+  const availableBanks = new Set(facetCatalog.entries.map((entry) => entry.bank));
+  const banks = allBanks.filter(
+    (bank) => availableBanks.has(bank.slug) || filters.bankSlugs.includes(bank.slug)
+  );
   const bankOptions = banks.map(({ logoUrl, name, publicId, shortName, slug }) => ({
     logoUrl,
     name,
@@ -250,6 +301,11 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     currencyOptions.map(({ label, value }) => [value, label])
   );
   const activeFilters = [
+    ...[...new Set(values(params.filter))].map((id) => ({
+      href: removeFilterHref(params, [], undefined, id),
+      id: `facet-${id}`,
+      label: facetCatalog.options.find((option) => option.id === id)?.label ?? facetLabel(id)
+    })),
     filters.accrualBalance
       ? {
           href: removeFilterHref(params, ["accrualBalance"]),
@@ -394,16 +450,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
         label: bank.shortName ?? bank.name
       }))
   ].filter((item): item is ActiveFilter => item !== null);
-  let displayItems = deposits?.items ?? [];
-
-  const q = first(params.q, "");
-  if (q) {
-    const lowerQ = q.toLowerCase();
-    displayItems = displayItems.filter(
-      (item) =>
-        item.product.name.toLowerCase().includes(lowerQ) || matchesBankSearch(item.bank, lowerQ)
-    );
-  }
+  const displayItems = deposits?.items ?? [];
 
   const totalPages = Math.max(1, Math.ceil(displayItems.length / 20));
   const requestedPage = Number(first(params.p, "1"));
@@ -468,19 +515,8 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
               banks={bankOptions}
               currencies={currencyOptions}
               currency={filters.currency}
-              initialAudiences={{
-                nonResident: filters.nonResident,
-                pension: filters.pension,
-                premium: filters.premium,
-                salary: filters.salary
-              }}
-              initialFeatures={{
-                autoRenewal: filters.autoRenewal,
-                capitalization: filters.capitalization,
-                partialWithdrawal: filters.partialWithdrawal,
-                replenishment: filters.replenishment
-              }}
-              initialAccrualBalance={filters.accrualBalance}
+              facetCatalog={facetCatalog}
+              initialFacetIds={selectedFacetIds}
               initialOpeningMode={filters.openingChannel}
               initialProduct={filters.productType}
               initialRateFrom={filters.rateFrom}

@@ -16,73 +16,11 @@ import { useRouter } from "next/navigation";
 
 import { BankMark } from "./bank-mark";
 import { SiteSelect } from "./site-select";
-import { SystemIcon, type SystemIconName } from "./system-icon";
+import { SystemIcon } from "./system-icon";
+import { DepositFacetFilters } from "./deposit-facet-filters";
+import { matchesFacetSelection, type DepositFacetCatalog } from "../../lib/deposit-facets";
 import { matchesBankSearch } from "../../lib/bank-aliases";
 import { PREMIUM_DEPOSIT_THRESHOLD } from "../../lib/premium-deposit";
-
-const FEATURE_FILTERS = [
-  {
-    id: "replenishment",
-    icon: "plus",
-    label: "Пополнение",
-    description: "Можно увеличить сумму после открытия"
-  },
-  {
-    id: "partialWithdrawal",
-    icon: "cashOut",
-    label: "Частичное снятие",
-    description: "Доступ к части денег без закрытия"
-  },
-  {
-    id: "capitalization",
-    icon: "chart",
-    label: "Капитализация",
-    description: "Проценты прибавляются к сумме вклада"
-  },
-  {
-    id: "autoRenewal",
-    icon: "refresh",
-    label: "Автопродление",
-    description: "Вклад может продлиться автоматически"
-  }
-] as const satisfies ReadonlyArray<{
-  description: string;
-  icon: SystemIconName;
-  id: FeatureId;
-  label: string;
-}>;
-
-const AUDIENCE_FILTERS = [
-  {
-    id: "nonResident",
-    icon: "user",
-    label: "Нерезидентам",
-    description: "Без требования российского резидентства"
-  },
-  {
-    id: "premium",
-    icon: "star",
-    label: "Премиум-клиентам",
-    description: "Специальные ставки для Premium-клиентов"
-  },
-  {
-    id: "salary",
-    icon: "wallet",
-    label: "Зарплатным клиентам",
-    description: "Ставки для участников зарплатных проектов"
-  },
-  {
-    id: "pension",
-    icon: "calendar",
-    label: "Получающим пенсию в банке",
-    description: "Ставки при зачислении пенсии в выбранный банк"
-  }
-] as const satisfies ReadonlyArray<{
-  description: string;
-  icon: SystemIconName;
-  id: AudienceId;
-  label: string;
-}>;
 
 const OPENING_OPTIONS = [
   { value: "", label: "Онлайн или в отделении" },
@@ -102,6 +40,7 @@ const TERM_MONTH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 const TERM_YEAR_OPTIONS = [12, 24, 36, 60] as const;
 
 const MANAGED_FILTER_KEYS = [
+  "filter",
   "accrualBalance",
   "amount",
   "autoRenewal",
@@ -125,8 +64,6 @@ const MANAGED_FILTER_KEYS = [
   "termToDays"
 ] as const;
 
-type AudienceId = "nonResident" | "pension" | "premium" | "salary";
-type FeatureId = "autoRenewal" | "capitalization" | "partialWithdrawal" | "replenishment";
 type OpeningMode = (typeof OPENING_OPTIONS)[number]["value"];
 type ProductType = "" | "deposit" | "savings_account";
 type TermMode = "any" | "exact" | "range";
@@ -150,9 +87,8 @@ interface BankUiDepositFinderProps {
   banks: FinderBank[];
   currencies: FinderCurrency[];
   currency: string;
-  initialAudiences: Record<AudienceId, boolean>;
-  initialFeatures: Record<FeatureId, boolean>;
-  initialAccrualBalance?: "" | "daily" | "minimum_monthly" | "principal";
+  facetCatalog: DepositFacetCatalog;
+  initialFacetIds: string[];
   initialOpeningMode: string;
   initialProduct: ProductType;
   initialRateFrom: string;
@@ -572,9 +508,8 @@ export function BankUiDepositFinder({
   banks,
   currencies,
   currency,
-  initialAudiences,
-  initialFeatures,
-  initialAccrualBalance = "",
+  facetCatalog,
+  initialFacetIds,
   initialOpeningMode,
   initialProduct,
   initialRateFrom,
@@ -590,15 +525,13 @@ export function BankUiDepositFinder({
   const bankListRef = useRef<HTMLDivElement>(null);
   const bankScrollThumbRef = useRef<HTMLSpanElement>(null);
   const [amountValue, setAmountValue] = useState(() => Number(amount) || 500_000);
-  const [audiences, setAudiences] = useState<Record<AudienceId, boolean>>(initialAudiences);
+  const [selectedFacets, setSelectedFacets] = useState(initialFacetIds);
   const [bankQuery, setBankQuery] = useState("");
   const [currencyValue, setCurrencyValue] = useState(
     currencies.some((item) => item.value === currency) ? currency : (currencies[0]?.value ?? "RUB")
   );
-  const [features, setFeatures] = useState<Record<FeatureId, boolean>>(initialFeatures);
-  const [maxRate, setMaxRate] = useState(() => Number(initialRateTo) || 30);
+  const [maxRate, setMaxRate] = useState(() => (initialRateTo ? Number(initialRateTo) : 100));
   const [minRate, setMinRate] = useState(() => Number(initialRateFrom) || 0);
-  const [accrualBalance, setAccrualBalance] = useState(initialAccrualBalance);
   const [openingMode, setOpeningMode] = useState<OpeningMode>(
     initialOpeningMode === "online" || initialOpeningMode === "branch" ? initialOpeningMode : ""
   );
@@ -621,12 +554,10 @@ export function BankUiDepositFinder({
   const [rangeToMonths, setRangeToMonths] = useState(() => monthsFromDays(initialTermToDays) || 60);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const selectedFilterCount =
-    Object.values(features).filter(Boolean).length +
-    Object.values(audiences).filter(Boolean).length +
+    selectedFacets.length +
     selectedBanks.size +
     Number(openingMode !== "") +
-    Number(accrualBalance !== "") +
-    Number(minRate > 0 || maxRate < 30);
+    Number(minRate > 0 || maxRate < 100);
 
   const visibleBanks = useMemo(() => {
     const query = bankQuery.trim();
@@ -676,16 +607,50 @@ export function BankUiDepositFinder({
     };
   }, [isAdvancedOpen, visibleBanks.length]);
 
-  const isPremiumEligible = currencyValue === "RUB" && amountValue >= PREMIUM_DEPOSIT_THRESHOLD;
-  const rateIsValid = minRate >= 0 && maxRate <= 30 && minRate <= maxRate;
+  const facetSelection = useMemo(
+    () => ({
+      ids: selectedFacets,
+      banks: [...selectedBanks],
+      opening: openingMode,
+      minRate,
+      maxRate
+    }),
+    [selectedFacets, selectedBanks, openingMode, minRate, maxRate]
+  );
+  const previewCount = useMemo(
+    () =>
+      facetCatalog.entries.filter((entry) => matchesFacetSelection(entry, facetSelection)).length,
+    [facetCatalog, facetSelection]
+  );
+
+  const bankCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    const selection = { ...facetSelection, banks: [] };
+    for (const entry of facetCatalog.entries) {
+      if (matchesFacetSelection(entry, selection))
+        counts.set(entry.bank, (counts.get(entry.bank) ?? 0) + 1);
+    }
+    return counts;
+  }, [facetCatalog, facetSelection]);
+  const displayedResultCount = isAdvancedOpen ? previewCount : resultCount;
+
+  const isPremiumEligible =
+    currencyValue === "RUB" &&
+    amountValue >= PREMIUM_DEPOSIT_THRESHOLD &&
+    facetCatalog.options.some((option) => option.id === "client:premium");
+  const rateIsValid = minRate >= 0 && maxRate <= 100 && minRate <= maxRate;
 
   function applyFilters(
-    nextAudiences: Record<AudienceId, boolean> = audiences,
+    nextFacets: string[] = selectedFacets,
     nextSort?: string,
     overrides: PrimaryFilterOverrides = {},
     revealResults = false
   ) {
     if (!rateIsValid) return;
+    if (autoApplyTimerRef.current !== null) {
+      window.clearTimeout(autoApplyTimerRef.current);
+      autoApplyTimerRef.current = null;
+    }
     const params = new URLSearchParams(window.location.search);
     params.delete("cursor");
     params.delete("p");
@@ -713,16 +678,10 @@ export function BankUiDepositFinder({
       params.set("termFromDays", daysFromMonths(nextRangeFromMonths));
       params.set("termToDays", daysFromMonths(nextRangeToMonths));
     }
-    if (accrualBalance) params.set("accrualBalance", accrualBalance);
     if (openingMode !== "") params.set("openingChannel", openingMode);
     if (minRate > 0) params.set("rateFrom", String(minRate));
-    if (maxRate < 30) params.set("rateTo", String(maxRate));
-    FEATURE_FILTERS.forEach((feature) => {
-      if (features[feature.id]) params.set(feature.id, "true");
-    });
-    AUDIENCE_FILTERS.forEach((audience) => {
-      if (nextAudiences[audience.id]) params.set(audience.id, "true");
-    });
+    if (maxRate < 100) params.set("rateTo", String(maxRate));
+    nextFacets.forEach((id) => params.append("filter", id));
     selectedBanks.forEach((slug) => params.append("bank", slug));
 
     router.replace(`/deposits?${params.toString()}#${revealResults ? "banks" : "catalog"}`, {
@@ -737,13 +696,13 @@ export function BankUiDepositFinder({
     }
 
     if (delay === 0) {
-      applyFilters(audiences, undefined, overrides);
+      applyFilters(selectedFacets, undefined, overrides);
       return;
     }
 
     autoApplyTimerRef.current = window.setTimeout(() => {
       autoApplyTimerRef.current = null;
-      applyFilters(audiences, undefined, overrides);
+      applyFilters(selectedFacets, undefined, overrides);
     }, delay);
   }
 
@@ -805,29 +764,22 @@ export function BankUiDepositFinder({
     const sort = new FormData(event.currentTarget).get("sort");
     if (!rateIsValid) return;
     setIsAdvancedOpen(false);
-    applyFilters(audiences, typeof sort === "string" ? sort : undefined, {}, true);
+    applyFilters(selectedFacets, typeof sort === "string" ? sort : undefined, {}, true);
   }
 
   function resetAdvancedFilters() {
-    setFeatures({
-      autoRenewal: false,
-      capitalization: false,
-      partialWithdrawal: false,
-      replenishment: false
-    });
-    setAudiences({ nonResident: false, pension: false, premium: false, salary: false });
+    setSelectedFacets([]);
     setSelectedBanks(new Set());
     setOpeningMode("");
-    setAccrualBalance("");
     setMinRate(0);
-    setMaxRate(30);
+    setMaxRate(100);
     setBankQuery("");
   }
 
   function showPremiumProducts() {
-    const nextAudiences = { ...audiences, premium: true };
-    setAudiences(nextAudiences);
-    applyFilters(nextAudiences);
+    const nextFacets = [...new Set([...selectedFacets, "client:premium"])];
+    setSelectedFacets(nextFacets);
+    applyFilters(nextFacets);
   }
 
   return (
@@ -889,8 +841,10 @@ export function BankUiDepositFinder({
 
         <div aria-live="polite" className="deposit-finder-result">
           <span>
-            <strong>{resultCount ?? "—"}</strong>
-            {resultCount === null ? "данные недоступны" : offerCountLabel(resultCount)}
+            <strong>{displayedResultCount ?? "—"}</strong>
+            {displayedResultCount === null
+              ? "данные недоступны"
+              : offerCountLabel(displayedResultCount)}
           </span>
           <button className="ui-button button-primary" disabled={!rateIsValid} type="submit">
             Показать предложения
@@ -901,11 +855,14 @@ export function BankUiDepositFinder({
       {isPremiumEligible ? (
         <div aria-live="polite" className="deposit-finder-premium-eligibility" role="status">
           <span aria-hidden="true" className="deposit-finder-premium-eligibility__icon">
-            <SystemIcon name={audiences.premium ? "check" : "star"} size="sm" />
+            <SystemIcon
+              name={selectedFacets.includes("client:premium") ? "check" : "star"}
+              size="sm"
+            />
           </span>
           <span className="deposit-finder-premium-eligibility__copy">
             <strong>
-              {audiences.premium
+              {selectedFacets.includes("client:premium")
                 ? "Премиум-продукты добавлены в подбор"
                 : "Вам доступны Премиум-продукты"}
             </strong>
@@ -913,7 +870,7 @@ export function BankUiDepositFinder({
               При размещении от 3 млн ₽ банки предлагают специальные ставки и условия обслуживания.
             </small>
           </span>
-          {audiences.premium ? (
+          {selectedFacets.includes("client:premium") ? (
             <span className="deposit-finder-premium-eligibility__selected">В подборе</span>
           ) : (
             <button
@@ -962,110 +919,11 @@ export function BankUiDepositFinder({
           <div className="deposit-finder-advanced">
             <fieldset className="deposit-finder-priorities">
               <legend className="deposit-finder-advanced-legend">Дополнительные параметры</legend>
-              <div className="deposit-finder-filter-group">
-                <div className="deposit-finder-filter-group__heading">
-                  <h3>Начисление процентов</h3>
-                  <p>На какой остаток рассчитываются проценты.</p>
-                </div>
-                <div className="deposit-finder-opening-mode">
-                  <div role="group" aria-label="Начисление процентов">
-                    {(
-                      [
-                        { value: "", label: "Любой способ" },
-                        { value: "daily", label: "Ежедневный остаток" },
-                        { value: "minimum_monthly", label: "Минимальный остаток" },
-                        { value: "principal", label: "На сумму вклада" }
-                      ] as const
-                    ).map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        data-selected={accrualBalance === option.value}
-                        aria-pressed={accrualBalance === option.value}
-                        onClick={() => setAccrualBalance(option.value)}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="deposit-finder-filter-group">
-                <div className="deposit-finder-filter-group__heading">
-                  <h3>Управление вкладом</h3>
-                  <p>Как можно распоряжаться деньгами и процентами.</p>
-                </div>
-                <div className="deposit-finder-option-grid">
-                  {FEATURE_FILTERS.map((feature) => {
-                    const selected = features[feature.id];
-                    return (
-                      <button
-                        aria-pressed={selected}
-                        className="deposit-finder-option"
-                        data-selected={selected}
-                        key={feature.id}
-                        onClick={() =>
-                          setFeatures((current) => ({
-                            ...current,
-                            [feature.id]: !current[feature.id]
-                          }))
-                        }
-                        type="button"
-                      >
-                        <span aria-hidden="true" className="deposit-finder-check">
-                          {selected ? <SystemIcon name="check" size="xs" /> : null}
-                        </span>
-                        <span className="deposit-finder-option-icon">
-                          <SystemIcon name={feature.icon} size="sm" />
-                        </span>
-                        <span>
-                          <strong>{feature.label}</strong>
-                          <small>{feature.description}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="deposit-finder-filter-group">
-                <div className="deposit-finder-filter-group__heading">
-                  <h3>Для кого</h3>
-                  <p>Специальные предложения для разных категорий клиентов.</p>
-                </div>
-                <div className="deposit-finder-option-grid">
-                  {AUDIENCE_FILTERS.map((audience) => {
-                    const selected = audiences[audience.id];
-                    return (
-                      <button
-                        aria-pressed={selected}
-                        className="deposit-finder-option"
-                        data-premium={audience.id === "premium" ? "true" : undefined}
-                        data-selected={selected}
-                        key={audience.id}
-                        onClick={() =>
-                          setAudiences((current) => ({
-                            ...current,
-                            [audience.id]: !current[audience.id]
-                          }))
-                        }
-                        type="button"
-                      >
-                        <span aria-hidden="true" className="deposit-finder-check">
-                          {selected ? <SystemIcon name="check" size="xs" /> : null}
-                        </span>
-                        <span className="deposit-finder-option-icon">
-                          <SystemIcon name={audience.icon} size="sm" />
-                        </span>
-                        <span>
-                          <strong>{audience.label}</strong>
-                          <small>{audience.description}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <DepositFacetFilters
+                catalog={facetCatalog}
+                selection={facetSelection}
+                onChange={setSelectedFacets}
+              />
 
               <div className="deposit-finder-opening-mode">
                 <span>Способ открытия</span>
@@ -1097,7 +955,7 @@ export function BankUiDepositFinder({
                       <input
                         aria-invalid={!rateIsValid}
                         aria-label="Минимальная ставка"
-                        max="30"
+                        max="100"
                         min="0"
                         onChange={(event) => setMinRate(Number(event.target.value))}
                         step="0.1"
@@ -1114,12 +972,15 @@ export function BankUiDepositFinder({
                       <input
                         aria-invalid={!rateIsValid}
                         aria-label="Максимальная ставка"
-                        max="30"
+                        max="100"
                         min="0"
-                        onChange={(event) => setMaxRate(Number(event.target.value))}
+                        onChange={(event) =>
+                          setMaxRate(event.target.value === "" ? 100 : Number(event.target.value))
+                        }
                         step="0.1"
                         type="number"
-                        value={maxRate}
+                        placeholder="Любая"
+                        value={maxRate === 100 ? "" : maxRate}
                       />
                       <b>%</b>
                     </span>
@@ -1164,6 +1025,7 @@ export function BankUiDepositFinder({
                         >
                           <input
                             checked={selected}
+                            disabled={!selected && (bankCounts.get(bank.slug) ?? 0) === 0}
                             onChange={() =>
                               setSelectedBanks((current) => {
                                 const next = new Set(current);
@@ -1182,8 +1044,9 @@ export function BankUiDepositFinder({
                             logoUrl={bank.logoUrl}
                             name={bank.shortName ?? bank.name}
                           />
-                          <span>
+                          <span className="deposit-facet-bank-copy">
                             <strong>{bank.shortName ?? bank.name}</strong>
+                            <small>{bankCounts.get(bank.slug) ?? 0}</small>
                           </span>
                         </label>
                       );
@@ -1200,15 +1063,22 @@ export function BankUiDepositFinder({
           </div>
 
           <div className="deposit-finder-advanced-action">
+            <span className="deposit-facet-preview" role="status" aria-live="polite">
+              {previewCount > 0
+                ? `Подходит вариантов: ${previewCount}`
+                : "Совпадений нет — снимите часть условий"}
+            </span>
             {rateIsValid ? null : (
-              <span aria-live="polite">Минимальная ставка не должна превышать максимальную</span>
+              <span aria-live="polite">
+                Укажите ставки от 0 до 100%. Минимальная не должна превышать максимальную
+              </span>
             )}
             <button className="deposit-finder-reset" onClick={resetAdvancedFilters} type="button">
               <SystemIcon name="refresh" size="xs" />
-              Сбросить всё
+              Сбросить условия
             </button>
             <button className="ui-button button-primary" disabled={!rateIsValid} type="submit">
-              Показать предложения
+              Показать варианты · {previewCount}
             </button>
           </div>
         </div>

@@ -355,3 +355,140 @@
     min-height: 56px;
   }
 }
+
+.deposit-facet-hint {
+  margin: 8px 0 14px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.deposit-facet-search {
+  margin-top: 0 !important;
+}
+.deposit-facet-selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.deposit-facet-selection button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--color-control-selected-border);
+  border-radius: 10px;
+  color: var(--color-action-primary);
+  background: var(--color-control-selected-surface);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.deposit-facet-selection .system-icon {
+  flex-shrink: 0;
+}
+.deposit-facet-group {
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.deposit-facet-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  list-style: none;
+}
+.deposit-facet-group summary::-webkit-details-marker {
+  display: none;
+}
+.deposit-facet-group summary > span {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.deposit-facet-group summary b {
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: var(--color-action-primary);
+  background: var(--color-control-selected-surface);
+}
+.deposit-facet-group[open] summary > .system-icon {
+  transform: rotate(180deg);
+}
+.deposit-facet-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  background: var(--color-surface-page);
+  color: var(--color-text-primary);
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.deposit-facet-option > span:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.deposit-facet-option .deposit-finder-check {
+  flex-shrink: 0;
+}
+.deposit-facet-option small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.deposit-facet-option[data-selected="true"] {
+  border-color: var(--color-action-primary);
+  background: var(--color-control-selected-surface);
+}
+.deposit-facet-option[data-selected="true"] .deposit-finder-check {
+  background: var(--color-action-primary);
+  border-color: var(--color-action-primary);
+  color: white;
+}
+.deposit-facet-option:hover:not(:disabled) {
+  border-color: var(--color-action-primary);
+}
+.deposit-facet-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.deposit-facet-option:focus-visible,
+.deposit-facet-group summary:focus-visible,
+.deposit-facet-selection button:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 3px;
+}
+
+.deposit-facet-bank-copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.deposit-facet-bank-copy small {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.deposit-finder-bank-row:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.deposit-facet-preview {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

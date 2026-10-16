@@ -135,6 +135,7 @@ export interface PublicDepositOfferListItem {
   };
   offer: {
     variantKey?: string;
+    residentOnly?: boolean;
     variantName?: string;
     variantRateKind?: string;
     primaryVariant?: boolean;
