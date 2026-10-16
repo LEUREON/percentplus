@@ -26,6 +26,7 @@ describe("auditor access boundaries", () => {
       applyChanges: vi.fn().mockResolvedValue({ appliedAt: "2026-10-05", alreadyApplied: false }),
       getStatus: vi.fn().mockResolvedValue({ settings: { apiKey: "" } }),
       startSingleDeposit: vi.fn().mockResolvedValue({ runId: "single" }),
+      startBank: vi.fn().mockResolvedValue({ runId: "bank" }),
       runAllBatch: vi.fn().mockResolvedValue({ runId: "test" }),
       updateSettings: vi.fn().mockResolvedValue({ apiKey: "" })
     };
@@ -88,6 +89,23 @@ describe("auditor access boundaries", () => {
         ).statusCode
       ).toBe(403);
       expect(service.startSingleDeposit).not.toHaveBeenCalled();
+      const bankRequest = (h: Record<string, string>) =>
+        app.inject({
+          method: "POST",
+          url: "/crm/ai-rate-auditor/start-bank",
+          headers: h,
+          payload: { bankPublicId: "00000000-0000-4000-8000-000000000001" }
+        });
+      expect((await bankRequest({ cookie: headers.cookie })).statusCode).toBe(403);
+      expect(service.startBank).not.toHaveBeenCalled();
+      expect((await bankRequest(headers)).statusCode).toBe(201);
+      expect(service.startBank).toHaveBeenCalledWith({
+        bankPublicId: "00000000-0000-4000-8000-000000000001"
+      });
+      auth.permissions = ["catalog.read"];
+      expect((await bankRequest(headers)).statusCode).toBe(403);
+      expect(service.startBank).toHaveBeenCalledTimes(1);
+      auth.permissions.push("catalog.offer.write");
       expect(
         (
           await app.inject({

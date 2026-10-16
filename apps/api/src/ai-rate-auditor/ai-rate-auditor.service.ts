@@ -7,13 +7,12 @@ import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { editorDraftView, publishEditorDraft } from "../crm-catalog/publish-editor-draft.js";
 import { applyComparedRate } from "./apply-rate.js";
 import {
-  applyCardPlan,
-  cardSnapshotHash,
-  norm,
-  removeConditionFromValues,
-  setComparedText
-} from "./card-changes.js";
-import { buildAuditTargets } from "./audit-targets.js";
+  buildRateAuditTargets,
+  rateUpdateReason,
+  assertOnlyRateChanges
+} from "./rate-only-policy.js";
+import { parseEditorValues } from "../crm-catalog/product-editor.input.js";
+import { resolveRateAuditSource } from "./rate-audit-source.js";
 import { promptUrls } from "./source-discovery.js";
 import {
   BadRequestException,
@@ -60,7 +59,11 @@ import {
   depositProducts
 } from "@bank-scanner/database/schema";
 import { DATABASE_CONNECTION } from "../database/database.tokens.js";
-import { DocumentParserService } from "./document-parser.service.js";
+import {
+  DocumentParserService,
+  SourceCollectionError,
+  SOURCE_COLLECTION_TIMEOUT_MS
+} from "./document-parser.service.js";
 import { GeminiClientService } from "./gemini-client.service.js";
 import {
   boundedText,
@@ -70,6 +73,12 @@ import {
   validateSettings
 } from "./ai-rate-auditor.input.js";
 import { dueScheduleKey, nextScheduleTime } from "./schedule.js";
+import {
+  auditDayKey,
+  auditDaySummary,
+  retainedAuditRuns
+} from "@bank-scanner/contracts/ai-rate-auditor";
+import { selectRunDeposits, settingsForRun } from "./run-policy.js";
 
 export const DEFAULT_SETTINGS: AiAuditorSettings = {
   provider: "gemini",
@@ -81,6 +90,7 @@ export const DEFAULT_SETTINGS: AiAuditorSettings = {
   maxOutputTokens: 8192,
   maxInputChars: 120000,
   concurrency: 2,
+  modelTimeoutSeconds: 180,
   schedule: {
     enabled: false,
     timezone: "Europe/Moscow",
@@ -91,10 +101,10 @@ export const DEFAULT_SETTINGS: AiAuditorSettings = {
     startDate: "",
     endDate: ""
   },
-  defaultPrompt:
-    "Проверь базовую процентную ставку по вкладу на официальном сайте или в тарифах банка. Не учитывай промо-надбавки за новые деньги или подписки, если не указано иное. Отдельно проверь сопоставимость срока, суммы, валюты и ограничений. Тщательно анализируй условия, отличай базовые ставки от условных (надбавок). Если данных недостаточно, укажи это в результатах для ручной проверки.",
+  defaultPrompt: "",
   autoUpdateDrafts: false,
-  autoApplyChanges: false
+  autoApplyChanges: false,
+  checkConditions: true
 };
 interface StoredData {
   automationActorId?: string;
@@ -104,7 +114,6 @@ interface StoredData {
   logs?: AiAuditLogEntry[];
   lastRunAt?: string | null;
   lastScheduledRunDateKey?: string;
-  lastDailyCleanupDateKey?: string;
   cancelRunId?: string | null;
 }
 function settingsView(settings: AiAuditorSettings): AiAuditorSettings {
@@ -119,46 +128,6 @@ export class AiRateAuditorService {
     @Inject(DocumentParserService) private readonly documentParser: DocumentParserService,
     @Inject(GeminiClientService) private readonly geminiClient: GeminiClientService
   ) {}
-  private dailyCleanup(data: StoredData): boolean {
-    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-      new Date()
-    );
-    if (data.lastDailyCleanupDateKey === todayKey) return false;
-    data.lastDailyCleanupDateKey = todayKey;
-    // Prune history from previous days
-    if (data.history && data.history.length > 0) {
-      data.history = data.history.filter((run) => {
-        try {
-          const runDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-            new Date(run.startedAt)
-          );
-          return runDate === todayKey;
-        } catch {
-          return false;
-        }
-      });
-    }
-    // Also reset previous days' deposit results
-    if (data.depositConfigs) {
-      for (const cfg of Object.values(data.depositConfigs)) {
-        if (cfg.lastVerifiedAt) {
-          try {
-            const verDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-              new Date(cfg.lastVerifiedAt)
-            );
-            if (verDate < todayKey) {
-              cfg.lastResult = null;
-              cfg.lastStatus = "not_checked";
-              cfg.lastVerifiedAt = null;
-            }
-          } catch {
-            // Keep if date parsing fails
-          }
-        }
-      }
-    }
-    return true;
-  }
   private async loadStoredData(): Promise<StoredData> {
     const result = await this.connection.pool.query<{ data: StoredData }>(
       "SELECT data FROM content.ai_auditor_state WHERE key = 'primary'"
@@ -177,9 +146,11 @@ export class AiRateAuditorService {
         "SELECT data FROM content.ai_auditor_state WHERE key = 'primary' FOR UPDATE"
       );
       const data = result.rows[0]!.data;
-      this.dailyCleanup(data);
       update(data);
-      if (data.history) data.history = data.history.slice(0, 40);
+      if (data.history) {
+        data.history = retainedAuditRuns(data.history);
+        for (const run of data.history) run.logs = run.logs.slice(-300);
+      }
       if (data.logs) data.logs = data.logs.slice(0, 300);
       await client.query(
         "UPDATE content.ai_auditor_state SET data = $1::jsonb, updated_at = now() WHERE key = 'primary'",
@@ -201,8 +172,12 @@ export class AiRateAuditorService {
       schedule: { ...DEFAULT_SETTINGS.schedule, ...data.settings?.schedule }
     };
   }
-  private entry(level: AiAuditLogEntry["level"], message: string): AiAuditLogEntry {
-    return { timestamp: new Date().toISOString(), level, message };
+  private entry(
+    level: AiAuditLogEntry["level"],
+    message: string,
+    context?: Record<string, unknown>
+  ): AiAuditLogEntry {
+    return { timestamp: new Date().toISOString(), level, message, ...(context ? { context } : {}) };
   }
   private async logEntry(level: AiAuditLogEntry["level"], message: string) {
     await this.mutate((data) => {
@@ -215,6 +190,7 @@ export class AiRateAuditorService {
       productPublicId: string;
       bankName: string;
       productName: string;
+      bankPublicId: string;
       slug: string;
       versionSourceUrl: string | null;
       minAmount: string | null;
@@ -232,6 +208,7 @@ export class AiRateAuditorService {
     const rows = await db
       .select({
         offerPublicId: depositOffers.publicId,
+        bankPublicId: banks.publicId,
         productPublicId: depositProducts.publicId,
         bankName: banks.name,
         productName: depositProducts.name,
@@ -269,6 +246,7 @@ export class AiRateAuditorService {
 
     return rows.map((row) => ({
       offerPublicId: row.offerPublicId,
+      bankPublicId: row.bankPublicId,
       productPublicId: row.productPublicId,
       bankName: row.bankName,
       productName: row.productName,
@@ -280,7 +258,11 @@ export class AiRateAuditorService {
       headlineRate: row.headlineRate === null ? null : Number(row.headlineRate),
       currencyCode: row.currencyCode,
       rateBands: row.rateBands,
-      auditTargets: buildAuditTargets(row.rateBands, row.extraConditions, row.specialConditions),
+      auditTargets: buildRateAuditTargets(
+        row.rateBands,
+        row.extraConditions,
+        row.specialConditions
+      ),
       editorValues: (row.extraConditions as { editorValues?: ProductEditorValues } | null)
         ?.editorValues
     }));
@@ -290,7 +272,7 @@ export class AiRateAuditorService {
       const cfg = data.depositConfigs?.[d.offerPublicId];
       return {
         ...d,
-        sourceUrl: cfg?.sourceUrl ?? d.versionSourceUrl ?? "",
+        ...resolveRateAuditSource(d.editorValues, cfg?.sourceUrl, d.versionSourceUrl),
         fileId: cfg?.fileId ?? null,
         fileName: cfg?.fileName ?? null,
         customPrompt: cfg?.customPrompt ?? "",
@@ -303,21 +285,21 @@ export class AiRateAuditorService {
     });
   }
   async getStatus(): Promise<AiAuditStatusResponse> {
-    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-      new Date()
-    );
-    const raw = await this.loadStoredData();
-    if (raw.lastDailyCleanupDateKey !== todayKey) {
-      await this.mutate(() => {
-        // dailyCleanup automatically called in mutate
-      });
-    }
     const data = await this.loadStoredData();
     const settings = this.settings(data);
     const deposits = await this.deposits(data);
     const active = data.history?.find((r) => r.status === "running");
+    const date = auditDayKey();
+    const dailyStats = {
+      date,
+      timezone: "Europe/Moscow" as const,
+      manual: auditDaySummary(data.history ?? [], date, "manual"),
+      automatic: auditDaySummary(data.history ?? [], date, "automatic")
+    };
+    const combined = auditDaySummary(data.history ?? [], date, "all");
     return {
       settings: settingsView(settings),
+      dailyStats,
       deposits,
       history: data.history ?? [],
       recentLogs: data.logs ?? [],
@@ -331,10 +313,12 @@ export class AiRateAuditorService {
         totalConfigured: deposits.filter(
           (d) => d.enabled && (d.fileId || d.sourceUrl || promptUrls(d.customPrompt).length)
         ).length,
-        matched: deposits.filter((d) => d.lastStatus === "matched").length,
-        mismatched: deposits.filter((d) => d.lastStatus === "mismatch").length,
-        errors: deposits.filter((d) => d.lastStatus === "error").length,
-        notChecked: deposits.filter((d) => d.lastStatus === "not_checked").length
+        matched: combined.matched,
+        mismatched: combined.changed,
+        errors: combined.attention,
+        notChecked: deposits.filter(
+          (deposit) => !deposit.lastVerifiedAt || auditDayKey(deposit.lastVerifiedAt) !== date
+        ).length
       }
     };
   }
@@ -342,110 +326,85 @@ export class AiRateAuditorService {
     input: ApplyAiRateRequest,
     request: CrmAuthenticatedRequest
   ): Promise<ApplyAiRateResponse> {
-    return this.applySaved(input, request, false);
-  }
-  async applyChanges(input: ApplyAiCardRequest, request: CrmAuthenticatedRequest) {
-    const changeId = input.changeId === undefined ? undefined : publicId(input.changeId);
-    return this.applySaved({ ...input, targetId: "card" }, request, true, changeId);
-  }
-  async removeCondition(
-    input: RemoveAiConditionRequest,
-    request: CrmAuthenticatedRequest
-  ): Promise<RemoveAiConditionResponse> {
-    const res = await this.applySaved(input, request, false, undefined, true);
-    return { removedAt: res.appliedAt };
-  }
-  async dismissComparison(
-    input: DismissAiComparisonRequest,
-    request: CrmAuthenticatedRequest
-  ): Promise<DismissAiComparisonResponse> {
-    const body = record(input);
-    const runId = publicId(body.runId),
-      offerId = publicId(body.offerPublicId);
-    const targetId = body.targetId ? boundedText(body.targetId, "Пункт сравнения", 500) : undefined;
-    const changeId = body.changeId ? publicId(body.changeId) : undefined;
-    if (!targetId && !changeId) {
-      throw new BadRequestException("Укажите targetId или changeId для отклонения.");
+    try {
+      return await this.applySaved(input, request);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Ошибка применения ставки";
+      // Persist the reason after the publication transaction has rolled back.
+      if (
+        typeof input.runId === "string" &&
+        typeof input.offerPublicId === "string" &&
+        typeof input.targetId === "string"
+      )
+        await this.recordRateFailure(
+          input.runId,
+          input.offerPublicId,
+          input.targetId,
+          message
+        ).catch(() => undefined);
+      throw error;
     }
-    return this.connection.database.transaction(async (tx) => {
-      const [state] = await tx
-        .select()
-        .from(aiAuditorState)
-        .where(eq(aiAuditorState.key, "primary"))
-        .for("update");
-      const data = (state?.data ?? {}) as StoredData;
+  }
+  private async recordRateFailure(
+    runId: string,
+    offerId: string,
+    targetId: string,
+    message: string
+  ) {
+    await this.mutate((data) => {
       const run = data.history?.find((r) => r.id === runId);
       const item = run?.items.find((i) => i.offerPublicId === offerId);
-      if (!run || !item) {
-        throw new NotFoundException("Результат проверки не найден.");
-      }
+      const comparison = item?.verdict.comparisons?.find((c) => c.id === targetId);
+      if (!run || !item || !comparison) return;
+      comparison.applicationError = message;
+      comparison.notAppliedReason = message;
       const latest = data.depositConfigs?.[offerId]?.lastResult;
-      const actor = request.crmAuth!.user;
-      const application = {
-        appliedAt: new Date().toISOString(),
-        appliedBy: `${actor.displayName} (отклонено)`
-      };
-      let label = "";
-
-      if (changeId) {
-        const change = item.verdict.cardPlan?.changes.find((c) => c.id === changeId);
-        if (!change) throw new NotFoundException("Изменение карточки не найдено.");
-        change.application = application;
-        label = change.label;
-        const latestChange = latest?.cardPlan?.changes.find((c) => c.id === changeId);
-        if (latestChange) latestChange.application = application;
-        if (item.verdict.cardPlan?.changes.every((c) => c.application)) {
-          item.verdict.cardPlan.application = application;
-          if (latest?.cardPlan) latest.cardPlan.application = application;
-        }
-      } else if (targetId) {
-        const comparison = item.verdict.comparisons?.find((c) => c.id === targetId);
-        if (!comparison) throw new NotFoundException("Пункт сравнения не найден.");
-        comparison.application = application;
-        comparison.status = "matched";
-        label = comparison.label;
-        const latestComparison = latest?.comparisons?.find((c) => c.id === targetId);
-        if (latestComparison) {
-          latestComparison.application = application;
-          latestComparison.status = "matched";
+      if (latest?.checkedAt === item.verdict.checkedAt) {
+        const current = latest.comparisons?.find((c) => c.id === targetId);
+        if (current) {
+          current.applicationError = message;
+          current.notAppliedReason = message;
         }
       }
-
-      const unresolvedComparisons = (item.verdict.comparisons ?? []).filter(
-        (c) => (c.status === "mismatch" || c.status === "unverified") && !c.application
-      );
-      const unresolvedChanges = (item.verdict.cardPlan?.changes ?? []).filter(
-        (c) => !c.application
-      );
-      if (unresolvedComparisons.length === 0 && unresolvedChanges.length === 0) {
-        item.verdict.status = "matched";
-        if (latest) latest.status = "matched";
-        if (data.depositConfigs?.[offerId]) {
-          data.depositConfigs[offerId].lastStatus = "matched";
-        }
-      }
-
       const log = this.entry(
-        "info",
-        `${item.bankName} / ${item.productName}: отклонено предупреждение «${label}», текущее значение оставлено в базе`
+        "warn",
+        `${item.bankName} / ${item.productName}: ${comparison.label}: ${message}`,
+        { stage: "apply", runId, offerPublicId: offerId, targetId }
       );
       run.logs.push(log);
-      data.logs = [log, ...(data.logs ?? [])].slice(0, 300);
-
-      await tx
-        .update(aiAuditorState)
-        .set({ data: { ...data }, updatedAt: new Date() })
-        .where(eq(aiAuditorState.key, "primary"));
-
-      return { dismissedAt: application.appliedAt };
+      data.logs = [log, ...(data.logs ?? [])];
     });
+  }
+  async applyChanges(_input: ApplyAiCardRequest, _request: CrmAuthenticatedRequest) {
+    void _input;
+    void _request;
+    throw new BadRequestException(
+      "Изменение карточки через ИИ отключено. Разрешено только обновление ставки через apply-rate."
+    );
+  }
+  async removeCondition(
+    _input: RemoveAiConditionRequest,
+    _request: CrmAuthenticatedRequest
+  ): Promise<RemoveAiConditionResponse> {
+    void _input;
+    void _request;
+    throw new BadRequestException(
+      "ИИ не может удалять или изменять условия. Используйте редактор продукта."
+    );
+  }
+  async dismissComparison(
+    _input: DismissAiComparisonRequest,
+    _request: CrmAuthenticatedRequest
+  ): Promise<DismissAiComparisonResponse> {
+    void _input;
+    void _request;
+    throw new BadRequestException(
+      "Результат проверки нельзя заменить отметкой о применении. Исправьте ставку или запустите новую проверку."
+    );
   }
   private async applySaved(
     input: ApplyAiRateRequest,
-    request: CrmAuthenticatedRequest,
-    wholeCard: boolean,
-    changeId?: string,
-    isRemoveCondition?: boolean
+    request: CrmAuthenticatedRequest
   ): Promise<ApplyAiRateResponse> {
     const body = record(input);
     const runId = publicId(body.runId),
@@ -461,18 +420,20 @@ export class AiRateAuditorService {
       const run = data.history?.find((r) => r.id === runId);
       const item = run?.items.find((i) => i.offerPublicId === offerId);
       const comparison = item?.verdict.comparisons?.find((c) => c.id === targetId);
-      const plan = item?.verdict.cardPlan;
-      const selectedChange = changeId ? plan?.changes.find((c) => c.id === changeId) : undefined;
-      if (changeId && !selectedChange)
-        throw new NotFoundException("Выбранное изменение карточки не найдено.");
-      if (!run || !item || (wholeCard ? !plan : !comparison))
-        throw new NotFoundException("Результат проверки не найден.");
-      const receipt = selectedChange
-        ? (selectedChange.application ?? plan?.application)
-        : wholeCard
-          ? plan?.application
-          : comparison?.application;
-      if (receipt) return { appliedAt: receipt.appliedAt, alreadyApplied: true };
+      if (!run || !item || !comparison)
+        throw new NotFoundException("Результат проверки ставки не найден.");
+      if (item.verdict.scope !== "rates_only")
+        throw new BadRequestException(
+          "Этот отчёт создан старым модулем. Запустите новую проверку ставок."
+        );
+      if (comparison.application)
+        return { appliedAt: comparison.application.appliedAt, alreadyApplied: true };
+      const reason = rateUpdateReason(comparison);
+      if (reason) throw new BadRequestException(reason);
+      if (body.value !== undefined && body.value !== comparison.after)
+        throw new BadRequestException(
+          "Разрешена только подтверждённая ставка из отчёта. Произвольные значения изменяйте в редакторе."
+        );
       if (
         run.status === "running" ||
         data.history?.some(
@@ -584,52 +545,10 @@ export class AiRateAuditorService {
         throw new ConflictException(
           "Карточка отличается от опубликованной версии. Откройте редактор перед применением ставки."
         );
-      const archive =
-        wholeCard && !selectedChange && plan!.changes.some((c) => c.type === "archive");
-      if (wholeCard && cardSnapshotHash(published) !== plan!.snapshotHash)
-        throw new ConflictException("Карточка изменилась после анализа. Запустите новую проверку.");
-
-      if (comparison && body.value !== undefined && body.value !== null) {
-        if (comparison.unit === "percent") {
-          const num = Number(body.value);
-          if (!Number.isFinite(num) || num < 0 || num > 100) {
-            throw new BadRequestException("Ставка должна быть числом от 0% до 100%.");
-          }
-          comparison.after = num;
-        } else {
-          comparison.after = String(body.value);
-        }
-      }
-
-      const values = archive
-        ? published
-        : wholeCard
-          ? applyCardPlan(
-              published,
-              selectedChange ? { ...plan!, changes: [selectedChange] } : plan!,
-              selectedChange ? [] : (item.verdict.comparisons ?? [])
-            )
-          : isRemoveCondition
-            ? removeConditionFromValues(published, targetId)
-            : comparison!.unit === "percent"
-              ? applyComparedRate(published, comparison!, true)
-              : (() => {
-                  const next = structuredClone(published);
-                  try {
-                    setComparedText(next, comparison!.id, String(comparison!.after ?? ""));
-                    return next;
-                  } catch (e) {
-                    if (
-                      norm(String(comparison!.before)) === norm(String(comparison!.after)) ||
-                      comparison!.id.startsWith("period:") ||
-                      comparison!.id.startsWith("formula:") ||
-                      comparison!.id === "legacy:special"
-                    ) {
-                      return next;
-                    }
-                    throw e;
-                  }
-                })();
+      const values = applyComparedRate(published, comparison);
+      assertOnlyRateChanges(published, values, comparison);
+      // Publication also normalizes editor data. Reject migrations or any other hidden field changes.
+      assertOnlyRateChanges(published, parseEditorValues(values), comparison);
       const actor = request.crmAuth!.user;
       const [updated] = await tx
         .update(productEditorDrafts)
@@ -643,13 +562,7 @@ export class AiRateAuditorService {
         .where(eq(productEditorDrafts.publicId, draft.publicId))
         .returning();
       await tx.insert(auditLogs).values({
-        action: archive
-          ? "catalog.ai_product.archived"
-          : wholeCard
-            ? "catalog.ai_card.applied"
-            : isRemoveCondition
-              ? "catalog.ai_condition.removed"
-              : "catalog.ai_rate.applied",
+        action: "catalog.ai_rate.applied",
         actorUserId: actor.id,
         entityType: "catalog.product_editor_draft",
         entityPublicId: draft.publicId,
@@ -658,128 +571,41 @@ export class AiRateAuditorService {
         beforeState: editorDraftView(draft),
         afterState: {
           ...editorDraftView(updated!),
-          aiAudit: wholeCard
-            ? {
-                runId,
-                changes: selectedChange ? [selectedChange] : plan!.changes,
-                archived: archive,
-                manuallyConfirmed: !!selectedChange
-              }
-            : {
-                runId,
-                targetId,
-                before: comparison!.before,
-                after: comparison!.after,
-                removed: isRemoveCondition
-              }
+          aiAudit: { runId, targetId, before: comparison.before, after: comparison.after }
         }
       });
-      if (archive) {
-        const archived = await tx
-          .update(depositProducts)
-          .set({
-            status: "archived",
-            archivedAt: new Date(),
-            updatedAt: new Date(),
-            updatedBy: actor.id,
-            revision: product.revision + 1n
-          })
-          .where(
-            and(
-              eq(depositProducts.id, product.id),
-              eq(depositProducts.revision, product.revision),
-              isNull(depositProducts.archivedAt)
-            )
-          )
-          .returning({ id: depositProducts.id });
-        if (!archived.length) throw new ConflictException("Продукт изменился после анализа.");
-        await tx
-          .update(productEditorDrafts)
-          .set({ status: "archived" })
-          .where(eq(productEditorDrafts.publicId, draft.publicId));
-      } else
-        await publishEditorDraft(
-          tx,
-          draft.publicId,
-          updated!.revision,
-          request,
-          current.id,
-          product.revision
-        );
-      const application = {
-        appliedAt: new Date().toISOString(),
-        appliedBy: isRemoveCondition ? `${actor.displayName} (удалено)` : actor.displayName
-      };
-      if (selectedChange) {
-        selectedChange.application = application;
-        const selectedLatest = latest.cardPlan?.changes.find((c) => c.id === changeId);
-        if (selectedLatest) selectedLatest.application = application;
-        // Rebase only over this known, atomically published change; external edits still conflict.
-        const [savedOffer] = await tx
-          .select()
-          .from(depositOffers)
-          .where(eq(depositOffers.id, offer.id));
-        const [savedVersion] = await tx
-          .select()
-          .from(depositOfferVersions)
-          .where(eq(depositOfferVersions.id, savedOffer!.currentPublishedVersionId!));
-        const hash = cardSnapshotHash(
-          (savedVersion!.extraConditions as { editorValues: ProductEditorValues }).editorValues
-        );
-        plan!.snapshotHash = hash;
-        if (latest.cardPlan) latest.cardPlan.snapshotHash = hash;
-        if (
-          plan!.changes.every((c) => c.application) &&
-          !item.verdict.comparisons?.some((c) => c.status === "mismatch" && !c.application)
-        ) {
-          plan!.application = application;
-          delete plan!.applyError;
-          if (latest.cardPlan) {
-            latest.cardPlan.application = application;
-            delete latest.cardPlan.applyError;
-          }
-        }
-      } else if (wholeCard) {
-        plan!.application = application;
-        delete plan!.applyError;
-        if (latest.cardPlan) {
-          latest.cardPlan.application = application;
-          delete latest.cardPlan.applyError;
-        }
-        if (!archive)
-          for (const c of item.verdict.comparisons ?? [])
-            if (c.status === "mismatch") {
-              c.application = application;
-              const currentComparison = latest.comparisons?.find((v) => v.id === c.id);
-              if (currentComparison) currentComparison.application = application;
-            }
-      } else comparison!.application = application;
+      await publishEditorDraft(
+        tx,
+        draft.publicId,
+        updated!.revision,
+        request,
+        current.id,
+        product.revision
+      );
+      const application = { appliedAt: new Date().toISOString(), appliedBy: actor.displayName };
+      comparison.application = application;
+      delete comparison.applicationError;
+      delete comparison.notAppliedReason;
       const latestComparison = latest.comparisons?.find((c) => c.id === targetId);
       if (latestComparison) latestComparison.application = application;
 
-      const unresolvedComparisons = (item.verdict.comparisons ?? []).filter(
-        (c) => (c.status === "mismatch" || c.status === "unverified") && !c.application
-      );
-      const unresolvedChanges = (item.verdict.cardPlan?.changes ?? []).filter(
-        (c) => !c.application
-      );
-      if (unresolvedComparisons.length === 0 && unresolvedChanges.length === 0) {
-        item.verdict.status = "matched";
-        if (latest) latest.status = "matched";
-        if (data.depositConfigs?.[offerId]) {
-          data.depositConfigs[offerId].lastStatus = "matched";
-        }
+      if (latestComparison) {
+        delete latestComparison.applicationError;
+        delete latestComparison.notAppliedReason;
       }
-
+      // Preserve the verification result; applying a correction is a separate report event.
       const log = this.entry(
         "info",
-        wholeCard
-          ? `${item.bankName} / ${item.productName}: ${selectedChange ? `подтверждено и опубликовано условие «${selectedChange.label}»` : archive ? "вклад перенесён в архив" : "изменения карточки применены и опубликованы"}`
-          : isRemoveCondition
-            ? `${item.bankName} / ${item.productName}: условие «${comparison!.label}» удалено из базы и опубликовано`
-            : comparison!.unit === "percent"
-              ? `${item.bankName} / ${item.productName}: применена ставка «${comparison!.label}» ${comparison!.before}% → ${comparison!.after}%`
-              : `${item.bankName} / ${item.productName}: применено изменение «${comparison!.label}» → ${comparison!.after}`
+        `${item.bankName} / ${item.productName}: ${comparison.kind === "cbr_offset" ? "надбавка ЦБ" : "ставка"} «${comparison.label}» ${comparison.before}${comparison.kind === "cbr_offset" ? " п.п." : "%"} → ${comparison.after}${comparison.kind === "cbr_offset" ? " п.п." : "%"} применена и опубликована`,
+        {
+          stage: "apply",
+          runId,
+          offerPublicId: offerId,
+          targetId,
+          before: comparison.before,
+          after: comparison.after,
+          sourceId: comparison.sourceId
+        }
       );
       run.logs.push(log);
       data.logs = [log, ...(data.logs ?? [])].slice(0, 300);
@@ -928,6 +754,8 @@ export class AiRateAuditorService {
   }
   private errorVerdict(deposit: DepositAiConfig, error: unknown): AiAuditVerdict {
     return {
+      scope: "rates_only",
+      error: error instanceof Error ? error.message : "Ошибка проверки",
       status: "error",
       detectedRate: null,
       currentRate: deposit.currentRate,
@@ -945,9 +773,12 @@ export class AiRateAuditorService {
   }
   private async audit(
     deposit: DepositAiConfig,
-    settings: AiAuditorSettings
+    settings: AiAuditorSettings,
+    onStage?: (stage: "sources" | "model", timeoutMs: number) => Promise<void>
   ): Promise<AiAuditVerdict> {
     const start = Date.now();
+    let sourcesMs = 0;
+    let modelStartedAt: number | undefined;
     try {
       let doc;
       let source = deposit.sourceUrl;
@@ -967,8 +798,11 @@ export class AiRateAuditorService {
         );
         source = deposit.sourceUrl || doc.sources?.[0]?.url || "Источники из промпта";
       }
+      sourcesMs = Date.now() - start;
+      await onStage?.("model", (settings.modelTimeoutSeconds ?? 180) * 1000);
+      modelStartedAt = Date.now();
       const verdict = await this.geminiClient.auditDepositRate(
-        settings,
+        { ...settings, compactRateReport: settings.checkConditions === false },
         {
           bankName: deposit.bankName,
           productName: deposit.productName,
@@ -988,9 +822,25 @@ export class AiRateAuditorService {
         source,
         deposit.fileId ? "file" : "url"
       );
-      return { ...verdict, durationMs: Date.now() - start };
+      return {
+        ...verdict,
+        timings: { sourcesMs, modelMs: Date.now() - modelStartedAt },
+        durationMs: Date.now() - start
+      };
     } catch (error) {
-      return { ...this.errorVerdict(deposit, error), durationMs: Date.now() - start };
+      return {
+        ...this.errorVerdict(deposit, error),
+        ...(error instanceof SourceCollectionError ? { sources: error.sources } : {}),
+        diagnostics:
+          error instanceof SourceCollectionError
+            ? error.diagnostics
+            : { stage: modelStartedAt !== undefined ? "model" : "sources" },
+        timings: {
+          sourcesMs: modelStartedAt !== undefined ? sourcesMs : Date.now() - start,
+          modelMs: modelStartedAt !== undefined ? Date.now() - modelStartedAt : 0
+        },
+        durationMs: Date.now() - start
+      };
     }
   }
   private async acquireLock() {
@@ -1083,10 +933,22 @@ export class AiRateAuditorService {
     );
     return { runId: result.runId };
   }
+  async startBank(input: unknown): Promise<{ runId: string }> {
+    const body = record(input);
+    if (Object.keys(body).some((key) => key !== "bankPublicId"))
+      throw new BadRequestException("Ожидается только ID банка");
+    const bankPublicId = publicId(body.bankPublicId);
+    const result = await this.startRun("manual_bank", undefined, false, bankPublicId);
+    void result.completion.catch(() =>
+      this.logger.error("Проверка банка завершилась ошибкой; проверьте историю")
+    );
+    return { runId: result.runId };
+  }
   private async startRun(
     triggeredBy: AiAuditRunRecord["triggeredBy"],
     req?: VerifySingleDepositRequest,
-    onlyErrors = false
+    onlyErrors = false,
+    bankPublicId?: string
   ) {
     const release = await this.acquireLock();
     if (!release)
@@ -1095,16 +957,11 @@ export class AiRateAuditorService {
       );
     try {
       const data = await this.loadStoredData();
-      const settings = this.settings(data);
+      const settings = settingsForRun(this.settings(data), triggeredBy);
       validateSettings(settings);
       if (!settings.apiKey) throw new BadRequestException("Сначала настройте API ключ");
       const all = await this.deposits(data);
-      let deposits = all.filter(
-        (d) =>
-          d.enabled &&
-          (d.sourceUrl || d.fileId || promptUrls(d.customPrompt).length) &&
-          (!onlyErrors || d.lastStatus === "error")
-      );
+      let deposits = selectRunDeposits(all, triggeredBy, onlyErrors, bankPublicId);
       if (req) {
         const found = all.find((d) => d.offerPublicId === req.offerPublicId);
         if (!found) throw new NotFoundException("Вклад не найден");
@@ -1112,7 +969,10 @@ export class AiRateAuditorService {
           {
             ...found,
             customPrompt: req.customPrompt ?? found.customPrompt,
-            sourceUrl: req.sourceUrl ?? found.sourceUrl,
+            sourceUrl:
+              req.sourceUrl === undefined
+                ? found.sourceUrl
+                : req.sourceUrl.trim() || found.automaticSourceUrl || "",
             fileId: req.fileId === undefined ? (found.fileId ?? null) : req.fileId
           }
         ];
@@ -1128,11 +988,14 @@ export class AiRateAuditorService {
         finishedAt: null,
         status: "running",
         triggeredBy,
+        ...(bankPublicId ? { bankPublicId, bankName: deposits[0]!.bankName } : {}),
         configuration: {
           provider: settings.provider,
           model: settings.model,
           defaultPrompt: settings.defaultPrompt,
-          maxOutputTokens: settings.maxOutputTokens ?? 8192
+          maxOutputTokens: settings.maxOutputTokens ?? 8192,
+          modelTimeoutSeconds: settings.modelTimeoutSeconds ?? 180,
+          checkConditions: settings.checkConditions === true
         },
         total: deposits.length,
         completed: 0,
@@ -1149,7 +1012,7 @@ export class AiRateAuditorService {
         logs: [
           this.entry(
             "info",
-            `Запущена проверка ${deposits.length} вкладов; модель ${settings.model}`
+            `Запущена ${triggeredBy === "schedule" ? "автопроверка только ставок" : "ручная проверка ставок и всех условий"}${bankPublicId ? ` банка ${deposits[0]!.bankName}` : ""}: ${deposits.length} продуктов; модель ${settings.model}`
           )
         ]
       };
@@ -1195,11 +1058,28 @@ export class AiRateAuditorService {
           const current = stored.history?.find((r) => r.id === run.id);
           if (current?.status !== "running" || stored.cancelRunId === run.id) return;
           const target = current.targets?.find((t) => t.offerPublicId === dep.offerPublicId);
-          if (target) target.state = "running";
+          if (target) {
+            target.state = "running";
+            target.stage = "sources";
+            target.stageStartedAt = new Date().toISOString();
+            target.stageTimeoutMs = SOURCE_COLLECTION_TIMEOUT_MS;
+          }
           claimed = true;
         });
         if (!claimed) return;
-        const verdict = await this.audit(dep, settings);
+        const verdict = await this.audit(dep, settings, async (stage, timeoutMs) => {
+          await this.mutate((stored) => {
+            assertHeld();
+            const current = stored.history?.find((r) => r.id === run.id);
+            if (current?.status !== "running") return;
+            const target = current.targets?.find((t) => t.offerPublicId === dep.offerPublicId);
+            if (target?.state === "running") {
+              target.stage = stage;
+              target.stageStartedAt = new Date().toISOString();
+              target.stageTimeoutMs = timeoutMs;
+            }
+          });
+        });
         last = verdict;
         assertHeld();
         await this.mutate((stored) => {
@@ -1229,8 +1109,39 @@ export class AiRateAuditorService {
           else if (verdict.status === "mismatch") current.mismatchCount++;
           else current.errorCount++;
           const entry = this.entry(
-            verdict.status === "error" ? "error" : "info",
-            `${dep.bankName} / ${dep.productName}: ${verdict.summary}`
+            verdict.status === "error"
+              ? "error"
+              : verdict.conditionReview &&
+                  (verdict.conditionReview.changed || verdict.conditionReview.unverified)
+                ? "warn"
+                : "info",
+            `${dep.bankName} / ${dep.productName}: ${verdict.summary}`,
+            {
+              stage: "verify",
+              runId: run.id,
+              offerPublicId: dep.offerPublicId,
+              bankName: dep.bankName,
+              productName: dep.productName,
+              durationMs: verdict.durationMs,
+              timings: verdict.timings,
+              diagnostics: verdict.diagnostics,
+              provider: settings.provider,
+              model: settings.model,
+              coverage: verdict.coverage,
+              conditionReview: verdict.conditionReview,
+              sources: verdict.sources,
+              usage: verdict.usage,
+              error: verdict.error,
+              comparisons: verdict.comparisons?.map((c) => ({
+                targetId: c.id,
+                label: c.label,
+                before: c.before,
+                after: c.after,
+                status: c.status,
+                reason: c.notAppliedReason || c.explanation,
+                sourceId: c.sourceId
+              }))
+            }
           );
           current.logs = [...current.logs, entry].slice(-300);
           stored.logs = [entry, ...(stored.logs ?? [])];
@@ -1276,42 +1187,29 @@ export class AiRateAuditorService {
       finished.history?.find((r) => r.id === run.id)?.status === "completed"
     ) {
       for (const item of finished.history.find((r) => r.id === run.id)!.items) {
-        const plan = item.verdict.cardPlan;
-        if (
-          !plan ||
-          plan.application ||
-          (!plan.changes.length && !item.verdict.comparisons?.some((c) => c.status === "mismatch"))
-        )
-          continue;
-        try {
-          if (!plan.autoEligible)
-            throw new Error(
-              "Автоприменение пропущено: проверка неполная или доказательства требуют ручной проверки."
+        if (item.verdict.scope !== "rates_only") continue;
+        for (const comparison of item.verdict.comparisons ?? []) {
+          if (comparison.application || comparison.status === "matched") continue;
+          try {
+            const reason = rateUpdateReason(comparison);
+            if (reason) throw new Error(`Не применено: ${reason}`);
+            const current = await this.loadStoredData();
+            if (!current.settings?.autoApplyChanges) break;
+            const actor = current.automationActorId
+              ? await this.automationRequest(current.automationActorId)
+              : null;
+            if (!actor)
+              throw new Error(
+                "Нет действующего пользователя с правом изменения и публикации ставок"
+              );
+            await this.applySaved(
+              { runId: run.id, offerPublicId: item.offerPublicId, targetId: comparison.id },
+              actor
             );
-          const current = await this.loadStoredData();
-          if (!current.settings?.autoApplyChanges) break;
-          const actor = current.automationActorId
-            ? await this.automationRequest(current.automationActorId)
-            : null;
-          if (!actor)
-            throw new Error(
-              "Автоприменение остановлено: нет действующего пользователя с правом публикации."
-            );
-          await this.applyChanges({ runId: run.id, offerPublicId: item.offerPublicId }, actor);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : "Ошибка автоприменения";
-          await this.mutate((data) => {
-            const record = data.history
-              ?.find((r) => r.id === run.id)
-              ?.items.find((i) => i.offerPublicId === item.offerPublicId);
-            if (record?.verdict.cardPlan) record.verdict.cardPlan.applyError = message;
-            const latest = data.depositConfigs?.[item.offerPublicId]?.lastResult;
-            if (latest?.checkedAt === item.verdict.checkedAt && latest.cardPlan)
-              latest.cardPlan.applyError = message;
-            const log = this.entry("warn", `${item.bankName} / ${item.productName}: ${message}`);
-            data.logs = [log, ...(data.logs ?? [])];
-            data.history?.find((r) => r.id === run.id)?.logs.push(log);
-          });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Ошибка применения ставки";
+            await this.recordRateFailure(run.id, item.offerPublicId, comparison.id, message);
+          }
         }
       }
       last =
@@ -1370,15 +1268,7 @@ export class AiRateAuditorService {
     });
   }
   async checkSchedule(): Promise<void> {
-    const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
-      new Date()
-    );
     const data = await this.loadStoredData();
-    if (data.lastDailyCleanupDateKey !== todayKey) {
-      await this.mutate(() => {
-        // dailyCleanup automatically called in mutate
-      });
-    }
     const key = dueScheduleKey(this.settings(data).schedule);
     if (
       key &&

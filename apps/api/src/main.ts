@@ -11,6 +11,7 @@ import { AppModule } from "./app.module.js";
 import { trustedProxyAddresses } from "./trusted-proxy.js";
 
 import { isAllowedOrigin } from "./auth/origin-utils.js";
+import { OFFERS_IMPORT_BODY_LIMIT } from "./crm-offers/offers-transfer.js";
 
 async function bootstrap(): Promise<void> {
   const adapter = new FastifyAdapter({
@@ -19,6 +20,7 @@ async function bootstrap(): Promise<void> {
   });
   adapter.getInstance().addHook("onRoute", (route) => {
     if (route.url.endsWith("/crm/ai-rate-auditor/documents")) route.bodyLimit = 14_100_000;
+    if (route.url.endsWith("/crm/offers-sync/import")) route.bodyLimit = OFFERS_IMPORT_BODY_LIMIT;
   });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true

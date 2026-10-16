@@ -485,7 +485,7 @@ export function CatalogProductsWorkspace({
 
   const handleExportRates = async () => {
     try {
-      const res = await apiRequest("/crm/offers-sync/export", { method: "GET" }, csrfToken);
+      const res = await apiRequest("/crm/offers-sync/export", { method: "GET" }, csrfToken, 60000);
       const blob = new Blob([JSON.stringify(res, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -506,6 +506,7 @@ export function CatalogProductsWorkspace({
       const file = input.files?.[0];
       if (!file) return;
       try {
+        if (file.size > 32 * 1024 * 1024) throw new Error("Размер файла превышает 32 МБ.");
         const text = await file.text();
         const data = JSON.parse(text);
         const res = await apiRequest<{ createdCount?: number; updatedCount?: number }>(
@@ -514,7 +515,8 @@ export function CatalogProductsWorkspace({
             method: "POST",
             body: JSON.stringify(data)
           },
-          csrfToken
+          csrfToken,
+          180000
         );
         setNotice(
           `Импорт завершен! Создано: ${res.createdCount || 0}, Обновлено: ${res.updatedCount || 0}`

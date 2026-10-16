@@ -33,19 +33,34 @@ export class CsrfGuard implements CanActivate {
 
     if (!isAllowedOrigin(origin, this.allowedOrigin)) {
       console.error(`CSRF failed: origin mismatch. Expected ${this.allowedOrigin}, got ${origin}`);
-      throw new ForbiddenException("The CSRF check failed: " + origin);
+      throw new ForbiddenException({
+        code: "CSRF_ORIGIN_MISMATCH",
+        message: "Адрес открытой CRM не совпадает с настройками сервера. Проверьте адрес CRM."
+      });
     }
     if (typeof csrfToken !== "string") {
       console.error(`CSRF failed: missing token header`);
-      throw new ForbiddenException("The CSRF check failed: " + origin);
+      throw new ForbiddenException({
+        code: "CSRF_TOKEN_MISSING",
+        message:
+          "Не удалось подтвердить сессию CRM. Войдите в CRM в другой вкладке и повторите сохранение здесь."
+      });
     }
     if (expectedHash === undefined) {
       console.error(`CSRF failed: missing expected hash in session`);
-      throw new ForbiddenException("The CSRF check failed: " + origin);
+      throw new ForbiddenException({
+        code: "CSRF_SESSION_MISSING",
+        message:
+          "Сессия CRM недоступна. Войдите в CRM в другой вкладке и повторите сохранение здесь."
+      });
     }
     if (!constantTimeHashEquals(csrfToken, expectedHash)) {
       console.error(`CSRF failed: token hash mismatch`);
-      throw new ForbiddenException("The CSRF check failed: " + origin);
+      throw new ForbiddenException({
+        code: "CSRF_TOKEN_MISMATCH",
+        message:
+          "Сессия CRM изменилась. Войдите в CRM в другой вкладке и повторите сохранение здесь."
+      });
     }
 
     return true;

@@ -12,6 +12,18 @@ import {
 } from "./catalog-query.js";
 
 describe("catalog query parsing", () => {
+  it("accepts the principal accrual filter", () => {
+    expect(parseDepositListQuery({ accrualBalance: "principal" }).accrualBalance).toBe("principal");
+  });
+  it("accepts one supported accrual basis and rejects ambiguous or unsupported values", () => {
+    expect(parseDepositListQuery({ accrualBalance: "minimum_monthly" }).accrualBalance).toBe(
+      "minimum_monthly"
+    );
+    expect(parseDepositListQuery({ accrualBalance: "daily" }).accrualBalance).toBe("daily");
+    for (const value of ["daily,minimum_monthly", ["daily", "minimum_monthly"], "monthly", ""]) {
+      expect(() => parseDepositListQuery({ accrualBalance: value })).toThrow();
+    }
+  });
   it("uses bounded defaults", () => {
     expect(parseBankListQuery({})).toEqual({ limit: 20 });
     expect(parseDepositListQuery({})).toEqual({ limit: 20, sort: "rate_desc" });

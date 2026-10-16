@@ -1,6 +1,6 @@
-import { productRateKind } from "./product-editor.js";
+import { calendarPaymentRow, productRateKind } from "./product-editor.js";
 import type { ProductAccrualRules, ProductEditorValues, ProductRateRow } from "./product-editor.js";
-import { currentOpeningDate, introductoryHorizon } from "./product-editor-periods.js";
+import { currentOpeningDate, calculationHorizon } from "./product-editor-periods.js";
 import { tableYield } from "./product-editor-calculation.js";
 export const publicAccrualDefaults: ProductAccrualRules = {
   balance: "daily",
@@ -9,12 +9,30 @@ export const publicAccrualDefaults: ProductAccrualRules = {
   start: "opening",
   capitalizationTiming: "anniversary"
 };
+export function rateAccrualRules(
+  values: Pick<ProductEditorValues, "accrualRules">,
+  row: ProductRateRow
+): ProductAccrualRules {
+  return row.accrualRules ?? values.accrualRules ?? publicAccrualDefaults;
+}
+export function rateInterestPayment(
+  values: Pick<ProductEditorValues, "interestPayment">,
+  row: ProductRateRow
+) {
+  return { ...values.interestPayment, ...row.interestPayment };
+}
+export function accrualBalanceLabel(balance: ProductAccrualRules["balance"]): string {
+  if (balance === "principal") return "На сумму вклада";
+  return balance === "minimum_monthly"
+    ? "На минимальный остаток за месяц"
+    : "На ежедневный остаток";
+}
 export const rateDurationMode = (row: ProductRateRow) =>
   row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
 export function headlineRate(row: ProductRateRow): number | null {
   return rateDurationMode(row) === "custom"
     ? null
-    : (rateDurationMode(row) === "all" || rateDurationMode(row) === "cbr")
+    : rateDurationMode(row) === "all" || rateDurationMode(row) === "cbr"
       ? row.ratePercent
       : (row.periods?.[0]?.ratePercent ?? null);
 }
@@ -26,6 +44,26 @@ export function formatCbrFormula(offset: number | null | undefined): string {
 }
 export function rowTitle(row: ProductRateRow): string {
   return row.variantName?.trim() || row.customTitle || row.titles[row.rateKind] || "Основная";
+}
+export function rateConditionContent(row: ProductRateRow) {
+  const conditions = (row.conditions ?? [])
+    .filter((c) => c.title.trim() || c.description.trim())
+    .filter(
+      (c, i, all) =>
+        all.findIndex(
+          (other) =>
+            other.title.trim() === c.title.trim() &&
+            other.description.trim() === c.description.trim()
+        ) === i
+    );
+  const description = row.customRateDescription?.trim() ?? "";
+  const hasConditions = conditions.length > 0 || !!description;
+  return {
+    conditions,
+    description,
+    hasConditions,
+    summary: row.variantDescription?.trim() || (hasConditions ? "" : "Без доп условий")
+  };
 }
 export function minimumOpeningAmount(
   values: ProductEditorValues,
@@ -84,9 +122,11 @@ export function editorCalculation(
   days: number,
   openingDate = currentOpeningDate()
 ) {
-  const rules = values.accrualRules ?? publicAccrualDefaults;
+  row = calendarPaymentRow(row, values.productType === "deposit", values.interestPayment?.frequency);
+  const rules = rateAccrualRules(values, row);
   days =
-    introductoryHorizon(row, values.productType === "deposit", openingDate, rules)?.days ?? days;
+    calculationHorizon(row, values.productType === "deposit", openingDate, rules,
+      values.interestPayment?.frequency)?.days ?? days;
   const originalDays =
     values.productType === "deposit" && row.termMode === "exact"
       ? row.termFromDays
@@ -99,20 +139,24 @@ export function editorCalculation(
     { ...row, calculationDays: days, openingDate },
     values.rates,
     values.productType === "deposit",
-    values.accrualRules ?? publicAccrualDefaults
+    rules,
+    openingDate,
+    values.interestPayment?.frequency
   );
 }
-export function paymentLabel(values: ProductEditorValues): string {
-  return values.interestPayment.frequency === "custom"
-    ? values.interestPayment.frequencyDescription
+export function paymentLabel(values: ProductEditorValues, row?: ProductRateRow): string {
+  const payment = row ? rateInterestPayment(values, row) : values.interestPayment;
+  return payment.frequency === "custom"
+    ? payment.frequencyDescription
     : ({
         "": "Не указано",
         at_maturity: "В конце срока",
         monthly: "Ежемесячно",
+        calendar_monthly: "За календарный месяц",
         quarterly: "Ежеквартально",
         annually: "Ежегодно",
         daily: "Ежедневно"
-      }[values.interestPayment.frequency] ?? "Не указано");
+      }[payment.frequency] ?? "Не указано");
 }
 export function destinationLabel(values: ProductEditorValues): string {
   return values.interestPayment.destination === "custom"

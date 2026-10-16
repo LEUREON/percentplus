@@ -4,7 +4,22 @@ import {
 } from "@bank-scanner/contracts/product-editor";
 import { describe, expect, it } from "vitest";
 import { parseEditorValues } from "./product-editor.input.js";
+import { publicAccrualDefaults } from "@bank-scanner/contracts/product-editor-public";
+import { transferValues } from "../crm-offers/fixtures/transfer-values.js";
 const operation = { enabled: false, text: "Доступно", hasConditions: false, conditions: "" };
+describe("editorial rate separators", () => {
+  it("preserves headings and row order, while rejecting malformed headings", () => {
+    const values = transferValues("11111111-1111-4111-8111-111111111111");
+    values.rates.reverse();
+    values.rates[0]!.sectionTitle = "С подпиской Only";
+    expect(parseEditorValues(values).rates).toEqual(values.rates);
+    for (const sectionTitle of [null, 123, "x".repeat(181)]) {
+      expect(() =>
+        parseEditorValues({ ...values, rates: [{ ...values.rates[0], sectionTitle }] })
+      ).toThrow();
+    }
+  });
+});
 const incomplete = {
   schemaVersion: 1,
   bankPublicId: "",
@@ -129,11 +144,60 @@ describe("editor draft input", () => {
       periodDescription: "Мой текст"
     };
     expect(parseEditorValues({ ...incomplete, rates: [row] }).rates[0]).toEqual(row);
+    const daily = { ...row, accrualRules: publicAccrualDefaults };
+    const maturity = {
+      ...daily,
+      accrualRules: { ...publicAccrualDefaults, balance: "principal" },
+      interestPayment: { frequency: "at_maturity", frequencyDescription: "" }
+    };
+    expect(parseEditorValues({ ...incomplete, rates: [maturity] }).rates[0]).toEqual(maturity);
+    const payment = { frequency: "daily", frequencyDescription: "Каждый день" };
+    expect(
+      parseEditorValues({ ...incomplete, rates: [{ ...daily, interestPayment: payment }] }).rates[0]
+        ?.interestPayment
+    ).toEqual(payment);
+    const calendarPayment = {
+      frequency: "calendar_monthly",
+      frequencyDescription: "В первый рабочий день следующего месяца"
+    };
+    expect(
+      parseEditorValues({ ...incomplete, rates: [{ ...daily, interestPayment: calendarPayment }] })
+        .rates[0]?.interestPayment
+    ).toEqual(calendarPayment);
+    for (const invalid of [
+      null,
+      { frequency: "weekly", frequencyDescription: "" },
+      { frequency: "daily", frequencyDescription: 1 }
+    ])
+      expect(() =>
+        parseEditorValues({ ...incomplete, rates: [{ ...daily, interestPayment: invalid }] })
+      ).toThrow();
+    const minimum = {
+      ...row,
+      id: "minimum",
+      accrualRules: { ...publicAccrualDefaults, balance: "minimum_monthly" }
+    };
+    expect(parseEditorValues({ ...incomplete, rates: [daily, minimum] }).rates).toEqual([
+      daily,
+      minimum
+    ]);
+    for (const invalid of [
+      null,
+      {},
+      { ...publicAccrualDefaults, balance: "monthly" },
+      { ...publicAccrualDefaults, start: "tomorrow" }
+    ]) {
+      expect(() =>
+        parseEditorValues({ ...incomplete, rates: [{ ...row, accrualRules: invalid }] })
+      ).toThrow();
+    }
     const variant = {
       ...row,
       tableVersion: 1,
       rateFixed: false,
       variantName: "Новые деньги",
+      variantDescription: "Короткий текст для выбора ставки",
+      customRateDescription: "Полное правило расчёта ставки",
       conditions: [{ id: "c", title: "Новые деньги", description: "Средства из другого банка" }],
       parameters: [{ id: "x", name: "Подписка", value: "Плюс", affectsReturn: false }],
       rateKind: "new_customer",
@@ -186,6 +250,8 @@ describe("editor draft input", () => {
     for (const patch of [
       { tableVersion: 2 },
       { variantName: 10 },
+      { variantDescription: 10 },
+      { variantDescription: "x".repeat(2001) },
       { parameters: [{ id: "x", name: "", value: "", affectsReturn: "yes" }] },
       {
         conditions: [

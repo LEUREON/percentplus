@@ -8,7 +8,9 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const settings = await getPublicSiteSettings();
   const base = settings.seo.siteUrl.replace(/\/$/, "");
   const rule = (userAgent: string, allow: boolean) => ({
-    ...(allow ? { allow: "/" } : { disallow: "/" }),
+    ...(allow
+      ? { allow: "/", disallow: ["/account", "/auth", "/favorites", "/api/auth/", "/api/crm/"] }
+      : { disallow: "/" }),
     userAgent
   });
 

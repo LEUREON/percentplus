@@ -1,4 +1,6 @@
 "use client";
+
+import { MoneyInput } from "@bank-scanner/ui/money-input";
 import {
   SummaryItem,
   DetailSection,
@@ -8,7 +10,7 @@ import {
 import { PublishedDepositModals } from "./published-deposit";
 
 import { visibleProductActionLinks } from "@bank-scanner/contracts/product-editor";
-import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
   DepositOfferCondition,
@@ -29,7 +31,6 @@ import { Button } from "./ui/button";
 import { SystemIcon } from "./system-icon";
 
 const RATE_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
-const INTEGER_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const FOCUSABLE_SELECTOR =
   "a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
 const SOVCOMBANK_PDS_URL =
@@ -166,7 +167,10 @@ function rateKindPriority(rateKind: string): number {
   );
 }
 
-function rateChoiceTitle(band: PublicRateBand, editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow): string {
+function rateChoiceTitle(
+  band: PublicRateBand,
+  editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow
+): string {
   if (editorRow?.variantName) return editorRow.variantName;
   if (band.rateKind === "custom" && band.conditionGroup) {
     return band.conditionGroup.split("|#|")[0] || "Своя ставка";
@@ -219,7 +223,10 @@ function amountFitsRateBand(amount: number, band: PublicRateBand): boolean {
   return amount >= amountFrom && (amountTo === null || amount <= amountTo);
 }
 
-function rateChoiceDescription(band: PublicRateBand, editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow): string {
+function rateChoiceDescription(
+  band: PublicRateBand,
+  editorRow?: import("@bank-scanner/contracts/product-editor").ProductRateRow
+): string {
   if (editorRow?.customRateDescription) return editorRow.customRateDescription;
   if (band.rateKind === "custom" && band.conditionGroup) {
     const parts = band.conditionGroup.split("|#|");
@@ -264,6 +271,7 @@ function paymentFrequency(value: string): string {
       annually: "Ежегодно",
       at_maturity: "В конце срока",
       monthly: "Ежемесячно",
+      calendar_monthly: "За календарный месяц",
       quarterly: "Ежеквартально",
       upfront: "В начале срока"
     }[value] ?? value
@@ -638,7 +646,9 @@ function DepositDetailsDialog({
   let otherConditions = item.offer.conditions.filter((condition) => !condition.affectsRate);
 
   if (offer.editorValues) {
-    const globalConditions = offer.editorValues.conditions.enabled ? offer.editorValues.conditions.items : [];
+    const globalConditions = offer.editorValues.conditions.enabled
+      ? offer.editorValues.conditions.items
+      : [];
     maximumRateConditions = globalConditions.map((c) => ({
       title: c.title,
       description: c.description,
@@ -646,7 +656,7 @@ function DepositDetailsDialog({
       required: false,
       buttonUrl: c.buttonUrl,
       buttonLabel: c.buttonLabel
-    })) as any;
+    }));
     otherConditions = [];
     hasConditions = maximumRateConditions.length > 0 || item.offer.specialConditions !== null;
   }
@@ -768,11 +778,6 @@ function DepositDetailsDialog({
       `${url.pathname}${url.search}${url.hash}`
     );
   }, [amount, calculationTermDays, item.publicId, selectedRateBandKey]);
-
-  function handleAmountChange(event: ChangeEvent<HTMLInputElement>) {
-    const digits = event.target.value.replace(/\D/g, "").slice(0, 12);
-    setAmount(digits ? Number(digits) : 0);
-  }
 
   function handleRateBandSelect(band: PublicRateBand) {
     setSelectedRateBandKey(rateBandKey(band));
@@ -906,12 +911,12 @@ function DepositDetailsDialog({
                     <label className="deposit-calculation-input">
                       <span className="visually-hidden">Сумма вклада</span>
                       <span className="catalog-filter-input deposit-calculation-field">
-                        <input
+                        <MoneyInput
+                          maxDigits={12}
                           aria-label="Сумма вклада"
                           inputMode="numeric"
-                          onChange={handleAmountChange}
-                          type="text"
-                          value={amount ? INTEGER_FORMATTER.format(amount) : ""}
+                          onValueChange={(raw) => setAmount(Number(raw))}
+                          value={amount || ""}
                         />
                         <i>{item.offer.currencyCode === "RUB" ? "₽" : item.offer.currencyCode}</i>
                       </span>
@@ -954,7 +959,9 @@ function DepositDetailsDialog({
                         const bandKey = rateBandKey(band);
                         const selected = bandKey === selectedRateBandKey;
                         const available = amountFitsRateBand(amount, band);
-                        const editorRow = offer.editorValues?.rates?.find((r) => r.id === band.conditionGroup);
+                        const editorRow = offer.editorValues?.rates?.find(
+                          (r) => r.id === band.conditionGroup
+                        );
                         return (
                           <button
                             aria-pressed={selected}
@@ -970,7 +977,16 @@ function DepositDetailsDialog({
                               <strong>{rateChoiceTitle(band, editorRow)}</strong>
                               <small>{rateChoiceDescription(band, editorRow)}</small>
                               {offer.editorValues && (
-                                <ul className="deposit-rate-choice-conditions" style={{ marginTop: '8px', paddingLeft: '16px', fontSize: '13px', opacity: 0.85, listStyleType: 'disc' }}>
+                                <ul
+                                  className="deposit-rate-choice-conditions"
+                                  style={{
+                                    marginTop: "8px",
+                                    paddingLeft: "16px",
+                                    fontSize: "13px",
+                                    opacity: 0.85,
+                                    listStyleType: "disc"
+                                  }}
+                                >
                                   {editorRow?.conditions?.length ? (
                                     editorRow.conditions.map((c) => (
                                       <li key={c.id}>
@@ -1249,7 +1265,11 @@ function LegacyDepositOfferModals({
     if (item.offer.primaryVariant === false && item.offer.rates[0]) {
       url.searchParams.set(MODAL_RATE_QUERY_PARAM, rateBandKey(item.offer.rates[0]));
     }
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
   }
   function handleClose() {
     setModalOpen(false);

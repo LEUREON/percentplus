@@ -19,8 +19,7 @@ export interface BankListQuery {
   query?: string;
 }
 
-const publicIdPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const publicIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const decimalPattern = /^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,4})?$/;
 const depositSorts = new Set<DepositSort>([
@@ -31,7 +30,9 @@ const depositSorts = new Set<DepositSort>([
   "term_asc"
 ]);
 const depositPaymentFrequencies = new Set<DepositInterestPaymentFrequency>([
+  "daily",
   "monthly",
+  "calendar_monthly",
   "quarterly",
   "annually",
   "at_maturity",
@@ -224,6 +225,12 @@ export function parseBankListQuery(query: Record<string, unknown>): BankListQuer
 }
 
 export function parseDepositListQuery(query: Record<string, unknown>): PublicDepositListQuery {
+  const accrualBalance = readSingle(query, "accrualBalance");
+  if (
+    accrualBalance !== undefined &&
+    !["daily", "minimum_monthly", "principal"].includes(accrualBalance)
+  )
+    throw badRequest('Parameter "accrualBalance" has an unsupported value.');
   const currency = readSingle(query, "currency")?.toUpperCase();
   const termDaysRaw = readSingle(query, "termDays");
   const termFromDaysRaw = readSingle(query, "termFromDays");
@@ -237,10 +244,16 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
   const earlyTerminationRule = readSingle(query, "earlyTerminationRule");
   const insuredOnly = parseBoolean(readSingle(query, "insuredOnly"), "insuredOnly");
   const nonResident = parseBoolean(readSingle(query, "nonResident"), "nonResident");
-  const withoutSubscription = parseBoolean(readSingle(query, "withoutSubscription"), "withoutSubscription");
+  const withoutSubscription = parseBoolean(
+    readSingle(query, "withoutSubscription"),
+    "withoutSubscription"
+  );
   const withoutSpending = parseBoolean(readSingle(query, "withoutSpending"), "withoutSpending");
   const withoutNewMoney = parseBoolean(readSingle(query, "withoutNewMoney"), "withoutNewMoney");
-  const withoutNewCustomer = parseBoolean(readSingle(query, "withoutNewCustomer"), "withoutNewCustomer");
+  const withoutNewCustomer = parseBoolean(
+    readSingle(query, "withoutNewCustomer"),
+    "withoutNewCustomer"
+  );
   const interestPaymentFrequency = readSingle(query, "interestPaymentFrequency");
   const partialWithdrawal = parseBoolean(
     readSingle(query, "partialWithdrawal"),
@@ -346,6 +359,9 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
       : {
           interestPaymentFrequency: interestPaymentFrequency as DepositInterestPaymentFrequency
         }),
+    ...(accrualBalance === undefined
+      ? {}
+      : { accrualBalance: accrualBalance as "daily" | "minimum_monthly" | "principal" }),
     limit: parseLimit(readSingle(query, "limit")),
     ...(openingChannel === undefined ? {} : { openingChannel }),
     ...(partialWithdrawal === undefined ? {} : { partialWithdrawal }),

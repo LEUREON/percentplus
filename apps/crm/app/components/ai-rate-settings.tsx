@@ -1,0 +1,376 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type {
+  AiAuditorSettings,
+  TestConnectionResponse
+} from "@bank-scanner/contracts/ai-rate-auditor";
+import { apiRequest } from "../lib/api";
+type Props = {
+  initial: AiAuditorSettings;
+  csrfToken: string;
+  canAutoApply: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+};
+export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSaved }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const patch = (value: Partial<AiAuditorSettings>) => setForm((old) => ({ ...old, ...value }));
+  const schedule = (value: Partial<AiAuditorSettings["schedule"]>) =>
+    setForm((old) => ({ ...old, schedule: { ...old.schedule, ...value } }));
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const { autoApplyChanges, ...settings } = form;
+      delete settings.checkConditions;
+      await apiRequest(
+        "/crm/ai-rate-auditor/settings",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...settings,
+            ...(canAutoApply ? { autoApplyChanges } : {}),
+            autoUpdateDrafts: false
+          })
+        },
+        csrfToken
+      );
+      await onSaved();
+      onClose();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Не удалось сохранить настройки");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const test = async () => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await apiRequest<TestConnectionResponse>(
+        "/crm/ai-rate-auditor/test-connection",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            provider: form.provider,
+            apiKey: form.apiKey,
+            baseUrl: form.baseUrl,
+            model: form.model
+          })
+        },
+        csrfToken,
+        25000
+      );
+      setMessage(
+        `${result.message}${result.error ? `: ${result.error}` : ""} · ${result.latencyMs} мс`
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Ошибка подключения");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <dialog
+      ref={dialog}
+      className="air-dialog"
+      onCancel={onClose}
+      aria-labelledby="air-settings-title"
+    >
+      <form onSubmit={save}>
+        <header>
+          <div>
+            <h2 id="air-settings-title">Настройки проверки ставок</h2>
+            <p>Подключение, сверка условий, расписание и применение подтверждённых ставок.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Закрыть настройки">
+            Закрыть
+          </button>
+        </header>
+        <fieldset disabled={busy}>
+          <h3>Подключение</h3>
+          <div className="air-fields">
+            <label>
+              Провайдер
+              <select
+                value={form.provider}
+                onChange={(e) =>
+                  patch({ provider: e.target.value as AiAuditorSettings["provider"] })
+                }
+              >
+                <option value="gemini">Gemini</option>
+                <option value="gemini_proxy">Прокси Gemini</option>
+                <option value="openai_compatible">Совместимый API</option>
+              </select>
+            </label>
+            <label>
+              Модель
+              <input
+                required
+                value={form.model}
+                onChange={(e) => patch({ model: e.target.value })}
+              />
+            </label>
+            <label className="air-wide">
+              Адрес API
+              <input
+                type="url"
+                required
+                value={form.baseUrl}
+                onChange={(e) => patch({ baseUrl: e.target.value })}
+              />
+            </label>
+            <label className="air-wide">
+              API-ключ
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={form.apiKey}
+                placeholder={
+                  form.apiKeyConfigured
+                    ? "Ключ сохранён. Пустое поле сохраняет его."
+                    : "Введите ключ"
+                }
+                onChange={(e) => patch({ apiKey: e.target.value })}
+              />
+            </label>
+          </div>
+          <button type="button" onClick={() => void test()}>
+            Проверить подключение
+          </button>
+          <h3>Режимы проверки</h3>
+          <div className="air-mode-cards">
+            <article>
+              <strong>Автоматически · Только ставки</strong>
+              <p>
+                Один запрос на продукт, короткий ответ и низкая глубина анализа Gemini. Условия
+                учитываются для сопоставления ставок, но отдельно не проверяются.
+              </p>
+            </article>
+            <article>
+              <strong>Вручную · Все ставки и условия</strong>
+              <p>
+                Проверка продукта, банка или всего каталога сверяет все заполненные условия в том же
+                запросе. Одинаковые условия объединяются. Расхождения и сомнения попадут в отчёт;
+                текст условий не меняется.
+              </p>
+            </article>
+          </div>
+          <h3>Применение</h3>
+          <label className="air-check">
+            <input
+              type="checkbox"
+              checked={!!form.autoApplyChanges}
+              disabled={!canAutoApply}
+              onChange={(e) => patch({ autoApplyChanges: e.target.checked })}
+            />
+            Автоматически применять подтверждённые изменения ставок
+          </label>
+          <p>
+            При сомнении ставка остаётся прежней. Надбавка к ЦБ обновляется только по явно
+            подтверждённой формуле или таблице фиксированных значений банка; итог пересчитывается по
+            ставке ЦБ, используемой в карточке. Текст условий, названия, суммы, сроки и вид формулы
+            не меняются.
+          </p>
+          <h3>Автоматическая проверка</h3>
+          <label className="air-check">
+            <input
+              type="checkbox"
+              checked={form.schedule.enabled}
+              onChange={(e) => schedule({ enabled: e.target.checked })}
+            />
+            Проверять по расписанию
+          </label>
+          <div className="air-fields">
+            <label>
+              Периодичность
+              <select
+                value={form.schedule.frequency}
+                onChange={(e) =>
+                  schedule({
+                    frequency: e.target.value as AiAuditorSettings["schedule"]["frequency"]
+                  })
+                }
+              >
+                <option value="daily">Ежедневно</option>
+                <option value="weekly">В выбранные дни недели</option>
+                <option value="monthly">Ежемесячно</option>
+              </select>
+            </label>
+            <label>
+              Время
+              <input
+                type="time"
+                required
+                value={form.schedule.timeOfDay}
+                onChange={(e) => schedule({ timeOfDay: e.target.value })}
+              />
+            </label>
+            <label>
+              Часовой пояс
+              <input
+                required
+                value={form.schedule.timezone ?? "Europe/Moscow"}
+                onChange={(e) => schedule({ timezone: e.target.value })}
+              />
+            </label>
+            {form.schedule.frequency === "monthly" && (
+              <label>
+                День месяца
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={form.schedule.dayOfMonth}
+                  onChange={(e) => schedule({ dayOfMonth: Number(e.target.value) })}
+                />
+              </label>
+            )}
+            {form.schedule.frequency === "weekly" && (
+              <fieldset className="air-weekdays air-wide">
+                <legend>Дни проверки (можно выбрать несколько)</legend>
+                {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day, i) => (
+                  <label className="air-check" key={day}>
+                    <input
+                      type="checkbox"
+                      checked={form.schedule.daysOfWeek.includes(i + 1)}
+                      onChange={(e) =>
+                        schedule({
+                          daysOfWeek: e.target.checked
+                            ? [...new Set([...form.schedule.daysOfWeek, i + 1])].sort(
+                                (a, b) => a - b
+                              )
+                            : form.schedule.daysOfWeek.filter((d) => d !== i + 1)
+                        })
+                      }
+                    />
+                    {day}
+                  </label>
+                ))}
+                {!form.schedule.daysOfWeek.length && (
+                  <p role="alert">Выберите хотя бы один день недели.</p>
+                )}
+              </fieldset>
+            )}
+            <label>
+              Начало периода
+              <input
+                type="date"
+                value={form.schedule.startDate ?? ""}
+                onChange={(e) => schedule({ startDate: e.target.value })}
+              />
+            </label>
+            <label>
+              Конец периода
+              <input
+                type="date"
+                value={form.schedule.endDate ?? ""}
+                onChange={(e) => schedule({ endDate: e.target.value })}
+              />
+            </label>
+          </div>
+          <details>
+            <summary>Дополнительные настройки</summary>
+            <div className="air-fields">
+              <label>
+                Лимит ответа
+                <input
+                  type="number"
+                  min={256}
+                  max={32768}
+                  value={form.maxOutputTokens ?? 8192}
+                  onChange={(e) => patch({ maxOutputTokens: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                Лимит текста
+                <input
+                  type="number"
+                  min={1000}
+                  max={500000}
+                  value={form.maxInputChars ?? 120000}
+                  onChange={(e) => patch({ maxInputChars: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                Одновременных проверок
+                <input
+                  type="number"
+                  min={1}
+                  max={4}
+                  value={form.concurrency ?? 2}
+                  onChange={(e) => patch({ concurrency: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                Ожидание модели, секунд
+                <input
+                  type="number"
+                  min={30}
+                  max={600}
+                  value={form.modelTimeoutSeconds ?? 180}
+                  onChange={(e) => patch({ modelTimeoutSeconds: Number(e.target.value) })}
+                />
+                <small>
+                  Общее время запроса и повторов: 30–600 с. После таймаута ставки сохраняются.
+                </small>
+              </label>
+              <label>
+                Глубина ручного анализа
+                <select
+                  value={form.thinkingLevel ?? "medium"}
+                  onChange={(e) =>
+                    patch({ thinkingLevel: e.target.value as "low" | "medium" | "high" })
+                  }
+                >
+                  <option value="low">Низкая</option>
+                  <option value="medium">Средняя</option>
+                  <option value="high">Высокая</option>
+                </select>
+              </label>
+              <label className="air-wide">
+                Общее дополнение к проверке (необязательно)
+                <textarea
+                  rows={4}
+                  placeholder="Основной алгоритм уже встроен. При необходимости добавьте уточнение для всех продуктов."
+                  value={form.defaultPrompt}
+                  onChange={(e) => patch({ defaultPrompt: e.target.value })}
+                />
+                <small>
+                  Проверка работает и с пустым полем. Дополнение уточняет поиск, не заменяя
+                  встроенный алгоритм и ограничения.
+                </small>
+              </label>
+            </div>
+          </details>
+        </fieldset>
+        {message && (
+          <p role="status" className="air-notice">
+            {message}
+          </p>
+        )}
+        <footer>
+          <button type="button" onClick={onClose}>
+            Отмена
+          </button>
+          <button
+            className="air-primary"
+            disabled={
+              busy || (form.schedule.frequency === "weekly" && !form.schedule.daysOfWeek.length)
+            }
+            type="submit"
+          >
+            {busy ? "Подождите…" : "Сохранить настройки"}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}

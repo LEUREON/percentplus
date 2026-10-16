@@ -1,6 +1,8 @@
+import { currentCsrfToken } from "./csrf-token";
+
 interface ApiErrorBody {
-  detail?: string;
-  message?: string;
+  detail?: string | string[];
+  message?: string | string[];
 }
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
@@ -37,7 +39,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set("content-type", "application/json");
-  if (csrfToken !== undefined) headers.set("x-csrf-token", csrfToken);
+  if (csrfToken !== undefined) headers.set("x-csrf-token", currentCsrfToken() ?? csrfToken);
 
   const controller = new AbortController();
   let timedOut = false;
@@ -66,9 +68,9 @@ export async function apiRequest<T>(
     }
     if (!response.ok) {
       const error = body as ApiErrorBody | undefined;
+      const message = error?.detail ?? error?.message;
       throw new ApiRequestError(
-        error?.detail ??
-          error?.message ??
+        (Array.isArray(message) ? message.join("\n") : message) ??
           (text.length > 0 && text.length < 200 ? text : `Ошибка API: ${response.status}`),
         response.status
       );

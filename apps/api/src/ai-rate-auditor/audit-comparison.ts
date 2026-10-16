@@ -3,6 +3,7 @@ import type {
   AiAuditTarget,
   AiAuditVerdict
 } from "@bank-scanner/contracts/ai-rate-auditor";
+import { cbrOffsetEvidence, cbrOffsetDefinition } from "@bank-scanner/contracts/ai-rate-auditor";
 
 export interface EvidenceSource {
   id: string;
@@ -32,6 +33,12 @@ export function parseComparisonVerdict(
   if (!Array.isArray(answer.comparisons))
     throw new Error("Модель не вернула сравнение ставок и надбавок по пунктам");
   const rows = answer.comparisons.map(obj);
+  const cbrDefinitions = targets.some((target) => target.kind === "cbr_offset")
+    ? sources.flatMap((source) => {
+        const sourceQuote = cbrOffsetDefinition(source.text);
+        return sourceQuote ? [{ sourceId: source.id, sourceQuote }] : [];
+      })
+    : [];
   const comparisons: AiAuditComparison[] = targets.map((target) => {
     const matches = rows.filter((r) => r.targetId === target.id);
     const row = matches.length === 1 ? matches[0]! : {};
@@ -44,13 +51,35 @@ export function parseComparisonVerdict(
       target.unit === "percent"
         ? typeof row.after === "number" &&
           Number.isFinite(row.after) &&
-          row.after >= 0 &&
+          row.after >= (target.kind === "cbr_offset" ? -100 : 0) &&
           row.after <= 100
           ? row.after
           : null
         : text(row.after) || null;
     const numbers = quote.match(/\d+(?:[.,]\d+)?/g)?.map((n) => Number(n.replace(",", "."))) ?? [];
-    const numericEvidence = target.unit !== "percent" || numbers.includes(after as number);
+    const cbrFormulaEvidence =
+      target.kind === "cbr_offset" && !cbrOffsetEvidence(quote, after as number)
+        ? cbrDefinitions.find((definition) =>
+            cbrOffsetEvidence(quote, after as number, {
+              context: target.context,
+              formulaQuote: definition.sourceQuote
+            })
+          )
+        : undefined;
+    const numericEvidence =
+      target.unit !== "percent" ||
+      (target.kind === "cbr_offset"
+        ? cbrOffsetEvidence(
+            quote,
+            after as number,
+            cbrFormulaEvidence
+              ? {
+                  context: target.context,
+                  formulaQuote: cbrFormulaEvidence.sourceQuote
+                }
+              : undefined
+          )
+        : numbers.includes(after as number));
     const textEvidence =
       target.unit !== "text" ||
       (typeof after === "string" && norm(quote).includes(norm(after))) ||
@@ -69,7 +98,8 @@ export function parseComparisonVerdict(
     if (reliable)
       status =
         target.unit === "percent"
-          ? Math.abs((after as number) - (target.before as number)) <= 0.005
+          ? Math.abs((after as number) - (target.before as number)) <=
+            (target.kind === "cbr_offset" ? 0.000001 : 0.005)
             ? "matched"
             : "mismatch"
           : norm(String(after)) === norm(String(target.before))
@@ -94,6 +124,7 @@ export function parseComparisonVerdict(
       status,
       sourceId: source?.id ?? null,
       sourceQuote: quote,
+      ...(cbrFormulaEvidence ? { cbrFormulaEvidence } : {}),
       explanation: reliable
         ? text(row.explanation)
         : "Не подтверждены источник, уверенность или сопоставимость условий. Нужна ручная проверка."

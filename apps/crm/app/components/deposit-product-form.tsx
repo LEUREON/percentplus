@@ -5,6 +5,7 @@ import type {
   ProductOperation,
   ProductEarlyClosureValue
 } from "@bank-scanner/contracts/product-editor";
+import { MoneyInput } from "@bank-scanner/ui/money-input";
 import { useId } from "react";
 import type { CrmBank, CrmDepositProduct } from "@bank-scanner/contracts/crm-catalog";
 import { ProductBankPicker } from "./product-bank-picker";
@@ -12,7 +13,6 @@ import { ProductRatesTable } from "./product-rates-table";
 import { ProductEarlyClosure } from "./product-early-closure";
 import { ProductCurrency, ProductInterestFields } from "./product-payment-fields";
 import { ProductActionLinks } from "./product-action-links";
-import { ProductConditions } from "./product-conditions";
 import { ProductOperations } from "./product-operations";
 import { parseWholeAmount } from "../lib/product-rate-rows";
 import "./deposit-product-form.css";
@@ -30,7 +30,6 @@ export function DepositProductForm({
   onCurrencyChange,
   interestPayment,
   accrualRules,
-  onAccrualRulesChange,
   onInterestPaymentChange,
   actionLinks,
   onActionLinksChange,
@@ -54,18 +53,13 @@ export function DepositProductForm({
   operations,
   onOperationChange,
   earlyClosure,
-  onEarlyClosureChange,
-  conditions,
-  onConditionsChange
+  onEarlyClosureChange
 }: {
-  conditions: ProductEditorValues["conditions"];
-  onConditionsChange: (value: ProductEditorValues["conditions"]) => void;
   banks: CrmBank[];
   currencyCode: string;
   onCurrencyChange: (value: string) => void;
   interestPayment: ProductEditorValues["interestPayment"];
   accrualRules: ProductEditorValues["accrualRules"];
-  onAccrualRulesChange: (value: NonNullable<ProductEditorValues["accrualRules"]>) => void;
   onInterestPaymentChange: (value: ProductEditorValues["interestPayment"]) => void;
   actionLinks: ProductEditorValues["actionLinks"];
   onActionLinksChange: (value: ProductEditorValues["actionLinks"]) => void;
@@ -172,14 +166,10 @@ export function DepositProductForm({
             {openingChannel !== "branch" && (
               <label className="deposit-field">
                 <span>Минимальная сумма онлайн{currencyCode ? `, ${currencyCode}` : ""}</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
+                <MoneyInput
                   value={minAmountOnline ?? ""}
-                  onChange={(event) => changeAmount(event.target.value, onMinAmountOnlineChange)}
-                  placeholder="Например, 10000"
-                  maxLength={16}
+                  onValueChange={(raw) => changeAmount(raw, onMinAmountOnlineChange)}
+                  placeholder="Например, 10 000"
                   disabled={disabled}
                 />
               </label>
@@ -187,14 +177,10 @@ export function DepositProductForm({
             {openingChannel !== "online" && (
               <label className="deposit-field">
                 <span>Минимальная сумма в отделении{currencyCode ? `, ${currencyCode}` : ""}</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
+                <MoneyInput
                   value={minAmountBranch ?? ""}
-                  onChange={(event) => changeAmount(event.target.value, onMinAmountBranchChange)}
-                  placeholder="Например, 50000"
-                  maxLength={16}
+                  onValueChange={(raw) => changeAmount(raw, onMinAmountBranchChange)}
+                  placeholder="Например, 50 000"
                   disabled={disabled}
                 />
               </label>
@@ -248,12 +234,11 @@ export function DepositProductForm({
             onChange={onActionLinksChange}
             disabled={disabled}
           />
-          <ProductConditions value={conditions} onChange={onConditionsChange} disabled={disabled} />
         </div>
       </section>
       <ProductRatesTable
+        interestPayment={interestPayment}
         {...(accrualRules ? { accrualRules } : {})}
-        onAccrualRulesChange={onAccrualRulesChange}
         currencyCode={currencyCode}
         rows={rates}
         onRowsChange={onRatesChange}

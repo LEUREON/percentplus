@@ -1,3 +1,5 @@
+export const CRM_CSRF_COOKIE_NAME = "bank_scanner_crm_csrf";
+
 export interface CrmAuthenticatedUser {
   displayName: string;
   email: string;

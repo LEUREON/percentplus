@@ -14,9 +14,7 @@ import type {
   ApplyAiRateRequest,
   ApplyAiCardRequest,
   DismissAiComparisonRequest,
-  DismissAiComparisonResponse,
   RemoveAiConditionRequest,
-  RemoveAiConditionResponse,
   AiAuditorSettings,
   AiAuditStatusResponse,
   AiAuditVerdict,
@@ -124,6 +122,13 @@ export class AiRateAuditorController {
   @RequirePermissions("catalog.offer.write")
   runAll(): Promise<{ runId: string }> {
     return this.service.runAllBatch("manual_batch");
+  }
+
+  @Post("start-bank")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  startBank(@Body() body: unknown): Promise<{ runId: string }> {
+    return this.service.startBank(body);
   }
 
   @Post("retry-errors")

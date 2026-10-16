@@ -63,8 +63,54 @@ describe("API request failures", () => {
     );
     await expect(apiRequest("/start-single")).rejects.toBeInstanceOf(ApiRequestError);
   });
+  it.each(["message", "detail"])(
+    "keeps separate validation messages from %s arrays",
+    async (key) => {
+      const messages = ["Укажите минимальную сумму.", "Укажите выплату процентов."];
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(new Response(JSON.stringify({ [key]: messages }), { status: 400 }))
+      );
+      await expect(apiRequest("/product/publish")).rejects.toMatchObject({
+        message: messages.join("\n"),
+        status: 400
+      });
+    }
+  );
   it("translates network failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     await expect(apiRequest("/status")).rejects.toBeInstanceOf(ApiTransportError);
+  });
+  it("uses the current session cookie token when another tab signs in, without retrying", async () => {
+    let cookie = `bank_scanner_crm_csrf=${"a".repeat(43)}`;
+    vi.stubGlobal("document", {
+      get cookie() {
+        return cookie;
+      }
+    });
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('{"ok":true}'));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("/product/save", { method: "PUT", body: "{}" }, "old-tab-token");
+    expect(fetchMock.mock.calls[0]![1].headers.get("x-csrf-token")).toBe("a".repeat(43));
+    cookie = `bank_scanner_crm_csrf=${"b".repeat(43)}`;
+    await apiRequest("/product/save", { method: "PUT", body: "{}" }, "old-tab-token");
+    expect(fetchMock.mock.calls[1]![1].headers.get("x-csrf-token")).toBe("b".repeat(43));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("keeps legacy sessions working when no shared CSRF cookie exists", async () => {
+    vi.stubGlobal("document", { cookie: "other=value; bank_scanner_crm_csrf_extra=bad" });
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}'));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("/product/save", { method: "PUT" }, "legacy-token");
+    expect(fetchMock.mock.calls[0]![1].headers.get("x-csrf-token")).toBe("legacy-token");
+  });
+  it("does not add a cookie token to requests without explicit CSRF authorization", async () => {
+    vi.stubGlobal("document", { cookie: `bank_scanner_crm_csrf=${"a".repeat(43)}` });
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}'));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("/crm/auth/me");
+    expect(fetchMock.mock.calls[0]![1].headers.has("x-csrf-token")).toBe(false);
   });
 });

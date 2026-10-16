@@ -107,7 +107,7 @@ describe("introductoryHorizon with calendar months", () => {
     expect(horizon?.label).toBe("Остаток месяца + 2 календарных месяца");
   });
 
-  it("generates label 'Первые 2 месяца с даты открытия' when unit is months", () => {
+  it("generates label 'Первые 2 месяца' when unit is months", () => {
     const row = {
       id: "promo",
       durationMode: "periods" as const,
@@ -117,7 +117,6 @@ describe("introductoryHorizon with calendar months", () => {
       ]
     } as any;
     const horizon = introductoryHorizon(row, false, "2026-10-02", { start: "opening" });
-    expect(horizon?.label).toBe("Первые 2 месяца с даты открытия");
+    expect(horizon?.label).toBe("Первые 2 месяца");
   });
 });
-

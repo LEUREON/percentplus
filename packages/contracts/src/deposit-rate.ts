@@ -33,7 +33,7 @@ export function calculateEffectiveDepositRate({
   }
   // Indicative Actual/365 calculation, not a bank settlement calendar. Capitalize
   // completed periods only; accrue a final partial period without reinvesting it.
-  const periods = { monthly: 12, quarterly: 4, annually: 1 };
+  const periods = { monthly: 12, calendar_monthly: 12, quarterly: 4, annually: 1 };
   const frequency = periods[interestPaymentFrequency as keyof typeof periods];
   const interval = capitalizationInterval ?? (frequency ? 365 / frequency : null);
   if (capitalizationInterval != null && (!Number.isFinite(capitalizationInterval) || capitalizationInterval <= 0)) return null;

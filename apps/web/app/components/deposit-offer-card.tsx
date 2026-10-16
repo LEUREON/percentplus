@@ -11,7 +11,11 @@ import { calculateNominalIncome } from "../../lib/deposit-income";
 import { calculateEffectiveDepositRate } from "@bank-scanner/contracts/deposit-rate";
 import { formatCurrency } from "../../lib/currency";
 import { operationContent, interestContent } from "../../lib/product-detail-content";
-import { formatCbrFormula } from "@bank-scanner/contracts/product-editor-public";
+import {
+  formatCbrFormula,
+  rateConditionContent,
+  rowTitle
+} from "@bank-scanner/contracts/product-editor-public";
 import { publishedCalculation } from "../../lib/published-deposit";
 import { BankMark, BankRating } from "./bank-mark";
 import type { CatalogFavoriteItem } from "./catalog-favorites";
@@ -35,6 +39,7 @@ function paymentFrequency(value: string): string {
       annually: "Ежегодно",
       at_maturity: "В конце срока",
       monthly: "Ежемесячно",
+      calendar_monthly: "За календарный месяц",
       quarterly: "Ежеквартально",
       upfront: "В начале срока"
     }[value] ?? value
@@ -219,21 +224,10 @@ export function DepositOfferCard({
         interestPaymentFrequency: item.offer.interestPaymentFrequency,
         capitalizationInterval: item.offer.capitalizationInterval
       }) !== null;
-  const isBaseRate = published?.row?.rateKind === "base";
-  const editorConditions = editor
-    ? isBaseRate
-      ? []
-      : Array.from(
-          new Map(
-            [
-              ...(editor.conditions.enabled ? editor.conditions.items : []),
-              ...(published?.row?.conditions ?? [])
-            ].map((c) => [c.title.trim().toLowerCase(), c])
-          ).values()
-        )
-    : null;
+  const rateContent = published?.row ? rateConditionContent(published.row) : null;
+  const editorConditions = editor ? (rateContent?.conditions ?? []) : null;
   const hasConditions = editorConditions
-    ? editorConditions.length > 0
+    ? !!rateContent?.hasConditions
     : item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
   const availableTerm =
     item.offer.minTermDays === item.offer.maxTermDays
@@ -242,7 +236,11 @@ export function DepositOfferCard({
         ? `${Math.max(1, Math.round(item.offer.minTermDays / 30.4))}–${Math.max(1, Math.round(item.offer.maxTermDays / 30.4))} мес.`
         : `${formatDays(item.offer.minTermDays)}–${formatDays(item.offer.maxTermDays)}`;
   const conditionLines = editorConditions
-    ? editorConditions.map((c) => c.title)
+    ? editorConditions.length
+      ? editorConditions.map((c) => c.title.trim() || c.description.trim())
+      : rateContent?.description && published?.row
+        ? [rowTitle(published.row)]
+        : []
     : item.offer.conditions.length > 0
       ? item.offer.conditions.map(({ title }) => title)
       : item.offer.specialConditions === null
@@ -293,11 +291,7 @@ export function DepositOfferCard({
               {formatCbrFormula(published.row.cbrOffset)}
             </span>
           ) : null}
-          {changingRate ? (
-            <span className="changing-rate-badge">
-              Может меняться
-            </span>
-          ) : null}
+          {changingRate ? <span className="changing-rate-badge">Может меняться</span> : null}
         </>
       ),
       value: rate === null ? "По условиям" : `${RATE_FORMATTER.format(rate)}%`
@@ -330,7 +324,7 @@ export function DepositOfferCard({
     ),
     interest_payment: {
       value: editor
-        ? interestContent(editor).frequency
+        ? interestContent(editor, published?.row).frequency
         : paymentFrequency(item.offer.interestPaymentFrequency),
       warning: false
     },
@@ -424,11 +418,15 @@ export function DepositOfferCard({
           <SystemIcon name={hasConditions ? item.offer.presentation.conditionIcon : "check"} />
         </span>
         <div>
-          <strong>{hasConditions ? "Есть условия" : item.offer.presentation.conditionLabel}</strong>
+          <strong>{hasConditions ? "Условия ставки" : "Без доп условий"}</strong>
           {conditionLines.length > 0 && (
             <ol className="deposit-condition-list">
               {conditionLines.map((line, index) => (
-                <li key={`${index}-${line}`}>{line}</li>
+                <li key={`${index}-${line}`}>
+                  <div className="deposit-condition-content">
+                    <span>{line}</span>
+                  </div>
+                </li>
               ))}
             </ol>
           )}

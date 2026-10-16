@@ -5,6 +5,68 @@ import { safeHttp } from "./safe-http.js";
 vi.mock("./safe-http.js", () => ({ safeHttp: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 describe("official page discovery", () => {
+  it("does not mistake a shared bank acronym for the product name in package tariffs", async () => {
+    const pack = { url: "https://bank.example/premium.pdf",
+      title: "Тариф Банка ГПБ (АО) на предоставление физическим лицам Пакета услуг «Газпромбанк. Премиум» (действует с 01.10.2026)" };
+    const rates = { url: "https://bank.example/rates.pdf",
+      title: "Процентные ставки по накопительным счетам" };
+    const passport = { url: "https://bank.example/passport.pdf",
+      title: "Паспорт продукта «Банковский текущий счет «ГПБ-счет»»" };
+    expect(sourceLinkScore(pack, "ГПБ-счет")).toBeLessThanOrEqual(0);
+    expect(sourceLinkScore(rates, "ГПБ-счет")).toBeGreaterThan(0);
+    expect(sourceLinkScore(passport, "ГПБ-счет")).toBeGreaterThan(0);
+    expect(sourceLinkScore(pack, "Премиум")).toBeGreaterThan(0);
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Ставка 13% годовых по ГПБ-счету", format: url.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100, extractedLength: 29, tablesFound: 0,
+      links: url.endsWith(".pdf") ? [] : [pack, rates, passport]
+    }));
+    const result = await parser.parseSources("https://bank.example/account", "", "ГПБ-счет");
+    expect(result.documents).toHaveLength(3);
+    expect(result.incomplete).toBe(false);
+    expect(result.sources?.some((source) => source.url === pack.url)).toBe(false);
+    expect(result.warnings?.some((warning) => warning.includes(pack.title))).toBe(true);
+    const explicit = await parser.parseSources("https://bank.example/account", pack.url, "ГПБ-счет");
+    expect(explicit.sources?.some((source) => source.url === pack.url)).toBe(true);
+  });
+  it("skips unrelated general service PDFs but keeps product tariffs and explicit sources", async () => {
+    const parser = new DocumentParserService();
+    const product = {
+      url: "https://bank.example/rates.pdf",
+      title: "Процентные ставки по вкладу «Ключевой момент»"
+    };
+    const general = {
+      url: "https://bank.example/general.pdf",
+      title: "Правила комплексного банковского обслуживания физических лиц"
+    };
+    const pack = {
+      url: "https://bank.example/package.pdf",
+      title: "Тариф на предоставление физическим лицам Пакета услуг Премиум"
+    };
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Ставка 15% годовых",
+      format: url.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100,
+      extractedLength: 20,
+      tablesFound: 0,
+      links: url.endsWith(".pdf") ? [] : [general, pack, product]
+    }));
+    const result = await parser.parseSources("https://bank.example/product", "", "Ключевой момент");
+    expect(result.documents).toHaveLength(2);
+    expect(parser.parseFromUrl).not.toHaveBeenCalledWith(general.url, expect.anything());
+    expect(result.incomplete).toBe(false);
+    expect(result.warnings?.filter((w) => w.includes("справочный документ пропущен"))).toHaveLength(
+      2
+    );
+    const explicit = await parser.parseSources(
+      "https://bank.example/product",
+      general.url,
+      "Ключевой момент"
+    );
+    expect(explicit.sources?.some((s) => s.url === general.url)).toBe(true);
+    expect(sourceLinkScore(pack, "Премиум")).toBeGreaterThan(0);
+  });
   it("resolves changing filenames and extensionless tariffs, excluding archives and unsafe protocols", () => {
     expect(
       discoverLinks(

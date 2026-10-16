@@ -14,6 +14,30 @@ const tail = {
   bankCanChange: false
 };
 describe("unified rates", () => {
+  it("keeps short text separate and makes older full descriptions editable as conditions", () => {
+    const old = {
+      ...basic(),
+      variantName: "Зависит от ставки ЦБ.",
+      variantDescription: "Мой короткий текст",
+      customRateDescription: "Полное условие по ключевой ставке.",
+      durationMode: "cbr" as const
+    };
+    const migrated = tableRows([old], "Банк")[0]!;
+    expect(migrated.variantDescription).toBe(old.variantDescription);
+    expect(migrated.conditions).toEqual([
+      { id: "a-legacy-description", title: old.variantName, description: old.customRateDescription }
+    ]);
+    expect(migrated.customRateDescription).toBe("");
+    expect(tableRows([migrated], "Банк")[0]).toEqual(migrated);
+    expect(tableRows([{ ...migrated, conditions: [] }], "Банк")[0]?.conditions).toEqual([]);
+    expect(
+      tableRows([{ ...old, conditions: migrated.conditions }], "Банк")[0]?.conditions
+    ).toHaveLength(1);
+    expect(tableRows([{ ...old, durationMode: "custom" }], "Банк")[0]?.customRateDescription).toBe(
+      old.customRateDescription
+    );
+    expect(old.customRateDescription).toBe("Полное условие по ключевой ставке.");
+  });
   it("calculates only an explicit term and keeps manual values", () => {
     expect(tableYield(basic(), [], true, rules).value).toBeCloseTo((14 * 180) / 365, 9);
     expect(

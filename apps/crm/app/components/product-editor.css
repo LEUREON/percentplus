@@ -197,6 +197,64 @@
 .product-editor-error button {
   margin-left: 8px;
 }
+.product-editor-header .product-editor-error-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #9e2525;
+  font-weight: 700;
+}
+.product-editor-error-heading svg {
+  flex: 0 0 18px;
+}
+.product-editor-error-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.product-editor-error-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #f0d5d5;
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.product-editor-error-number {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  border-radius: 6px;
+  background: #fde9e9;
+  color: #9e2525;
+  font-weight: 700;
+}
+.product-editor-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.product-editor-error-actions button {
+  margin-left: 0;
+  padding: 9px 13px;
+  border: 1px solid #e7bcbc;
+  border-radius: 9px;
+  background: #fff;
+  color: #9e2525;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.product-editor-error-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 @media (max-width: 760px) {
   .deposit-workspace .catalog-editor__header.product-editor-header {
     position: static;

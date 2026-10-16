@@ -4,6 +4,7 @@ import {
   visibleProductActionLinks
 } from "@bank-scanner/contracts/product-editor";
 import { initialProductEditorValues, normalizeProductEditorValues } from "./product-editor-values";
+import { newTableRow } from "./rate-table-model";
 import type { CrmDepositOfferVersion } from "@bank-scanner/contracts/crm-catalog";
 
 describe("product payment and action links", () => {
@@ -39,6 +40,55 @@ describe("product payment and action links", () => {
     expect(restored.currencyCode).toBe("RUB");
     expect(restored.interestPayment.frequency).toBe("");
     expect(restored.actionLinks[0]?.showOnCard).toBe(true);
+  });
+  it("moves legacy shared conditions to applicable rates without duplicating them", () => {
+    const values = initialProductEditorValues();
+    const condition = {
+      id: "legacy",
+      title: "Зарплата",
+      description: "Получать зарплату",
+      actionLabel: "Подробнее",
+      actionUrl: "https://bank.example/terms"
+    };
+    values.conditions = { enabled: true, items: [condition] };
+    values.rates = [
+      newTableRow("base", true),
+      {
+        ...newTableRow("conditional", true),
+        rateKind: "conditional",
+        variantName: "При выполнении условий"
+      }
+    ];
+    const migrated = normalizeProductEditorValues(values);
+    expect(migrated.conditions).toEqual({ enabled: false, items: [] });
+    expect(migrated.rates[0]?.conditions ?? []).toEqual([]);
+    expect(migrated.rates[1]?.conditions).toEqual([
+      {
+        ...condition,
+        buttonLabel: "Подробнее",
+        buttonUrl: "https://bank.example/terms"
+      }
+    ]);
+    expect(normalizeProductEditorValues(migrated)).toEqual(migrated);
+    expect(values.conditions.items).toEqual([condition]);
+  });
+  it("keeps multiple conditions and links on a base rate without affecting other rates", () => {
+    const values = initialProductEditorValues();
+    const conditions = [
+      { id: "a", title: "Новые деньги", description: "Внести новые средства" },
+      {
+        id: "b",
+        title: "Подписка",
+        description: "Оформить подписку",
+        buttonLabel: "Оформить",
+        buttonUrl: "https://bank.example/subscribe"
+      }
+    ];
+    values.rates = [{ ...newTableRow("base", true), conditions }, newTableRow("other", true)];
+    const normalized = normalizeProductEditorValues(values);
+    expect(normalized.rates[0]?.conditions).toHaveLength(2);
+    expect(normalized.rates[0]?.conditions?.[1]?.actionUrl).toBe(conditions[1]?.buttonUrl);
+    expect(normalized.rates[1]?.conditions ?? []).toEqual([]);
   });
   it("shows checked buttons on the card and every complete button in details", () => {
     const links = [

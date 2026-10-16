@@ -1,3 +1,8 @@
+import {
+  depositApiSchemas,
+  extraDepositParameters,
+  paginationParameters
+} from "../../../../lib/public-api-schema";
 import { getPublicSiteSettings } from "../../../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
@@ -12,14 +17,21 @@ export async function GET() {
       info: {
         description: settings.aiAccess.summary,
         title: `${settings.seo.siteName} Public API`,
-        version: "1.0.0"
+        version: "1.1.0"
       },
       openapi: "3.1.0",
       paths: {
         "/api/open/banks": {
           get: {
             operationId: "listBanks",
+            parameters: [
+              ...paginationParameters,
+              { in: "query", name: "query", schema: { type: "string" } }
+            ],
             responses: {
+              "400": { description: "Invalid query parameters" },
+              "404": { description: "Public API is disabled or item is not published" },
+              "503": { description: "Catalog temporarily unavailable" },
               "200": {
                 content: {
                   "application/json": {
@@ -36,6 +48,7 @@ export async function GET() {
           get: {
             operationId: "listDeposits",
             parameters: [
+              ...extraDepositParameters,
               {
                 description: "Amount used to select a matching rate tier",
                 in: "query",
@@ -49,38 +62,42 @@ export async function GET() {
                 schema: { type: "string" }
               },
               {
-                description: "Three-letter currency code",
+                description: "Three-letter currency code; omit to include all currencies",
                 in: "query",
                 name: "currency",
-                schema: { default: "RUB", type: "string" }
+                schema: { type: "string" }
               },
               {
                 description: "Minimum annual percentage rate",
                 in: "query",
                 name: "rateFrom",
-                schema: { minimum: 0, type: "number" }
+                schema: { minimum: 0, maximum: 100, type: "number" }
               },
               {
                 in: "query",
                 name: "sort",
                 schema: {
                   default: "rate_desc",
-                  enum: ["rate_desc", "rate_asc", "term_asc", "term_desc"],
+                  enum: ["rate_desc", "income_desc", "rate_asc", "amount_asc", "term_asc"],
                   type: "string"
                 }
               },
               {
-                description: "Desired term in days",
+                description:
+                  "One or up to 16 comma-separated terms in days; cannot combine with termFromDays/termToDays",
                 in: "query",
                 name: "termDays",
-                schema: { minimum: 1, type: "integer" }
+                schema: { type: "string", pattern: "^[0-9]+(?:,[0-9]+)*$" }
               }
             ],
             responses: {
+              "400": { description: "Invalid query parameters" },
+              "404": { description: "Public API is disabled or item is not published" },
+              "503": { description: "Catalog temporarily unavailable" },
               "200": {
                 content: {
                   "application/json": {
-                    schema: { $ref: "#/components/schemas/PublicCatalogResponse" }
+                    schema: { $ref: "#/components/schemas/DepositCatalogResponse" }
                   }
                 },
                 description: "Published deposit offers"
@@ -89,10 +106,40 @@ export async function GET() {
             summary: "List deposit offers"
           }
         },
+        "/api/open/deposits/{publicId}": {
+          get: {
+            operationId: "getDeposit",
+            summary: "Published product details with all rate-specific conditions",
+            parameters: [
+              {
+                in: "path",
+                name: "publicId",
+                required: true,
+                schema: { type: "string", format: "uuid" }
+              }
+            ],
+            responses: {
+              "400": { description: "Invalid query parameters" },
+              "404": { description: "Public API is disabled or item is not published" },
+              "503": { description: "Catalog temporarily unavailable" },
+              "200": {
+                description: "Published product",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/DepositDetailResponse" }
+                  }
+                }
+              }
+            }
+          }
+        },
         "/api/open/site": {
           get: {
             operationId: "getSiteGuide",
             responses: {
+              "400": { description: "Invalid query parameters" },
+              "404": { description: "Public API is disabled or item is not published" },
+              "503": { description: "Catalog temporarily unavailable" },
               "200": {
                 content: {
                   "application/json": {
@@ -108,6 +155,7 @@ export async function GET() {
       },
       components: {
         schemas: {
+          ...depositApiSchemas,
           PublicCatalogResponse: {
             additionalProperties: false,
             properties: {
@@ -127,6 +175,8 @@ export async function GET() {
             properties: {
               description: { type: "string" },
               name: { type: "string" },
+              dataGuide: { type: "string" },
+              endpoints: { type: "object", additionalProperties: { type: "string" } },
               pages: {
                 items: {
                   additionalProperties: false,

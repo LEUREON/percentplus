@@ -22,7 +22,7 @@ import type {
 import { parseApiEnvironment } from "@bank-scanner/config/runtime";
 
 import { AuthService } from "./auth.service.js";
-import { expiredSessionCookie, sessionCookie } from "./auth-crypto.js";
+import { csrfCookie, expiredAuthCookies, sessionCookie } from "./auth-crypto.js";
 import type { CrmAuthenticatedRequest } from "./auth.types.js";
 import { CrmAuthGuard } from "./crm-auth.guard.js";
 import { CsrfGuard } from "./csrf.guard.js";
@@ -123,10 +123,7 @@ export class AuthController {
       ...(agent === undefined ? {} : { userAgent: agent })
     });
 
-    reply.header(
-      "set-cookie",
-      sessionCookie(result.sessionToken, this.authService.ttlSeconds, this.cookieSecure)
-    );
+    this.setCookies(reply, result.sessionToken, result.csrfToken);
 
     return {
       csrfToken: result.csrfToken,
@@ -161,10 +158,7 @@ export class AuthController {
   ): Promise<CrmLoginResponse> {
     const result = await this.authService.refresh(request.crmAuth!);
 
-    reply.header(
-      "set-cookie",
-      sessionCookie(result.sessionToken, this.authService.ttlSeconds, this.cookieSecure)
-    );
+    this.setCookies(reply, result.sessionToken, result.csrfToken);
 
     return {
       csrfToken: result.csrfToken,
@@ -217,6 +211,13 @@ export class AuthController {
       requestId: request.id,
       ...(agent === undefined ? {} : { userAgent: agent })
     });
-    reply.header("set-cookie", expiredSessionCookie(this.cookieSecure));
+    reply.header("set-cookie", expiredAuthCookies(this.cookieSecure));
+  }
+
+  private setCookies(reply: FastifyReply, sessionToken: string, csrfToken: string): void {
+    reply.header("set-cookie", [
+      sessionCookie(sessionToken, this.authService.ttlSeconds, this.cookieSecure),
+      csrfCookie(csrfToken, this.authService.ttlSeconds, this.cookieSecure)
+    ]);
   }
 }

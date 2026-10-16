@@ -1,6 +1,6 @@
 "use client";
 import type { ProductRateRow, ProductRateTier } from "@bank-scanner/contracts/product-editor";
-import { PercentInput, WholeNumberInput } from "./product-rate-inputs";
+import { PercentInput, WholeNumberInput, AmountInput } from "./product-rate-inputs";
 import { dimensions, durationMode, rowTier, type Dimensions } from "../lib/product-rate-variants";
 import { safeRandomUUID } from "../lib/safe-uuid";
 import { CrmSelect } from "./crm-select";
@@ -54,7 +54,7 @@ export function RateTierFields({
         <>
           <label>
             <span>Сумма от, {currency}</span>
-            <WholeNumberInput
+            <AmountInput
               label={`Сумма от — ${label}`}
               value={tier.amountFrom}
               placeholder="Без минимума"
@@ -63,7 +63,7 @@ export function RateTierFields({
           </label>
           <label>
             <span>Сумма до, {currency}</span>
-            <WholeNumberInput
+            <AmountInput
               label={`Сумма до — ${label}`}
               value={tier.amountTo}
               placeholder="Без ограничения"

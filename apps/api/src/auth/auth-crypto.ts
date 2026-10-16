@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { CRM_CSRF_COOKIE_NAME } from "@bank-scanner/contracts/auth";
 
 export const CRM_SESSION_COOKIE = "bank_scanner_session";
 
@@ -47,4 +48,12 @@ export function sessionCookie(token: string, maxAgeSeconds: number, secure: bool
 
 export function expiredSessionCookie(secure: boolean): string {
   return sessionCookie("", 0, secure);
+}
+
+export function csrfCookie(token: string, maxAgeSeconds: number, secure: boolean): string {
+  return `${CRM_CSRF_COOKIE_NAME}=${token}; Path=/; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+}
+
+export function expiredAuthCookies(secure: boolean): string[] {
+  return [expiredSessionCookie(secure), csrfCookie("", 0, secure)];
 }

@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./money-input": {
+      "types": "./dist/money-input.d.ts",
+      "import": "./dist/money-input.js"
+    },
     "./theme-contract": {
       "types": "./dist/theme-contract.d.ts",
       "import": "./dist/theme-contract.js"
     }
+  },
+  "peerDependencies": {
+    "react": "19.2.8"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

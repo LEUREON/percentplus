@@ -2,59 +2,52 @@ import type {
   AiAuditComparison,
   AiAuditStatusResponse
 } from "@bank-scanner/contracts/ai-rate-auditor";
-
+import { cbrOffsetEvidence } from "@bank-scanner/contracts/ai-rate-auditor";
 export function canApplyComparison(c: AiAuditComparison): boolean {
   if (
     c.application ||
     c.status !== "mismatch" ||
     c.unit !== "percent" ||
+    c.confidence !== "high" ||
+    c.comparable !== true ||
+    c.evidenceVerified !== true ||
     typeof c.after !== "number" ||
     !Number.isFinite(c.after) ||
-    c.after < 0 ||
+    c.after < (c.kind === "cbr_offset" ? -100 : 0) ||
     c.after > 100 ||
     !c.sourceId ||
-    !c.sourceQuote ||
-    !/^(rate|tier|period):/.test(c.id)
+    !c.sourceQuote.trim() ||
+    !/^(rate|tier|period|cbr):/.test(c.id)
   )
     return false;
   try {
-    return JSON.parse(c.context).durationMode !== "cbr";
+    const context = JSON.parse(c.context);
+    if (c.kind === "cbr_offset" || c.id.startsWith("cbr:"))
+      return (
+        c.kind === "cbr_offset" &&
+        c.id.startsWith("cbr:") &&
+        context.durationMode === "cbr" &&
+        context.cbrOffset === c.before &&
+        cbrOffsetEvidence(
+          c.sourceQuote,
+          c.after,
+          c.cbrFormulaEvidence?.sourceId
+            ? {
+                context: c.context,
+                formulaQuote: c.cbrFormulaEvidence.sourceQuote
+              }
+            : undefined
+        )
+      );
+    return context.durationMode !== "cbr";
   } catch {
     return false;
   }
 }
-
-export function canApplySingleChange(c: AiAuditComparison): boolean {
-  if (c.application || !["mismatch", "unverified"].includes(c.status)) return false;
-  if (c.unit === "percent") {
-    return (
-      typeof c.after === "number" &&
-      Number.isFinite(c.after) &&
-      c.after >= 0 &&
-      c.after <= 100
-    );
-  }
-  if (c.unit === "text") {
-    return typeof c.after === "string" && c.after.trim().length > 0;
-  }
-  return true;
-}
-
-export function canRemoveCondition(c: AiAuditComparison): boolean {
-  if (c.application) return false;
-  return c.id.startsWith("condition:") || c.id.startsWith("condition_title:");
-}
-
-export function canDismissComparison(c: AiAuditComparison): boolean {
-  if (c.application) return false;
-  return c.status === "mismatch" || c.status === "unverified";
-}
-
-
 export function pendingRateApplications(status: AiAuditStatusResponse | null) {
   return (status?.deposits ?? []).flatMap((deposit) => {
     const verdict = deposit.lastResult;
-    if (!verdict) return [];
+    if (!verdict || verdict.scope !== "rates_only") return [];
     const run = status?.history.find((r) =>
       r.items.some(
         (i) =>
@@ -62,27 +55,11 @@ export function pendingRateApplications(status: AiAuditStatusResponse | null) {
       )
     );
     if (!run || run.status === "running") return [];
-    if (verdict.cardPlan) {
-      if (
-        verdict.cardPlan.application ||
-        !verdict.cardPlan.autoEligible ||
-        (!verdict.cardPlan.changes.length && !verdict.comparisons?.some(canApplyComparison))
-      )
-        return [];
-      return [
-        {
-          runId: run.id,
-          offerPublicId: deposit.offerPublicId,
-          targetId: "card",
-          label: `${deposit.bankName} / ${deposit.productName}: вся карточка`
-        }
-      ];
-    }
-    return (verdict.comparisons ?? []).filter(canApplyComparison).map((comparison) => ({
+    return (verdict.comparisons ?? []).filter(canApplyComparison).map((c) => ({
       runId: run.id,
       offerPublicId: deposit.offerPublicId,
-      targetId: comparison.id,
-      label: `${deposit.bankName} / ${deposit.productName}: ${comparison.label}`
+      targetId: c.id,
+      label: `${deposit.bankName} / ${deposit.productName}: ${c.label}`
     }));
   });
 }

@@ -64,7 +64,7 @@ function paymentFrequency(
   value: string | string[] | undefined
 ): DepositInterestPaymentFrequency | "" {
   return typeof value === "string" &&
-    ["monthly", "quarterly", "annually", "at_maturity"].includes(value)
+    ["daily", "monthly", "calendar_monthly", "quarterly", "annually", "at_maturity"].includes(value)
     ? (value as DepositInterestPaymentFrequency)
     : "";
 }
@@ -166,6 +166,11 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     ? requestedCurrency
     : fallbackCurrency;
   const filters = {
+    accrualBalance: (params.accrualBalance === "daily" ||
+    params.accrualBalance === "minimum_monthly" ||
+    params.accrualBalance === "principal"
+      ? params.accrualBalance
+      : "") as "" | "daily" | "minimum_monthly" | "principal",
     amount: first(params.amount, "500000"),
     autoRenewal: enabled(params.autoRenewal),
     bankSlugs: values(params.bank),
@@ -207,9 +212,11 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
   }));
   const amount = Number(filters.amount) || 0;
   const paymentFilterLabels: Record<DepositInterestPaymentFrequency, string> = {
+    daily: "Выплата ежедневно",
     annually: "Выплата ежегодно",
     at_maturity: "Выплата в конце срока",
     monthly: "Выплата ежемесячно",
+    calendar_monthly: "Выплата за календарный месяц",
     quarterly: "Выплата ежеквартально",
     upfront: "Выплата в начале срока"
   };
@@ -243,6 +250,18 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     currencyOptions.map(({ label, value }) => [value, label])
   );
   const activeFilters = [
+    filters.accrualBalance
+      ? {
+          href: removeFilterHref(params, ["accrualBalance"]),
+          id: "accrualBalance",
+          label:
+            filters.accrualBalance === "principal"
+              ? "На сумму вклада"
+              : filters.accrualBalance === "daily"
+                ? "Ежедневный остаток"
+                : "Минимальный остаток"
+        }
+      : null,
     filters.replenishment
       ? {
           href: removeFilterHref(params, ["replenishment"]),
@@ -416,7 +435,13 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     mainEntity: {
       "@type": "ItemList",
       name: "Список банковских вкладов",
-      numberOfItems: displayItems.length
+      numberOfItems: displayItems.length,
+      itemListElement: pageItems.map((item, index) => ({
+        "@type": "ListItem",
+        position: startIndex + index + 1,
+        name: `${item.bank.name} — ${item.product.name}`,
+        url: `${siteUrl}/deposits/${encodeURIComponent(item.publicId)}`
+      }))
     },
     name: "Вклады банков России",
     url: `${siteUrl}/deposits`
@@ -455,6 +480,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                 partialWithdrawal: filters.partialWithdrawal,
                 replenishment: filters.replenishment
               }}
+              initialAccrualBalance={filters.accrualBalance}
               initialOpeningMode={filters.openingChannel}
               initialProduct={filters.productType}
               initialRateFrom={filters.rateFrom}

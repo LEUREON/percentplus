@@ -29,6 +29,9 @@ function comparison(id: string): AiAuditComparison {
   return {
     ...buildAuditTargets([], { editorValues: values }).find((t) => t.id === id)!,
     status: "mismatch",
+    confidence: "high",
+    comparable: true,
+    evidenceVerified: true,
     after: 12.75,
     sourceId: "S1",
     sourceQuote: "Ставка 12,75%",
@@ -75,6 +78,6 @@ describe("targeted rate application", () => {
     )!;
     expect(() =>
       applyComparedRate(linked, { ...comparison(target.id), context: target.context })
-    ).toThrow("с ключевой ставкой");
+    ).toThrow("Запустите новую проверку надбавки");
   });
 });

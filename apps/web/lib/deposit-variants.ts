@@ -6,9 +6,12 @@ import {
   headlineRate,
   matchingEditorRows,
   minimumOpeningAmount,
-  rowTitle
+  rowTitle,
+  rateAccrualRules
 } from "@bank-scanner/contracts/product-editor-public";
 import { calculateNominalIncome } from "./deposit-income";
+import { readDepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import { rateInterestPayment } from "@bank-scanner/contracts/product-editor-public";
 import type { DepositFilters } from "./catalog";
 
 type Item = PublicDepositOfferListItem;
@@ -70,6 +73,12 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
         const kind = productRateKind(row);
         if (
           !audienceMatches(kind, filters) ||
+          (filters.accrualBalance &&
+            rateAccrualRules(values, row).balance !== filters.accrualBalance) ||
+          (filters.interestPaymentFrequency &&
+            rateInterestPayment(values, row).frequency !== filters.interestPaymentFrequency &&
+            !(filters.interestPaymentFrequency === "monthly" &&
+              rateInterestPayment(values, row).frequency === "calendar_monthly")) ||
           (filters.capitalization && !row.includeCapitalization)
         )
           return [];
@@ -95,6 +104,14 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
               variantKey: row.id,
               variantName: rowTitle(row),
               variantRateKind: kind,
+              interestPaymentFrequency: rateInterestPayment(values, row).frequency,
+              terms: readDepositTerms({
+                ...item.offer.terms,
+                balanceBasis:
+                  rateAccrualRules(values, row).balance === "principal"
+                    ? "standard"
+                    : rateAccrualRules(values, row).balance
+              }),
               editorRateIds: [row.id],
               editorTermDays: calculated.days ?? days,
               editorChannel: channel,
@@ -124,6 +141,8 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
       });
     }
     return item.offer.rates.flatMap((band, index) => {
+      if (filters.accrualBalance && item.offer.terms?.balanceBasis !== filters.accrualBalance)
+        return [];
       const kind = band.rateKind === "promotional" ? "new_customer" : band.rateKind;
       if (!audienceMatches(kind, filters)) return [];
       const days = selectedDays(

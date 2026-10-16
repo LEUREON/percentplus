@@ -1,3 +1,4 @@
+import { PUBLIC_DATA_GUIDE } from "../../../../lib/public-data-guide";
 import { getPublicSiteSettings } from "../../../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,15 @@ export async function GET() {
   return Response.json(
     {
       description: settings.aiAccess.summary,
+      dataGuide: PUBLIC_DATA_GUIDE.trim(),
+      endpoints: {
+        deposits: `${base}/api/open/deposits`,
+        depositDetails: `${base}/api/open/deposits/{publicId}`,
+        banks: `${base}/api/open/banks`,
+        ...(settings.aiAccess.llmsTxtEnabled
+          ? { llms: `${base}/llms.txt`, fullCatalog: `${base}/llms-full.txt` }
+          : {})
+      },
       name: settings.seo.siteName,
       pages: Object.values(settings.seo.pages)
         .filter((page) => !page.noIndex)

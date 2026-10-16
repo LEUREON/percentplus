@@ -20,7 +20,7 @@ export class CrmOffersSyncController {
   @Post("import")
   @RequirePermissions("catalog.offer.write")
   @UseGuards(CsrfGuard)
-  async importRates(@Body() body: any, @Req() request: CrmAuthenticatedRequest) {
+  async importRates(@Body() body: unknown, @Req() request: CrmAuthenticatedRequest) {
     return this.syncService.importRates(body, request.crmAuth!);
   }
 }

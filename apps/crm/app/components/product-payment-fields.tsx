@@ -70,42 +70,6 @@ export function ProductInterestFields({
   return (
     <>
       <fieldset className="deposit-product-type product-payment-fields" disabled={disabled}>
-        <legend>Когда выплачиваются проценты</legend>
-        <div className="product-payment-body">
-          <CrmSelect
-            block
-            aria-label="Когда выплачиваются проценты"
-            value={value.frequency}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                frequency: event.target.value as ProductInterestPayment["frequency"]
-              })
-            }
-          >
-            <option value="">Выберите периодичность</option>
-            <option value="at_maturity">В конце срока</option>
-            <option value="monthly">Ежемесячно</option>
-            <option value="quarterly">Ежеквартально</option>
-            <option value="annually">Ежегодно</option>
-            <option value="daily">Ежедневно</option>
-            <option value="custom">Свой вариант</option>
-          </CrmSelect>
-          <label className="deposit-field">
-            <span>
-              {value.frequency === "custom" ? "Описание выплаты" : "Уточнение (необязательно)"}
-            </span>
-            <textarea
-              rows={2}
-              maxLength={4000}
-              value={value.frequencyDescription}
-              placeholder="Например, в последний день каждого календарного месяца"
-              onChange={(event) => onChange({ ...value, frequencyDescription: event.target.value })}
-            />
-          </label>
-        </div>
-      </fieldset>
-      <fieldset className="deposit-product-type product-payment-fields" disabled={disabled}>
         <legend>Куда поступают проценты</legend>
         <div className="product-payment-body">
           <CrmSelect

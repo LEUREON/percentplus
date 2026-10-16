@@ -11,6 +11,12 @@ export function sourceLinkScore(link: { url: string; title: string }, productNam
     .replace(/ё/g, "е")
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length >= 3 && !["счет", "вклад", "банк"].includes(w));
+  const normalized = (value: string) =>
+    value.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const productTitle = normalized(productName);
+  const explicitlyRelated =
+    (productTitle.length > 3 && normalized(title).includes(productTitle)) ||
+    (/premium|премиум/iu.test(productName) && /premium|премиум/iu.test(title));
   return (
     (/\.(pdf|docx?|xlsx?|odt|ods|csv)(?:[?#]|$)/i.test(link.url) ? 20 : 0) +
     words.reduce((score, word) => score + (title.includes(word) ? 25 : 0), 0) +
@@ -19,7 +25,13 @@ export function sourceLinkScore(link: { url: string; title: string }, productNam
     )
       ? 40
       : 0) -
-    (/пример|тариф.{0,30}(карт|пакет)|пакет.{0,20}услуг/iu.test(title) ? 15 : 0)
+    (/пример|тариф.{0,30}(карт|пакет)|пакет.{0,20}услуг/iu.test(title) ? 15 : 0) -
+    (!explicitlyRelated &&
+    /правила.{0,40}комплексного.{0,30}банковского.{0,30}обслуживания|тариф.{0,80}пакет.{0,20}услуг/iu.test(
+      title
+    )
+      ? 60
+      : 0)
   );
 }
 function url(value: string, base?: string): string | null {

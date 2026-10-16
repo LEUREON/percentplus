@@ -18,3 +18,25 @@ describe("audit output budget", () => {
     }
   );
 });
+
+describe("model wait budget", () => {
+  it.each([30, 180, 600])("accepts %s seconds", (modelTimeoutSeconds) => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, modelTimeoutSeconds })).not.toThrow();
+  });
+  it.each([0, 29, 601, 60.5, Infinity, NaN])("rejects %s seconds", (modelTimeoutSeconds) => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, modelTimeoutSeconds })).toThrow(
+      "Ожидание модели"
+    );
+  });
+});
+
+describe("read-only condition review setting", () => {
+  it.each([true, false])("accepts %s without expanding write permissions", (checkConditions) => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, checkConditions })).not.toThrow();
+  });
+  it("rejects non-boolean values", () => {
+    expect(() =>
+      validateSettings({ ...DEFAULT_SETTINGS, checkConditions: "true" as unknown as boolean })
+    ).toThrow("проверки условий");
+  });
+});

@@ -31,9 +31,16 @@ import {
   effectiveDepositRateDecimal,
   readDepositTerms
 } from "@bank-scanner/contracts/deposit-rate";
-import { productActionUrl, type ProductEditorValues } from "@bank-scanner/contracts/product-editor";
+import {
+  normalizeProductEditorValues,
+  rateSectionTitles,
+  productActionUrl,
+  type ProductEditorValues
+} from "@bank-scanner/contracts/product-editor";
 import {
   editorCalculation,
+  rateAccrualRules,
+  rateInterestPayment,
   headlineRate,
   matchingEditorRows
 } from "@bank-scanner/contracts/product-editor-public";
@@ -758,12 +765,20 @@ export class CatalogService {
       when 'online' then (${values}->>'minAmountOnline')::numeric
       when 'branch' then (${values}->>'minAmountBranch')::numeric
       else least((${values}->>'minAmountOnline')::numeric, (${values}->>'minAmountBranch')::numeric) end`;
-    return sql`(${values} is null or exists (
+    return sql`((${values} is null ${query.accrualBalance ? sql`and ${depositOfferVersions.extraConditions}->'terms'->>'balanceBasis' = ${query.accrualBalance}` : sql``}) or exists (
       select 1 from jsonb_array_elements(${values}->'rates') editor_row
       where editor_row->>'id' = ${bandId}
         and (${channel} = 'any' or ${productChannel} = 'any' or ${channel} = ${productChannel})
         ${query.openingChannel === "online" || query.openingChannel === "branch" ? sql`and (${channel} = 'any' or ${channel} = ${query.openingChannel})` : sql``}
         ${query.amount !== undefined ? sql`and ${query.amount}::numeric >= ${minimum}` : sql``}
+        ${query.accrualBalance ? sql`and coalesce(editor_row->'accrualRules'->>'balance', ${values}->'accrualRules'->>'balance', 'daily') = ${query.accrualBalance}` : sql``}
+        ${
+          query.interestPaymentFrequency === "monthly"
+            ? sql`and coalesce(editor_row->'interestPayment'->>'frequency', ${values}->'interestPayment'->>'frequency') in ('monthly', 'calendar_monthly')`
+            : query.interestPaymentFrequency
+              ? sql`and coalesce(editor_row->'interestPayment'->>'frequency', ${values}->'interestPayment'->>'frequency') = ${query.interestPaymentFrequency}`
+              : sql``
+        }
     ))`;
   }
 
@@ -977,7 +992,7 @@ export class CatalogService {
 
     if (query.interestPaymentFrequency !== undefined) {
       conditions.push(
-        eq(depositOfferVersions.interestPaymentFrequency, query.interestPaymentFrequency)
+        sql`(${depositOfferVersions.extraConditions}->'editorValues' is not null or ${depositOfferVersions.interestPaymentFrequency} = ${query.interestPaymentFrequency})`
       );
     }
 
@@ -1149,6 +1164,34 @@ export class CatalogService {
     rateBands: PublicRateBand[],
     query?: PublicDepositListQuery
   ): PublicDepositOfferListItem {
+    const rawEditorValues = objectValue(row.extraConditions).editorValues as
+      ProductEditorValues | undefined;
+    const editorValues =
+      rawEditorValues?.schemaVersion === 1
+        ? normalizeProductEditorValues(rawEditorValues)
+        : undefined;
+    const sections = rateSectionTitles(editorValues?.rates ?? []);
+    rateBands = rateBands.map((band) => {
+      const rate = editorValues?.rates.find((r) => r.id === band.conditionGroup);
+      return rate
+        ? {
+            ...band,
+            ...(sections.get(rate.id) ? { sectionTitle: sections.get(rate.id)! } : {}),
+            accrualRules: rateAccrualRules(editorValues!, rate),
+            interestPayment: {
+              frequency: rateInterestPayment(editorValues!, rate).frequency,
+              frequencyDescription: rateInterestPayment(editorValues!, rate).frequencyDescription
+            },
+            variantName:
+              rate.variantName || rate.customTitle || rate.titles[rate.rateKind] || "Базовая",
+            conditions: (rate.conditions ?? []).map((c) => ({
+              ...c,
+              required: true,
+              affectsRate: true
+            }))
+          }
+        : band;
+    });
     const sourceRate = rateBands[0];
     const details = editorialDetails(row.extraConditions, row.productType);
 
@@ -1173,8 +1216,6 @@ export class CatalogService {
           (row.productType === "savings_account" ? 30 : sourceRate.termFromDays)
       )
     );
-    const editorValues = objectValue(row.extraConditions).editorValues as
-      ProductEditorValues | undefined;
     const editorRow = editorValues?.rates.find((r) => r.id === sourceRate.conditionGroup);
     const editorDays =
       editorRow && editorValues
@@ -1200,14 +1241,12 @@ export class CatalogService {
         slug: row.bankSlug
       },
       offer: {
-        ...((
-          objectValue(row.extraConditions).editorValues as
-            import("@bank-scanner/contracts/product-editor").ProductEditorValues | undefined
-        )?.schemaVersion === 1
+        ...(editorValues
           ? {
-              editorValues: objectValue(row.extraConditions)
-                .editorValues as import("@bank-scanner/contracts/product-editor").ProductEditorValues,
+              editorValues,
               editorRateIds: rateBands.map((b) => b.conditionGroup ?? ""),
+              matchedRateId: sourceRate.conditionGroup ?? "",
+              termReturnPercent: yieldValue === null ? null : yieldValue.toFixed(4),
               editorChannel:
                 query?.openingChannel === "branch"
                   ? ("branch" as const)
@@ -1224,8 +1263,16 @@ export class CatalogService {
         },
         showEffectiveRate: row.showEffectiveRate ?? details.showEffectiveRate,
         terms: readDepositTerms(
-          (row.extraConditions as Record<string, unknown> | null)?.terms ??
-            (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {})
+          editorValues && editorRow
+            ? {
+                ...objectValue(objectValue(row.extraConditions).terms),
+                balanceBasis:
+                  rateAccrualRules(editorValues, editorRow).balance === "principal"
+                    ? "standard"
+                    : rateAccrualRules(editorValues, editorRow).balance
+              }
+            : ((row.extraConditions as Record<string, unknown> | null)?.terms ??
+                (row.productType === "savings_account" ? { balanceBasis: "unknown" } : {}))
         ),
         productLinks: Array.isArray(row.productLinks)
           ? (row.productLinks as { label: string; url: string; isPrimary?: boolean }[])
@@ -1234,16 +1281,20 @@ export class CatalogService {
         branchMinAmount: row.minAmountOffline ?? details.opening.branchMinAmount,
         capitalizationAvailable: row.capitalizationAvailable,
         checkedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
-        conditionTitle:
-          details.conditions.find((condition) => condition.required && condition.affectsRate)
-            ?.title ??
-          details.conditions.find((condition) => condition.required)?.title ??
-          null,
-        conditions: details.conditions,
+        conditionTitle: editorValues
+          ? (sourceRate.conditions?.[0]?.title ?? null)
+          : (details.conditions.find((condition) => condition.required && condition.affectsRate)
+              ?.title ??
+            details.conditions.find((condition) => condition.required)?.title ??
+            null),
+        conditions: editorValues ? (sourceRate.conditions ?? []) : details.conditions,
         currencyCode: row.currencyCode,
         earlyTerminationRule: row.earlyTerminationRule,
         effectiveRate: matchedRate.effectiveRate,
-        interestPaymentFrequency: row.interestPaymentFrequency,
+        interestPaymentFrequency:
+          editorValues && editorRow
+            ? rateInterestPayment(editorValues, editorRow).frequency
+            : row.interestPaymentFrequency,
         matchedRate: matchedRate.nominalRate,
         matchedTermDays: editorResult?.days ?? editorDays,
         maxAmount: row.maxAmount,
@@ -1301,9 +1352,12 @@ export class CatalogService {
         ...listItem.offer,
         allRegions: row.allRegions,
         autoRenewalAvailable: row.autoRenewalAvailable,
-        details: editorialDetails(row.extraConditions, row.productType),
+        details: {
+          ...editorialDetails(row.extraConditions, row.productType),
+          conditions: listItem.offer.conditions
+        },
         earlyTerminationRate: row.earlyTerminationRate,
-        rateBands: resolvedRateBands,
+        rateBands: listItem.offer.rates,
         rateHistory,
         residentOnly: row.residentOnly,
         specialConditions: row.specialConditions,

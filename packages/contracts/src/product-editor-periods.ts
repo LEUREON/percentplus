@@ -1,4 +1,5 @@
-import type { ProductAccrualRules, ProductRatePeriod, ProductRateRow } from "./product-editor.js";
+import { calendarPaymentRow } from "./product-editor.js";
+import type { ProductAccrualRules, ProductInterestPayment, ProductRatePeriod, ProductRateRow } from "./product-editor.js";
 
 const DAY = 86400000;
 export const illustrativeOpeningDate = "2026-09-15";
@@ -163,7 +164,9 @@ export function introductoryHorizon(
   isDeposit: boolean,
   openingDate: string,
   rules: Pick<ProductAccrualRules, "start">
-): { days: number; label: string } | null {
+): { days: number; label: string; from: string; through: string } | null {
+  row = calendarPaymentRow(row, isDeposit);
+  rules = row.accrualRules ?? rules;
   const mode = row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
   const periods = row.periods ?? [];
   const following = periods.at(-1);
@@ -191,14 +194,50 @@ export function introductoryHorizon(
     first.unit === "calendar_months"
       ? pluralNumber(n, ["календарный месяц", "календарных месяца", "календарных месяцев"])
       : first.unit === "months"
-        ? `${pluralNumber(n, ["месяц", "месяца", "месяцев"])} с даты открытия`
+        ? pluralNumber(n, ["месяц", "месяца", "месяцев"])
         : pluralNumber(n, ["день", "дня", "дней"]);
   const label =
     first.unit === "calendar_months" && !first.countStartMonth
       ? `Остаток месяца + ${n} ${units}`
       : `${n === 1 ? "Первый" : "Первые"} ${n === 1 ? "" : `${n} `}${units}`;
-  return { days, label };
+  const from = new Date(opening.getTime() + (rules.start === "next_day" ? DAY : 0));
+  return {
+    days,
+    label,
+    from: from.toISOString().slice(0, 10),
+    through: new Date(end.getTime() - DAY).toISOString().slice(0, 10)
+  };
 }
+export function calculationHorizon(
+  row: ProductRateRow,
+  isDeposit: boolean,
+  openingDate: string,
+  rules: Pick<ProductAccrualRules, "start">,
+  fallbackFrequency?: ProductInterestPayment["frequency"]
+): { days: number; label: string; from: string; through: string; isIntroductory: boolean } | null {
+  row = calendarPaymentRow(row, isDeposit, fallbackFrequency);
+  const intro = introductoryHorizon(row, isDeposit, openingDate, rules);
+  if (intro) return { ...intro, isIntroductory: true };
+  const mode = row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
+  if (
+    isDeposit ||
+    (mode !== "all" && mode !== "cbr") ||
+    (row.interestPayment?.frequency ?? fallbackFrequency) !== "calendar_monthly"
+  ) return null;
+  const opening = parseOpeningDate(openingDate);
+  if (!opening) return null;
+  rules = row.accrualRules ?? rules;
+  const from = new Date(opening.getTime() + (rules.start === "next_day" ? DAY : 0));
+  const end = new Date(Date.UTC(opening.getUTCFullYear(), opening.getUTCMonth() + 1, 1));
+  return {
+    days: Math.max(0, (end.getTime() - from.getTime()) / DAY),
+    label: "1 календарный месяц",
+    from: from.toISOString().slice(0, 10),
+    through: new Date(end.getTime() - DAY).toISOString().slice(0, 10),
+    isIntroductory: false
+  };
+}
+
 export function rateCanChange(row: ProductRateRow, isDeposit: boolean): boolean {
   const mode = row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
   if (mode === "cbr") return true;
@@ -268,4 +307,3 @@ export function pluralNumber(n: number, forms: [string, string, string]): string
 export function calculationDayLabel(days: number): string {
   return `${days} ${pluralRu(days, ["день", "дня", "дней"])}`;
 }
-

@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+
 import {
   useEffect,
   useMemo,
@@ -17,8 +19,6 @@ import { SiteSelect } from "./site-select";
 import { SystemIcon, type SystemIconName } from "./system-icon";
 import { matchesBankSearch } from "../../lib/bank-aliases";
 import { PREMIUM_DEPOSIT_THRESHOLD } from "../../lib/premium-deposit";
-
-const AMOUNT_FORMATTER = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 
 const FEATURE_FILTERS = [
   {
@@ -102,6 +102,7 @@ const TERM_MONTH_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 const TERM_YEAR_OPTIONS = [12, 24, 36, 60] as const;
 
 const MANAGED_FILTER_KEYS = [
+  "accrualBalance",
   "amount",
   "autoRenewal",
   "bank",
@@ -151,6 +152,7 @@ interface BankUiDepositFinderProps {
   currency: string;
   initialAudiences: Record<AudienceId, boolean>;
   initialFeatures: Record<FeatureId, boolean>;
+  initialAccrualBalance?: "" | "daily" | "minimum_monthly" | "principal";
   initialOpeningMode: string;
   initialProduct: ProductType;
   initialRateFrom: string;
@@ -572,6 +574,7 @@ export function BankUiDepositFinder({
   currency,
   initialAudiences,
   initialFeatures,
+  initialAccrualBalance = "",
   initialOpeningMode,
   initialProduct,
   initialRateFrom,
@@ -595,6 +598,7 @@ export function BankUiDepositFinder({
   const [features, setFeatures] = useState<Record<FeatureId, boolean>>(initialFeatures);
   const [maxRate, setMaxRate] = useState(() => Number(initialRateTo) || 30);
   const [minRate, setMinRate] = useState(() => Number(initialRateFrom) || 0);
+  const [accrualBalance, setAccrualBalance] = useState(initialAccrualBalance);
   const [openingMode, setOpeningMode] = useState<OpeningMode>(
     initialOpeningMode === "online" || initialOpeningMode === "branch" ? initialOpeningMode : ""
   );
@@ -621,6 +625,7 @@ export function BankUiDepositFinder({
     Object.values(audiences).filter(Boolean).length +
     selectedBanks.size +
     Number(openingMode !== "") +
+    Number(accrualBalance !== "") +
     Number(minRate > 0 || maxRate < 30);
 
   const visibleBanks = useMemo(() => {
@@ -708,6 +713,7 @@ export function BankUiDepositFinder({
       params.set("termFromDays", daysFromMonths(nextRangeFromMonths));
       params.set("termToDays", daysFromMonths(nextRangeToMonths));
     }
+    if (accrualBalance) params.set("accrualBalance", accrualBalance);
     if (openingMode !== "") params.set("openingChannel", openingMode);
     if (minRate > 0) params.set("rateFrom", String(minRate));
     if (maxRate < 30) params.set("rateTo", String(maxRate));
@@ -812,6 +818,7 @@ export function BankUiDepositFinder({
     setAudiences({ nonResident: false, pension: false, premium: false, salary: false });
     setSelectedBanks(new Set());
     setOpeningMode("");
+    setAccrualBalance("");
     setMinRate(0);
     setMaxRate(30);
     setBankQuery("");
@@ -844,11 +851,11 @@ export function BankUiDepositFinder({
         <div className="deposit-finder-field deposit-finder-amount">
           <label htmlFor="finder-amount">Сумма размещения</label>
           <span className="deposit-finder-input-shell">
-            <input
+            <MoneyInput
               id="finder-amount"
               inputMode="numeric"
-              onChange={(event) => changeAmount(event.target.value)}
-              value={AMOUNT_FORMATTER.format(amountValue)}
+              onValueChange={changeAmount}
+              value={amountValue || ""}
             />
             <CurrencyPicker
               currencies={currencies}
@@ -955,6 +962,34 @@ export function BankUiDepositFinder({
           <div className="deposit-finder-advanced">
             <fieldset className="deposit-finder-priorities">
               <legend className="deposit-finder-advanced-legend">Дополнительные параметры</legend>
+              <div className="deposit-finder-filter-group">
+                <div className="deposit-finder-filter-group__heading">
+                  <h3>Начисление процентов</h3>
+                  <p>На какой остаток рассчитываются проценты.</p>
+                </div>
+                <div className="deposit-finder-opening-mode">
+                  <div role="group" aria-label="Начисление процентов">
+                    {(
+                      [
+                        { value: "", label: "Любой способ" },
+                        { value: "daily", label: "Ежедневный остаток" },
+                        { value: "minimum_monthly", label: "Минимальный остаток" },
+                        { value: "principal", label: "На сумму вклада" }
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        data-selected={accrualBalance === option.value}
+                        aria-pressed={accrualBalance === option.value}
+                        onClick={() => setAccrualBalance(option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <div className="deposit-finder-filter-group">
                 <div className="deposit-finder-filter-group__heading">
                   <h3>Управление вкладом</h3>

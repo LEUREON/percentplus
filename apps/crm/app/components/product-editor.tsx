@@ -358,6 +358,11 @@ export function ProductEditor({
   const locked =
     !canWrite || !editing || busy || recovering || recoveryConflict || status !== "draft";
   const error = actionError ?? queueState.error;
+  const errorMessages =
+    error
+      ?.split(/\r?\n/)
+      .map((message) => message.trim())
+      .filter(Boolean) ?? [];
   const savingText = recovering
     ? "Проверяем локальную копию…"
     : recoveryConflict
@@ -570,15 +575,31 @@ export function ProductEditor({
         )}
         {error && (
           <div className="product-editor-error" role="alert">
-            {error}{" "}
+            <p className="product-editor-error-heading">
+              <ProductEditorIcon name="warning" />
+              {errorMessages.length > 1 ? "Проверьте заполнение" : "Не удалось выполнить действие"}
+            </p>
+            <ol className="product-editor-error-list">
+              {errorMessages.map((message, index) => (
+                <li key={`${index}-${message}`}>
+                  <span className="product-editor-error-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span>{message}</span>
+                </li>
+              ))}
+            </ol>
             {queueState.error && (
-              <button
-                type="button"
-                onClick={() => void save()}
-                disabled={busy || recovering || recoveryConflict}
-              >
-                Повторить сохранение
-              </button>
+              <div className="product-editor-error-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void save()}
+                  disabled={busy || recovering || recoveryConflict}
+                >
+                  Повторить сохранение
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -592,7 +613,6 @@ export function ProductEditor({
         currencyCode={values.currencyCode}
         onCurrencyChange={(currencyCode) => change({ currencyCode })}
         accrualRules={values.accrualRules}
-        onAccrualRulesChange={(accrualRules) => change({ accrualRules })}
         interestPayment={values.interestPayment}
         onInterestPaymentChange={(interestPayment) => change({ interestPayment })}
         actionLinks={values.actionLinks}
@@ -627,8 +647,6 @@ export function ProductEditor({
         onEarlyClosureChange={(patch) =>
           change({ earlyClosure: { ...latest.current.earlyClosure, ...patch } })
         }
-        conditions={values.conditions}
-        onConditionsChange={(conditions) => change({ conditions })}
         disabled={locked}
       />
       {confirm && (

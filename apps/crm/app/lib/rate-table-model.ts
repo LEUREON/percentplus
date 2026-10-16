@@ -1,4 +1,5 @@
 import type { ProductAccrualRules, ProductRateRow } from "@bank-scanner/contracts/product-editor";
+import { rowTitle } from "@bank-scanner/contracts/product-editor-public";
 import { emptyProductRateRow, productRatePresentation } from "./product-rate-rows";
 import { durationMode, inheritsBounds, dimensions } from "./product-rate-variants";
 export const defaultAccrualRules: ProductAccrualRules = {
@@ -23,7 +24,26 @@ export function newTableRow(id: string, isDeposit?: boolean): ProductRateRow {
 }
 export function tableRows(rows: ProductRateRow[], bankName: string): ProductRateRow[] {
   const base = rows.filter((r) => r.rateKind === "base");
-  return rows.flatMap((original) => {
+  return rows.flatMap((saved) => {
+    // Preserve old full descriptions in the editable conditions panel, not the short text field.
+    const fullDescription = saved.customRateDescription?.trim();
+    const original =
+      fullDescription && durationMode(saved) !== "custom"
+        ? {
+            ...saved,
+            customRateDescription: "",
+            conditions: saved.conditions?.some((c) => c.description.trim() === fullDescription)
+              ? saved.conditions
+              : [
+                  ...(saved.conditions ?? []),
+                  {
+                    id: `${saved.id}-legacy-description`,
+                    title: rowTitle(saved),
+                    description: fullDescription
+                  }
+                ]
+          }
+        : saved;
     // Keep entered percentages; use the base rate only for an unfilled following period.
     const row = original.periods?.some(
       (p) => p.unit === "remainder" && !p.rateSource && p.ratePercent === null
@@ -50,6 +70,7 @@ export function tableRows(rows: ProductRateRow[], bankName: string): ProductRate
         return {
           ...row,
           ...tier,
+          ...(b !== 0 || t !== 0 ? { sectionTitle: undefined } : {}),
           id: b === 0 && t === 0 ? row.id : `${row.id}-b${b}-t${t}`,
           tableVersion: 1 as const,
           variantName: name,

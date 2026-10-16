@@ -1,0 +1,150 @@
+{
+  "targets": [
+    {
+      "id": "cbr:term-120",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": -0.4,
+      "label": "120 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":120,\"termToDays\":120,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":-0.4}"
+    },
+    {
+      "id": "cbr:term-181",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": -0.3,
+      "label": "181 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":181,\"termToDays\":181,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":-0.3}"
+    },
+    {
+      "id": "cbr:term-213",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": -0.2,
+      "label": "213 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":213,\"termToDays\":213,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":-0.2}"
+    },
+    {
+      "id": "cbr:term-367",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": -0.2,
+      "label": "367 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":367,\"termToDays\":367,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":-0.2}"
+    },
+    {
+      "id": "cbr:term-548",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": 0.3,
+      "label": "548 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":548,\"termToDays\":548,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":0.3}"
+    },
+    {
+      "id": "cbr:term-731",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": 1,
+      "label": "731 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":731,\"termToDays\":731,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":1}"
+    },
+    {
+      "id": "cbr:term-1095",
+      "kind": "cbr_offset",
+      "unit": "percent",
+      "before": 3,
+      "label": "1095 дней",
+      "context": "{\"currency\":\"RUB\",\"productType\":\"deposit\",\"commonConditions\":[],\"amountFrom\":100000,\"amountTo\":15000000,\"termFromDays\":1095,\"termToDays\":1095,\"productOpeningChannel\":\"any\",\"minAmountOnline\":100000,\"minAmountBranch\":100000,\"rateKind\":\"conditional\",\"durationMode\":\"cbr\",\"parameters\":[],\"cbrOffset\":3}"
+    }
+  ],
+  "answer": {
+    "complete": true,
+    "summary": "Проверены надбавки к ключевой ставке по вкладу «Ключевой момент» в Газпромбанке на 09.10.2026. Для сроков от 120 до 731 дня фиксированные значения подтверждены (matched), для срока 1095 дней зафиксировано снижение надбавки с 3% до 2% годовых (mismatch).",
+    "comparisons": [
+      {
+        "targetId": "cbr:term-120",
+        "after": -0.4,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-181",
+        "after": -0.3,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-213",
+        "after": -0.2,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-367",
+        "after": -0.2,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-548",
+        "after": 0.3,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-731",
+        "after": 1,
+        "status": "matched",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      },
+      {
+        "targetId": "cbr:term-1095",
+        "after": 2,
+        "status": "mismatch",
+        "comparable": true,
+        "confidence": "high",
+        "sourceId": "S1",
+        "sourceQuote": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |"
+      }
+    ],
+    "conditionChecks": [
+      {
+        "id": "C1",
+        "status": "matched",
+        "sourceId": "S5",
+        "sourceQuote": "Итоговая процентная ставка = ключевая ставка Банка России, действующая на каждый день срока\nдействия Вклада + фиксированное значение.",
+        "explanation": ""
+      }
+    ]
+  },
+  "sources": [
+    {
+      "id": "S1",
+      "text": "Размер фиксированного значения\n|   |  120 дней  |  181 день  |  213 дней  |  367 дней  |  548 дней  |  731 день  |  1095 дней  |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n|  от 100 000 ₽ до 15 000 000 ₽  |  -0,4%  |  -0,3%  |  -0,2%  |  -0,2%  |  0,3%  |  1%  |  2%  |",
+      "visual": false
+    },
+    {
+      "id": "S5",
+      "text": "Итоговая процентная ставка = ключевая ставка Банка России, действующая на каждый день срока\nдействия Вклада + фиксированное значение.",
+      "visual": false
+    }
+  ]
+}

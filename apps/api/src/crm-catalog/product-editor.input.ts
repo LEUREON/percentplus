@@ -29,14 +29,7 @@ function number(v: unknown, max = Number.MAX_SAFE_INTEGER, integer = false): voi
     fail();
 }
 function signedNumber(v: unknown, min = -100, max = 100): void {
-  if (
-    v !== null &&
-    (typeof v !== "number" ||
-      !Number.isFinite(v) ||
-      v < min ||
-      v > max)
-  )
-    fail();
+  if (v !== null && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) fail();
 }
 function bool(v: unknown): void {
   if (typeof v !== "boolean") fail();
@@ -46,6 +39,28 @@ function texts(v: unknown, keys: string[], max: number): void {
     choice(key, keys);
     text(value, max);
   }
+}
+function accrualRules(v: unknown): void {
+  const rules = object(v);
+  choice(rules.balance, ["daily", "minimum_monthly", "principal"]);
+  choice(rules.dayCount, ["365", "actual"]);
+  choice(rules.openingMonth, ["partial", "full_only"]);
+  choice(rules.start, ["opening", "next_day"]);
+  choice(rules.capitalizationTiming, ["anniversary", "month_end"]);
+}
+function paymentSchedule(v: unknown): void {
+  const payment = object(v);
+  choice(payment.frequency, [
+    "",
+    "at_maturity",
+    "monthly",
+    "calendar_monthly",
+    "quarterly",
+    "annually",
+    "daily",
+    "custom"
+  ]);
+  text(payment.frequencyDescription);
 }
 export function parseEditorValues(value: unknown): ProductEditorValues {
   const v = object(value);
@@ -68,11 +83,15 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
   const ids = new Set<string>();
   for (const raw of v.rates) {
     const r = object(raw);
+    if (r.accrualRules !== undefined) accrualRules(r.accrualRules);
+    if (r.interestPayment !== undefined) paymentSchedule(r.interestPayment);
     text(r.id, 100);
     if (!r.id || ids.has(String(r.id))) fail();
     ids.add(String(r.id));
     if (r.tableVersion !== undefined) choice(r.tableVersion, [1]);
     if (r.variantName !== undefined) text(r.variantName, 180);
+    if (r.variantDescription !== undefined) text(r.variantDescription, 2000);
+    if (r.sectionTitle !== undefined) text(r.sectionTitle, 180);
     for (const key of ["conditions", "parameters"]) {
       if (r[key] === undefined) continue;
       if (!Array.isArray(r[key]) || r[key].length > 30) fail();
@@ -87,12 +106,10 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
           text(item.description);
           if (item.buttonLabel !== undefined && item.buttonLabel !== null)
             text(item.buttonLabel, 180);
-          if (item.buttonUrl !== undefined && item.buttonUrl !== null)
-            text(item.buttonUrl, 8000);
+          if (item.buttonUrl !== undefined && item.buttonUrl !== null) text(item.buttonUrl, 8000);
           if (item.actionLabel !== undefined && item.actionLabel !== null)
             text(item.actionLabel, 180);
-          if (item.actionUrl !== undefined && item.actionUrl !== null)
-            text(item.actionUrl, 8000);
+          if (item.actionUrl !== undefined && item.actionUrl !== null) text(item.actionUrl, 8000);
         } else {
           text(item.name, 180);
           text(item.value, 1000);
@@ -106,7 +123,8 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     number(r.ratePercent, 100);
     for (const key of ["amountEnabled", "termEnabled", "channelEnabled", "rateFixed"])
       if (r[key] !== undefined) bool(r[key]);
-    if (r.durationMode !== undefined) choice(r.durationMode, ["all", "intro", "periods", "custom", "cbr"]);
+    if (r.durationMode !== undefined)
+      choice(r.durationMode, ["all", "intro", "periods", "custom", "cbr"]);
     if (r.cbrOffset !== undefined) signedNumber(r.cbrOffset, -100, 100);
     if (r.boundsMode !== undefined) choice(r.boundsMode, ["inherit", "custom"]);
     for (const key of ["openingChannel", "checkChannel"])
@@ -191,22 +209,13 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     conditionIds.add(String(item.id));
     text(item.title, 180);
     text(item.description, 4000);
-    if (item.buttonLabel !== undefined && item.buttonLabel !== null)
-      text(item.buttonLabel, 180);
-    if (item.buttonUrl !== undefined && item.buttonUrl !== null)
-      text(item.buttonUrl, 8000);
-    if (item.actionLabel !== undefined && item.actionLabel !== null)
-      text(item.actionLabel, 180);
-    if (item.actionUrl !== undefined && item.actionUrl !== null)
-      text(item.actionUrl, 8000);
+    if (item.buttonLabel !== undefined && item.buttonLabel !== null) text(item.buttonLabel, 180);
+    if (item.buttonUrl !== undefined && item.buttonUrl !== null) text(item.buttonUrl, 8000);
+    if (item.actionLabel !== undefined && item.actionLabel !== null) text(item.actionLabel, 180);
+    if (item.actionUrl !== undefined && item.actionUrl !== null) text(item.actionUrl, 8000);
   }
   if (v.accrualRules !== undefined) {
-    const rules = object(v.accrualRules);
-    choice(rules.balance, ["daily", "minimum_monthly"]);
-    choice(rules.dayCount, ["365", "actual"]);
-    choice(rules.openingMonth, ["partial", "full_only"]);
-    choice(rules.start, ["opening", "next_day"]);
-    choice(rules.capitalizationTiming, ["anniversary", "month_end"]);
+    accrualRules(v.accrualRules);
   }
   if (v.currencyCode !== undefined) {
     text(v.currencyCode, 3);
@@ -214,15 +223,7 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
   }
   if (v.interestPayment !== undefined) {
     const payment = object(v.interestPayment);
-    choice(payment.frequency, [
-      "",
-      "at_maturity",
-      "monthly",
-      "quarterly",
-      "annually",
-      "daily",
-      "custom"
-    ]);
+    paymentSchedule(payment);
     choice(payment.destination, ["", "separate_account", "capitalize", "choice", "custom"]);
     text(payment.frequencyDescription);
     text(payment.destinationDescription);

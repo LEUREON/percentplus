@@ -60,6 +60,51 @@ const values = (): ProductEditorValues => ({
   ]
 });
 describe("editor publication and public calculation", () => {
+  it("preserves calendar-month payment while projecting a supported legacy frequency", () => {
+    const v = values();
+    v.rates[0]!.interestPayment = {
+      frequency: "calendar_monthly",
+      frequencyDescription: "В первый рабочий день следующего месяца"
+    };
+    const published = publicationData(v);
+    expect(published.version.interestPaymentFrequency).toBe("monthly");
+    expect(published.version.extraConditions.editorValues.rates[0]!.interestPayment)
+      .toEqual(v.rates[0]!.interestPayment);
+  });
+  it("calculates the deposit principal preset and requires maturity payment", () => {
+    const v = values();
+    v.rates[0]!.accrualRules = {
+      balance: "principal",
+      dayCount: "365",
+      openingMonth: "full_only",
+      start: "opening",
+      capitalizationTiming: "anniversary"
+    };
+    v.rates[0]!.interestPayment = { frequency: "at_maturity", frequencyDescription: "" };
+    expect(
+      publicationData(v).version.extraConditions.editorValues.rates[0]?.accrualRules?.balance
+    ).toBe("principal");
+    expect(editorCalculation(v, v.rates[0]!, 180).value).toBeCloseTo((12 * 180) / 365, 9);
+    v.rates[0]!.interestPayment!.frequency = "monthly";
+    expect(() => publicationData(v)).toThrow("для варианта «В конце срока»");
+  });
+  it("requires a payment schedule on each variant and accepts it without a common frequency", () => {
+    const v = values();
+    v.interestPayment.frequency = "";
+    v.rates = [
+      { ...rate(), interestPayment: { frequency: "daily", frequencyDescription: "" } },
+      {
+        ...rate(),
+        id: "monthly",
+        interestPayment: { frequency: "monthly", frequencyDescription: "В конце месяца" }
+      }
+    ];
+    expect(publicationData(v).version.extraConditions.editorValues.rates).toEqual(v.rates);
+    v.rates[1]!.interestPayment!.frequency = "";
+    expect(() => publicationData(v)).toThrow("Ставка 2: укажите периодичность");
+    v.rates[1]!.interestPayment = { frequency: "custom", frequencyDescription: "" };
+    expect(() => publicationData(v)).toThrow("Ставка 2: укажите периодичность");
+  });
   it.each([
     ["premium", "Особая программа", "premium"],
     ["salary", "Партнёрская ставка", "salary"],
@@ -87,6 +132,32 @@ describe("editor publication and public calculation", () => {
     expect(data.links).toEqual(v.actionLinks);
     expect(data.version.earlyTerminationText).toContain("0,01% годовых");
     expect(data.version.minAmountOffline).toBe("50000");
+  });
+  it("publishes two balance variants without merging their rates or rules", () => {
+    const v = values();
+    v.productType = "savings_account";
+    const rules = {
+      balance: "daily" as const,
+      dayCount: "365" as const,
+      openingMonth: "partial" as const,
+      start: "opening" as const,
+      capitalizationTiming: "anniversary" as const
+    };
+    v.rates = [
+      { ...rate(), accrualRules: rules },
+      {
+        ...rate(),
+        id: "minimum",
+        ratePercent: 15,
+        accrualRules: { ...rules, balance: "minimum_monthly" }
+      }
+    ];
+    const data = publicationData(v);
+    expect(data.bands.map((b) => [b.conditionGroup, b.nominalRate])).toEqual([
+      ["base", "12"],
+      ["minimum", "15"]
+    ]);
+    expect(data.version.extraConditions.editorValues.rates).toEqual(v.rates);
   });
   it("keeps distinct online and branch rows even when their numeric bounds coincide", () => {
     const v = values();

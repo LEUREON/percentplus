@@ -1,7 +1,7 @@
 "use client";
 import type { ProductRateRow } from "@bank-scanner/contracts/product-editor";
 import { ProductRateReturn } from "./product-rate-return";
-import { WholeNumberInput } from "./product-rate-inputs";
+import { AmountInput } from "./product-rate-inputs";
 import { productRateActualReturn } from "../lib/product-rate-rows";
 import { resolveVariant } from "../lib/product-rate-variants";
 import { CrmSelect } from "./crm-select";
@@ -27,7 +27,7 @@ export function ProductRateCheck({
         <div className="rate-tier-fields">
           <label>
             <span>Сумма, {currency}</span>
-            <WholeNumberInput
+            <AmountInput
               label={`Сумма для расчёта — вариант ${number}`}
               value={row.checkAmount ?? null}
               placeholder="Например, 100000"

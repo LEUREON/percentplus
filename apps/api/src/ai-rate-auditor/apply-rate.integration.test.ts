@@ -30,8 +30,6 @@ import { AiRateAuditorService, DEFAULT_SETTINGS } from "./ai-rate-auditor.servic
 import { DocumentParserService } from "./document-parser.service.js";
 import { GeminiClientService } from "./gemini-client.service.js";
 import { buildAuditTargets } from "./audit-targets.js";
-import { cardSnapshotHash } from "./card-changes.js";
-import type { AiCardPlan } from "@bank-scanner/contracts/ai-rate-auditor";
 
 const url = process.env.AI_APPLY_TEST_DATABASE_URL;
 const enabled = !!url && new URL(url).pathname.startsWith("/ai_auditor_test_apply_");
@@ -133,6 +131,10 @@ describe.skipIf(!enabled)("atomic application and publication of AI rates", () =
     return row!;
   }
   beforeEach(async () => {
+    await connection.database
+      .insert(aiAuditorState)
+      .values({ key: "primary", data: {} })
+      .onConflictDoNothing();
     draftId = randomUUID();
     await connection.database.insert(productEditorDrafts).values({
       publicId: draftId,
@@ -156,12 +158,16 @@ describe.skipIf(!enabled)("atomic application and publication of AI rates", () =
       ...target,
       after: Number(target.before) + 0.25,
       status: "mismatch",
+      confidence: "high",
+      comparable: true,
+      evidenceVerified: true,
       sourceId: "S1",
       sourceQuote: "Test tariff",
       explanation: "Test comparison"
     };
     input.targetId = target.id;
     const verdict: AiAuditVerdict = {
+      scope: "rates_only",
       status: "mismatch",
       detectedRate: null,
       currentRate: 14,
@@ -201,6 +207,53 @@ describe.skipIf(!enabled)("atomic application and publication of AI rates", () =
       .where(eq(aiAuditorState.key, "primary"));
   });
   afterAll(async () => connection.close());
+  it("derives the audit source from the current published button and keeps explicit overrides", async () => {
+    const config = () =>
+      service
+        .getStatus()
+        .then((status) => status.deposits.find((d) => d.offerPublicId === input.offerPublicId)!);
+    expect(await config()).toMatchObject({
+      sourceUrl: "https://example.test/deposit",
+      sourceUrlOrigin: "button",
+      sourceUrlOverride: ""
+    });
+    await service.updateDepositConfig(input.offerPublicId, {
+      offerPublicId: input.offerPublicId,
+      sourceUrl: "https://example.test/rates.pdf"
+    });
+    expect(await config()).toMatchObject({
+      sourceUrl: "https://example.test/rates.pdf",
+      sourceUrlOrigin: "manual"
+    });
+    await service.updateDepositConfig(input.offerPublicId, {
+      offerPublicId: input.offerPublicId,
+      sourceUrl: ""
+    });
+    const current = await draft();
+    const values = structuredClone(current.values) as ProductEditorValues;
+    values.actionLinks[0]!.url = "https://example.test/new-deposit-page";
+    await connection.database
+      .update(productEditorDrafts)
+      .set({ values, revision: current.revision + 1n })
+      .where(eq(productEditorDrafts.publicId, draftId));
+    await connection.database.transaction((tx) =>
+      publishEditorDraft(tx, draftId, current.revision + 1n, request)
+    );
+    expect(await config()).toMatchObject({
+      sourceUrl: "https://example.test/new-deposit-page",
+      sourceUrlOrigin: "button",
+      sourceUrlOverride: ""
+    });
+    const [stored] = await connection.database
+      .select()
+      .from(aiAuditorState)
+      .where(eq(aiAuditorState.key, "primary"));
+    expect(
+      (stored!.data as { depositConfigs: Record<string, { sourceUrl: string }> }).depositConfigs[
+        input.offerPublicId
+      ]!.sourceUrl
+    ).toBe("");
+  });
   it("publishes only the selected rate, retains history and records who applied it", async () => {
     const before = await draft(),
       oldOffer = await offer();
@@ -313,142 +366,45 @@ describe.skipIf(!enabled)("atomic application and publication of AI rates", () =
     );
     expect((await offer()).currentPublishedVersionId).toBe(original.currentPublishedVersionId);
   });
-  async function prepareCard(archive = false) {
-    const d = await draft();
-    const v = structuredClone(d.values) as ProductEditorValues;
-    v.rates[0]!.variantName = "Основной";
-    v.rates[0]!.descriptions.base = "Новые деньги за 25 дней";
-    await connection.database
-      .update(productEditorDrafts)
-      .set({ values: v, revision: d.revision + 1n })
-      .where(eq(productEditorDrafts.publicId, draftId));
-    await connection.database.transaction((tx) =>
-      publishEditorDraft(tx, draftId, d.revision + 1n, request)
-    );
-    const o = await offer();
-    const [published] = await connection.database
-      .select()
-      .from(depositOfferVersions)
-      .where(eq(depositOfferVersions.id, o.currentPublishedVersionId!));
-    const values = (published!.extraConditions as { editorValues: ProductEditorValues })
-      .editorValues;
-    const targets = buildAuditTargets([], { editorValues: values });
-    const verdict = run.items[0]!.verdict;
-    verdict.comparisons = targets.map((t) => ({
-      ...t,
-      status: "mismatch",
-      after:
-        t.unit === "percent"
-          ? 10.25
-          : t.id.startsWith("title:")
-            ? "Базовая"
-            : "Новые деньги за 30 дней",
-      sourceId: "S1",
-      sourceQuote: "Базовая ставка 10,25%. Новые деньги за 30 дней",
-      explanation: "Тест"
-    }));
-    const plan: AiCardPlan = {
-      snapshotHash: cardSnapshotHash(values),
-      complete: true,
-      autoEligible: true,
-      warnings: [],
-      changes: archive
-        ? [
-            {
-              id: randomUUID(),
-              type: "archive",
-              label: "Архив",
-              sourceId: "S1",
-              sourceQuote: "Вклад архивный"
-            }
-          ]
-        : [
-            ...verdict.comparisons
-              .filter((c) => c.unit === "text")
-              .map((c) => ({
-                id: randomUUID(),
-                type: "text" as const,
-                targetId: c.id,
-                value: String(c.after),
-                label: c.label,
-                sourceId: "S1",
-                sourceQuote: c.sourceQuote
-              })),
-            {
-              id: randomUUID(),
-              type: "add_rate",
-              templateRowId: values.rates[0]!.id,
-              title: "С подпиской Про",
-              ratePercent: 10.55,
-              bonusPercent: 0.3,
-              conditionTitle: "Подписка Про",
-              conditionText: "Надбавка 0,3 п.п. за подписку Про",
-              termDays: null,
-              amountFrom: null,
-              amountTo: null,
-              openingChannel: "any",
-              label: "Про",
-              sourceId: "S1",
-              sourceQuote: "Надбавка 0,3 п.п."
-            }
-          ]
-    };
-    verdict.cardPlan = plan;
-    await connection.database
-      .update(aiAuditorState)
-      .set({
-        data: { history: [run], depositConfigs: { [input.offerPublicId]: { lastResult: verdict } } }
-      })
-      .where(eq(aiAuditorState.key, "primary"));
-    return plan;
-  }
-  it("publishes rates, corrected text, title and subscription together once", async () => {
-    await prepareCard();
-    const before = await draft();
-    await service.applyChanges(input, request);
-    const after = await draft(),
-      values = after.values as ProductEditorValues;
-    expect(after.revision).toBe(before.revision + 2n);
-    expect(after.revision).toBe(after.publishedRevision);
-    expect(values.rates[0]).toMatchObject({
-      ratePercent: 10.25,
-      variantName: "Базовая",
-      descriptions: { base: "Новые деньги за 30 дней" }
-    });
-    expect(values.rates[1]).toMatchObject({ variantName: "С подпиской Про", ratePercent: 10.55 });
-    expect(values.rates[1]!.conditions!.at(-1)!.title).toBe("Подписка Про");
-    expect((await service.applyChanges(input, request)).alreadyApplied).toBe(true);
-    expect((await draft()).revision).toBe(after.revision);
-  });
-  it("blocks the whole plan for pending edits, with no partial rate publication", async () => {
-    await prepareCard();
+  it("rejects all former whole-card and condition mutations", async () => {
     const before = await draft(),
-      o = await offer();
-    await connection.database
-      .update(productEditorDrafts)
-      .set({ revision: before.revision + 1n })
-      .where(eq(productEditorDrafts.publicId, draftId));
-    await expect(service.applyChanges(input, request)).rejects.toThrow("неопубликованные");
-    expect((await offer()).currentPublishedVersionId).toBe(o.currentPublishedVersionId);
+      original = await offer();
+    await expect(service.applyChanges(input, request)).rejects.toThrow("отключено");
+    await expect(service.removeCondition(input, request)).rejects.toThrow("не может");
+    expect(await draft()).toEqual(before);
+    expect((await offer()).currentPublishedVersionId).toBe(original.currentPublishedVersionId);
   });
-  it("archives the product and its editor card, retaining published history and receipt", async () => {
-    await prepareCard(true);
-    const before = await offer();
-    await service.applyChanges(input, request);
-    const [p] = await connection.database
-      .select()
-      .from(depositProducts)
-      .where(eq(depositProducts.id, before.depositProductId));
-    expect(p!.status).toBe("archived");
-    expect(p!.archivedAt).not.toBeNull();
-    expect((await draft()).status).toBe("archived");
-    expect((await offer()).currentPublishedVersionId).toBe(before.currentPublishedVersionId);
-    expect((await service.applyChanges(input, request)).alreadyApplied).toBe(true);
-  });
+  it.each(["old_report", "uncertain", "text", "override"])(
+    "rejects unsafe %s applications and retains the reason",
+    async (kind) => {
+      const verdict = run.items[0]!.verdict;
+      if (kind === "old_report") delete verdict.scope;
+      if (kind === "uncertain") verdict.comparisons![0]!.confidence = "medium";
+      if (kind === "text") verdict.comparisons![0]!.unit = "text";
+      await connection.database
+        .update(aiAuditorState)
+        .set({
+          data: {
+            history: [run],
+            depositConfigs: { [input.offerPublicId]: { lastResult: verdict } }
+          }
+        })
+        .where(eq(aiAuditorState.key, "primary"));
+      const before = await draft(),
+        original = await offer();
+      await expect(
+        service.applyRate(kind === "override" ? { ...input, value: 99 } : input, request)
+      ).rejects.toThrow();
+      expect(await draft()).toEqual(before);
+      expect((await offer()).currentPublishedVersionId).toBe(original.currentPublishedVersionId);
+      const result = (await service.getStatus()).history[0]!.items[0]!.verdict.comparisons![0]!;
+      expect(result.application).toBeUndefined();
+      expect(result.applicationError).toBeTruthy();
+    }
+  );
   it.each([true, false])(
     "automatic completion respects current publishing rights: %s",
     async (granted) => {
-      await prepareCard();
       if (granted) {
         const [role] = await connection.database
           .insert(roles)
@@ -495,54 +451,18 @@ describe.skipIf(!enabled)("atomic application and publication of AI rates", () =
         mock.mockRestore();
       }
       const result = (await service.getStatus()).history.find((r) => r.id === run.id)!.items[0]!
-        .verdict.cardPlan!;
+        .verdict.comparisons![0]!;
       if (granted) {
         expect(result.application).toBeDefined();
         expect((await draft()).values).toMatchObject({
-          rates: [{ variantName: "Базовая" }, { variantName: "С подпиской Про" }]
+          rates: [{ variantName: "Базовая", ratePercent: comparison.after }]
         });
       } else {
         expect(result.application).toBeUndefined();
-        expect(result.applyError).toContain("пользователя");
+        expect(result.applicationError).toContain("пользователя");
       }
     }
   );
-  it("confirms only one new condition from an incomplete plan, without changing rates", async () => {
-    await prepareCard();
-    const verdict = run.items[0]!.verdict;
-    const change = {
-      id: randomUUID(),
-      type: "add_condition" as const,
-      rowId: null,
-      title: "Новое условие",
-      description: "Новые деньги за 30 дней",
-      label: "Новое условие",
-      sourceId: "S1",
-      sourceQuote: "Новые деньги за 30 дней"
-    };
-    verdict.cardPlan!.changes.push(change);
-    verdict.cardPlan!.autoEligible = false;
-    await connection.database
-      .update(aiAuditorState)
-      .set({
-        data: { history: [run], depositConfigs: { [input.offerPublicId]: { lastResult: verdict } } }
-      })
-      .where(eq(aiAuditorState.key, "primary"));
-    const before = (await draft()).values as ProductEditorValues;
-    const payload = { ...input, changeId: change.id };
-    await service.applyChanges(payload, request);
-    const after = (await draft()).values as ProductEditorValues;
-    expect(after.rates).toEqual(before.rates);
-    expect(after.conditions.items).toContainEqual({
-      id: change.id,
-      title: change.title,
-      description: change.description
-    });
-    expect((await service.applyChanges(payload, request)).alreadyApplied).toBe(true);
-    await expect(
-      service.applyChanges({ ...input, changeId: verdict.cardPlan!.changes[0]!.id }, request)
-    ).rejects.toThrow("условия из отчёта");
-  });
   it("rolls back the rate edit and receipt if publication fails", async () => {
     const before = await draft(),
       original = await offer();

@@ -25,7 +25,6 @@ function applySelectedVariant(
   const { searchParams } = new URL(request.url);
   const matchedRate = readRate(searchParams.get("matchedRate"));
   const matchedTermDays = readTerm(searchParams.get("matchedTermDays"));
-  const effectiveRate = readRate(searchParams.get("effectiveRate"));
 
   if (matchedRate === null || matchedTermDays === null) return deposit;
 
@@ -42,7 +41,7 @@ function applySelectedVariant(
     ...deposit,
     offer: {
       ...deposit.offer,
-      effectiveRate: selectedBand.effectiveRate ?? effectiveRate ?? deposit.offer.effectiveRate,
+      effectiveRate: selectedBand.effectiveRate,
       matchedRate: selectedBand.nominalRate,
       matchedTermDays
     }

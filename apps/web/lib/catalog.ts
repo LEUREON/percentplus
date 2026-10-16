@@ -16,6 +16,7 @@ import { cache } from "react";
 const apiBaseUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
 
 export interface DepositFilters {
+  accrualBalance?: "" | "daily" | "minimum_monthly" | "principal";
   premium?: boolean;
   salary?: boolean;
   pension?: boolean;
@@ -48,6 +49,7 @@ export async function getDeposits(
     sort: filters.sort
   });
   if (filters.currency) query.set("currency", filters.currency);
+  if (filters.accrualBalance) query.set("accrualBalance", filters.accrualBalance);
   if (/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(filters.amount)) {
     query.set("amount", filters.amount);
   }

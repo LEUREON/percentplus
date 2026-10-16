@@ -1,97 +1,13 @@
 import type { MetadataRoute } from "next";
 import type {
-  CursorPage,
   PublicBankDirectoryItem,
   PublicDepositOfferListItem
 } from "@bank-scanner/contracts/catalog";
 
-import { getPublicSiteSettings, publicApiBaseUrl } from "../lib/site-settings";
+import { fetchCompletePublicCatalog } from "../lib/public-catalog";
+import { getPublicSiteSettings } from "../lib/site-settings";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Fetches all published deposits across all currencies using cursor pagination.
- * Ensures no offers are omitted regardless of database size.
- */
-async function fetchAllDeposits(baseUrl: string): Promise<PublicDepositOfferListItem[]> {
-  const items: PublicDepositOfferListItem[] = [];
-  const visited = new Set<string>();
-  let cursor: string | null = null;
-  let pageCount = 0;
-  const maxPages = 50; // Guard up to 5,000 deposits
-
-  try {
-    do {
-      const url = new URL(`${baseUrl}/deposits`);
-      url.searchParams.set("limit", "100");
-      url.searchParams.set("sort", "rate_desc");
-      if (cursor) url.searchParams.set("cursor", cursor);
-
-      const response = await fetch(url.toString(), {
-        cache: "no-store",
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!response.ok) break;
-
-      const page = (await response.json()) as CursorPage<PublicDepositOfferListItem>;
-      if (!page?.items?.length) break;
-      items.push(...page.items);
-
-      pageCount++;
-      if (pageCount >= maxPages) break;
-      if (!page.pageInfo?.hasNextPage || !page.pageInfo?.nextCursor) break;
-      if (visited.has(page.pageInfo.nextCursor)) break;
-
-      visited.add(page.pageInfo.nextCursor);
-      cursor = page.pageInfo.nextCursor;
-    } while (true);
-  } catch {
-    // If an error occurs midway, return whatever items were gathered
-  }
-
-  return items;
-}
-
-/**
- * Fetches all active banks using cursor pagination.
- */
-async function fetchAllBanks(baseUrl: string): Promise<PublicBankDirectoryItem[]> {
-  const items: PublicBankDirectoryItem[] = [];
-  const visited = new Set<string>();
-  let cursor: string | null = null;
-  let pageCount = 0;
-  const maxPages = 50; // Guard up to 5,000 banks
-
-  try {
-    do {
-      const url = new URL(`${baseUrl}/banks`);
-      url.searchParams.set("limit", "100");
-      if (cursor) url.searchParams.set("cursor", cursor);
-
-      const response = await fetch(url.toString(), {
-        cache: "no-store",
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!response.ok) break;
-
-      const page = (await response.json()) as CursorPage<PublicBankDirectoryItem>;
-      if (!page?.items?.length) break;
-      items.push(...page.items);
-
-      pageCount++;
-      if (pageCount >= maxPages) break;
-      if (!page.pageInfo?.hasNextPage || !page.pageInfo?.nextCursor) break;
-      if (visited.has(page.pageInfo.nextCursor)) break;
-
-      visited.add(page.pageInfo.nextCursor);
-      cursor = page.pageInfo.nextCursor;
-    } while (true);
-  } catch {
-    // If an error occurs midway, return whatever items were gathered
-  }
-
-  return items;
-}
 
 function parseValidDate(dateString: string | undefined | null, fallback: Date): Date {
   if (!dateString) return fallback;
@@ -100,16 +16,13 @@ function parseValidDate(dateString: string | undefined | null, fallback: Date): 
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const apiBase = publicApiBaseUrl();
-
   const [settingsResult, banksResult, depositsResult] = await Promise.allSettled([
     getPublicSiteSettings(),
-    fetchAllBanks(apiBase),
-    fetchAllDeposits(apiBase)
+    fetchCompletePublicCatalog<PublicBankDirectoryItem>("/banks"),
+    fetchCompletePublicCatalog<PublicDepositOfferListItem>("/deposits")
   ]);
 
-  const settings =
-    settingsResult.status === "fulfilled" ? settingsResult.value : null;
+  const settings = settingsResult.status === "fulfilled" ? settingsResult.value : null;
 
   // If search indexing is disabled globally, return empty sitemap to prevent crawling
   if (settings && !settings.seo.indexSite) {
@@ -141,21 +54,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
       const pageUrl = new URL(page.path, `${base}/`).toString();
       const priority =
-        page.path === "/deposits" ? 1.0 :
-        page.path === "/rates" ? 0.9 :
-        page.path === "/banks" ? 0.9 :
-        page.path === "/consultation" ? 0.75 : 0.8;
+        page.path === "/deposits"
+          ? 1.0
+          : page.path === "/rates"
+            ? 0.9
+            : page.path === "/banks"
+              ? 0.9
+              : page.path === "/consultation"
+                ? 0.75
+                : 0.8;
 
       const changeFrequency =
-        page.path === "/rates" ? ("hourly" as const) :
-        page.path === "/deposits" ? ("daily" as const) :
-        page.path === "/banks" ? ("daily" as const) :
-        ("weekly" as const);
+        page.path === "/rates"
+          ? ("hourly" as const)
+          : page.path === "/deposits"
+            ? ("daily" as const)
+            : page.path === "/banks"
+              ? ("daily" as const)
+              : ("weekly" as const);
 
       const lastModified =
-        page.path === "/deposits" ? latestDepositDate :
-        page.path === "/rates" ? new Date() :
-        updatedAt;
+        page.path === "/deposits"
+          ? latestDepositDate
+          : page.path === "/rates"
+            ? new Date()
+            : updatedAt;
 
       add({
         url: pageUrl,
@@ -167,7 +90,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // 3. Consultation intake landings (if consultation is active)
-  if (settings?.features?.consultationEnabled !== false && !settings?.seo.pages.consultation?.noIndex) {
+  if (
+    settings?.features?.consultationEnabled !== false &&
+    !settings?.seo.pages.consultation?.noIndex
+  ) {
     add({
       url: `${base}/financial-consultation`,
       changeFrequency: "weekly",

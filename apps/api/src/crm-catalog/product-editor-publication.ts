@@ -1,15 +1,23 @@
 import { BadRequestException } from "@nestjs/common";
 import type { ProductEditorValues, ProductRateRow } from "@bank-scanner/contracts/product-editor";
-import { productActionUrl, productRateKind } from "@bank-scanner/contracts/product-editor";
+import { calendarPaymentRow, productActionUrl, productRateKind } from "@bank-scanner/contracts/product-editor";
 import {
   headlineRate,
   minimumOpeningAmount,
   rateDurationMode,
   rowTitle,
   editorCalculation,
+  rateInterestPayment,
+  rateAccrualRules,
   earlyClosureText
 } from "@bank-scanner/contracts/product-editor-public";
 export function publicationData(v: ProductEditorValues) {
+  v = {
+    ...v,
+    rates: v.rates.map((row) =>
+      calendarPaymentRow(row, v.productType === "deposit", v.interestPayment.frequency)
+    )
+  };
   const errors: string[] = [];
   if (!v.bankPublicId) errors.push("Выберите банк.");
   if (!v.name.trim()) errors.push("Укажите название продукта.");
@@ -20,9 +28,7 @@ export function publicationData(v: ProductEditorValues) {
   )
     errors.push("Укажите минимальную сумму для каждого способа открытия.");
   if (
-    !v.interestPayment.frequency ||
     !v.interestPayment.destination ||
-    (v.interestPayment.frequency === "custom" && !v.interestPayment.frequencyDescription.trim()) ||
     (v.interestPayment.destination === "custom" && !v.interestPayment.destinationDescription.trim())
   )
     errors.push("Укажите выплату и зачисление процентов.");
@@ -45,7 +51,9 @@ export function publicationData(v: ProductEditorValues) {
       const url = (c.buttonUrl ?? c.actionUrl ?? "").trim();
       const label = (c.buttonLabel ?? c.actionLabel ?? "").trim();
       if ((url || label) && (!label || !productActionUrl(url))) {
-        errors.push(`Заполните текст и корректную ссылку кнопки в условии «${c.title.trim() || "без названия"}».`);
+        errors.push(
+          `Заполните текст и корректную ссылку кнопки в условии «${c.title.trim() || "без названия"}».`
+        );
       }
     }
   }
@@ -58,6 +66,14 @@ export function publicationData(v: ProductEditorValues) {
   if (!v.rates.length) errors.push("Добавьте ставку.");
   const bands = v.rates.map((r, i) => {
     const prefix = `Ставка ${i + 1}: `;
+    const payment = rateInterestPayment(v, r);
+    if (rateAccrualRules(v, r).balance === "principal" && payment.frequency !== "at_maturity")
+      errors.push(prefix + "для варианта «В конце срока» выберите выплату в конце срока.");
+    if (
+      !payment.frequency ||
+      (payment.frequency === "custom" && !payment.frequencyDescription.trim())
+    )
+      errors.push(prefix + "укажите периодичность выплаты процентов.");
     if (!rowTitle(r).trim()) errors.push(prefix + "укажите название.");
     if (
       v.productType === "deposit" &&
@@ -162,9 +178,11 @@ export function publicationData(v: ProductEditorValues) {
         ? null
         : String(Math.max(...bands.map((b) => Number(b.amountTo)))),
       minAmountOffline: v.openingChannel === "online" ? null : String(v.minAmountBranch),
-      interestPaymentFrequency: ["daily", "custom"].includes(v.interestPayment.frequency)
+      interestPaymentFrequency: ["daily", "custom", "calendar_monthly"].includes(
+        rateInterestPayment(v, v.rates[0]!).frequency
+      )
         ? "monthly"
-        : v.interestPayment.frequency,
+        : rateInterestPayment(v, v.rates[0]!).frequency,
       capitalizationAvailable: v.rates.some((r) => r.includeCapitalization),
       includeCapitalizationInRate: v.rates.some((r) => r.includeCapitalization),
       showEffectiveRate: true,

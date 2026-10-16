@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+
 import { useState } from "react";
 
 import { SiteSelect } from "./site-select";
@@ -22,10 +24,6 @@ const currencyOptions = [
   { label: "₣ Швейцарский франк", value: "CHF" }
 ] as const;
 
-function formatAmount(value: number): string {
-  return new Intl.NumberFormat("ru-RU").format(value);
-}
-
 export function DepositCurrencyFields({
   amount,
   currency
@@ -35,24 +33,18 @@ export function DepositCurrencyFields({
 }) {
   const [selectedCurrency, setSelectedCurrency] = useState(currency);
   const [amountValue, setAmountValue] = useState(() => Number(amount) || 500_000);
-  const [amountInput, setAmountInput] = useState(() => formatAmount(Number(amount) || 500_000));
 
   return (
     <>
       <label className="catalog-filter-control catalog-top-filter__amount">
         <span>Сумма размещения</span>
         <span className="catalog-filter-input">
-          <input name="amount" type="hidden" value={amountValue} />
-          <input
+          <MoneyInput
+            name="amount"
             aria-label="Сумма размещения"
             inputMode="numeric"
-            onChange={(e) => {
-              const raw = e.target.value.replace(/\D/g, "");
-              setAmountInput(raw.length > 0 ? formatAmount(Number(raw)) : "");
-              setAmountValue(Number(raw) || 0);
-            }}
-            type="text"
-            value={amountInput}
+            onValueChange={(raw) => setAmountValue(Number(raw))}
+            value={amountValue || ""}
           />
           <i>{currencySymbols[selectedCurrency]}</i>
         </span>

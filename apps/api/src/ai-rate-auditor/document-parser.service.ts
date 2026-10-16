@@ -5,13 +5,14 @@ import ExcelJS from "exceljs";
 import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 import { load } from "cheerio";
-import type { AiAuditSource } from "@bank-scanner/contracts/ai-rate-auditor";
+import type { AiAuditDiagnostics, AiAuditSource } from "@bank-scanner/contracts/ai-rate-auditor";
 import {
   discoverLinks,
   promptUrls,
   removeSiteNavigation,
   sourceLinkScore
 } from "./source-discovery.js";
+import { AuditRequestError } from "./audit-request-error.js";
 import { safeHttp } from "./safe-http.js";
 
 export interface ParsedDocumentResult {
@@ -28,6 +29,17 @@ export interface ParsedDocumentResult {
   sources?: AiAuditSource[];
   documents?: Array<{ id: string; document: ParsedDocumentResult }>;
   incomplete?: boolean;
+}
+export const SOURCE_REQUEST_TIMEOUT_MS = 40000;
+export const SOURCE_COLLECTION_TIMEOUT_MS = 120000;
+export class SourceCollectionError extends Error {
+  constructor(
+    message: string,
+    readonly sources: AiAuditSource[],
+    readonly diagnostics: AiAuditDiagnostics
+  ) {
+    super(message);
+  }
 }
 const MAX_BYTES = 10_485_760;
 const MAX_TEXT = 2_000_000;
@@ -74,12 +86,26 @@ function unzip(buffer: Buffer) {
 }
 @Injectable()
 export class DocumentParserService {
-  async parseFromUrl(url: string): Promise<ParsedDocumentResult> {
+  async parseFromUrl(
+    url: string,
+    timeoutMs = SOURCE_REQUEST_TIMEOUT_MS
+  ): Promise<ParsedDocumentResult> {
     const response = await safeHttp(url, {
-      headers: { "User-Agent": "ProcentPlus-Auditor/1.0", Accept: "*/*" }
+      headers: { "User-Agent": "ProcentPlus-Auditor/1.0", Accept: "*/*" },
+      timeoutMs
     });
-    if (response.status < 200 || response.status >= 300)
-      throw new Error(`Источник вернул HTTP ${response.status}`);
+    if (response.status < 200 || response.status >= 300) {
+      const explanation =
+        response.status === 403
+          ? ". Сервер запретил доступ к странице для этого запроса. Используйте доступную официальную ссылку на тариф или загрузите документ вручную."
+          : response.status === 429
+            ? ". Сервер ограничил частоту запросов. Повторите проверку позже."
+            : "";
+      throw new AuditRequestError(`Источник вернул HTTP ${response.status}${explanation}`, {
+        code: `HTTP_${response.status}`,
+        networkPhase: "headers"
+      });
+    }
     const parsed = await this.parseFromBuffer(
       response.buffer,
       response.headers.get("content-type") ?? "",
@@ -95,6 +121,9 @@ export class DocumentParserService {
     prompt: string,
     productName: string
   ): Promise<ParsedDocumentResult> {
+    const startedAt = Date.now();
+    const deadline = startedAt + SOURCE_COLLECTION_TIMEOUT_MS;
+    let failureDetails: AiAuditDiagnostics = { stage: "sources" };
     const roots = [...new Set([url, ...promptUrls(prompt)].filter(Boolean))];
     if (!roots.length) throw new Error("Укажите URL страницы банка или ссылку в промпте");
     if (roots.length > 4) throw new Error("Укажите не более четырёх исходных ссылок на один вклад");
@@ -106,19 +135,37 @@ export class DocumentParserService {
     let incomplete = false,
       bytes = 0;
     while (queue.length && sources.length < 8) {
+      if (Date.now() >= deadline) {
+        incomplete = true;
+        warnings.push(
+          "Истекло общее время загрузки источников (120 с). Часть документов не прочитана; применение изменений заблокировано."
+        );
+        break;
+      }
       const next = queue.shift()!;
       if (seen.has(next.url)) continue;
       seen.add(next.url);
       const id = `S${sources.length + 1}`;
+      const sourceStartedAt = Date.now();
       try {
-        const document = await this.parseFromUrl(next.url);
+        const document = await this.parseFromUrl(
+          next.url,
+          Math.min(SOURCE_REQUEST_TIMEOUT_MS, deadline - Date.now())
+        );
+        if (Date.now() >= deadline) {
+          incomplete = true;
+          warnings.push(
+            "Истекло общее время загрузки и чтения источников (120 с). Применение изменений заблокировано."
+          );
+        }
         bytes += document.rawBytesSize;
         if (bytes > 25_000_000) throw new Error("Суммарный размер источников превышает 25 МБ");
         sources.push({
           id,
           url: document.sourceUrl ?? next.url,
           title: next.title,
-          status: "loaded"
+          status: "loaded",
+          durationMs: Date.now() - sourceStartedAt
         });
         documents.push({ id, document });
         warnings.push(...(document.warnings ?? []));
@@ -138,6 +185,12 @@ export class DocumentParserService {
             .sort((a, b) => b.score - a.score);
           for (const link of links) {
             if (seen.has(link.url) || queue.some((q) => q.url === link.url)) continue;
+            if (link.score <= 0 && !roots.includes(link.url)) {
+              warnings.push(
+                `Общий справочный документ пропущен: ${link.title}. Для проверки этого документа укажите его ссылку явно.`
+              );
+              continue;
+            }
             const host = new URL(document.sourceUrl ?? next.url).hostname.replace(/^www\./, "");
             const targetHost = new URL(link.url).hostname.replace(/^www\./, "");
             if (
@@ -161,17 +214,35 @@ export class DocumentParserService {
       } catch (error) {
         incomplete = true;
         const message = error instanceof Error ? error.message : "Ошибка загрузки";
-        sources.push({ id, url: next.url, title: next.title, status: "failed", error: message });
+        const diagnostics: AiAuditDiagnostics = {
+          stage: "sources",
+          ...(error instanceof AuditRequestError ? error.details : {})
+        };
+        if (!sources.length) failureDetails = diagnostics;
+        sources.push({
+          id,
+          url: next.url,
+          title: next.title,
+          status: "failed",
+          error: message,
+          diagnostics,
+          durationMs: Date.now() - sourceStartedAt
+        });
         warnings.push(`${next.title}: ${message}`);
       }
     }
-    if (queue.length) {
+    if (queue.length && sources.length >= 8) {
       incomplete = true;
       warnings.push(
         "Достигнут лимит 8 источников. Укажите более точную страницу или прямые ссылки на тарифы."
       );
     }
-    if (!documents.length) throw new Error(sources[0]?.error ?? "Источники недоступны");
+    if (!documents.length)
+      throw new SourceCollectionError(
+        `Загрузка источников: ${sources[0]?.error ?? "Источники недоступны"}`,
+        sources,
+        failureDetails
+      );
     const text = documents
       .map(
         ({ id, document }) =>

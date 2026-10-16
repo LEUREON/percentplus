@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { hashOpaqueToken } from "./auth-crypto.js";
 import { CsrfGuard } from "./csrf.guard.js";
 
-function createMockContext(headers: Record<string, string | undefined>, sessionHash?: string): ExecutionContext {
+function createMockContext(
+  headers: Record<string, string | undefined>,
+  sessionHash?: string
+): ExecutionContext {
   const request = {
     headers,
     crmAuth: sessionHash !== undefined ? { csrfTokenHash: sessionHash } : undefined
@@ -147,5 +150,31 @@ describe("CsrfGuard", () => {
       validHash
     );
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  });
+
+  it.each([
+    [{ origin: "https://other.example", "x-csrf-token": token }, validHash, "CSRF_ORIGIN_MISMATCH"],
+    [{ origin: "http://localhost:3001" }, validHash, "CSRF_TOKEN_MISSING"],
+    [{ origin: "http://localhost:3001", "x-csrf-token": token }, undefined, "CSRF_SESSION_MISSING"],
+    [
+      { origin: "http://localhost:3001", "x-csrf-token": "stale-tab-token" },
+      validHash,
+      "CSRF_TOKEN_MISMATCH"
+    ]
+  ])("returns a specific safe diagnostic for rejected requests", (headers, hash, code) => {
+    const guard = createGuard();
+    try {
+      guard.canActivate(
+        createMockContext(headers as Record<string, string>, hash as string | undefined)
+      );
+      expect.fail("must reject invalid CSRF");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect((error as ForbiddenException).getResponse()).toMatchObject({
+        code,
+        message: expect.any(String)
+      });
+      expect(JSON.stringify((error as ForbiddenException).getResponse())).not.toContain(token);
+    }
   });
 });

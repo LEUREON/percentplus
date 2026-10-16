@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   constantTimeHashEquals,
+  csrfCookie,
+  expiredAuthCookies,
   generateOpaqueToken,
   hashOpaqueToken,
   readCookie,
@@ -31,5 +33,16 @@ describe("CRM session primitives", () => {
     expect(sessionCookie("token", 3_600, true)).toBe(
       "bank_scanner_session=token; Path=/api/v1/crm; HttpOnly; SameSite=Strict; Max-Age=3600; Secure"
     );
+  });
+
+  it("pairs a readable CSRF cookie with the HTTP-only session and clears both on logout", () => {
+    expect(csrfCookie("csrf-token", 3600, true)).toBe(
+      "bank_scanner_crm_csrf=csrf-token; Path=/; SameSite=Strict; Max-Age=3600; Secure"
+    );
+    expect(csrfCookie("csrf-token", 3600, false)).not.toContain("Secure");
+    expect(expiredAuthCookies(true)).toEqual([
+      "bank_scanner_session=; Path=/api/v1/crm; HttpOnly; SameSite=Strict; Max-Age=0; Secure",
+      "bank_scanner_crm_csrf=; Path=/; SameSite=Strict; Max-Age=0; Secure"
+    ]);
   });
 });

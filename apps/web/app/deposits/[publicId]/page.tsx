@@ -12,6 +12,7 @@ import { FavoriteButton } from "../../components/favorite-button";
 import { SiteFooter } from "../../components/site-footer";
 import { SiteHeader } from "../../components/site-header";
 import { PublishedDepositInformation } from "../../components/published-deposit";
+import { depositStructuredData } from "../../../lib/deposit-structured-data";
 import { getDeposit } from "../../../lib/catalog";
 import { formatCurrency } from "../../../lib/currency";
 import { getPublicSiteSettings } from "../../../lib/site-settings";
@@ -88,6 +89,7 @@ function payoutLabel(value: string): string {
       annually: "Ежегодно",
       at_maturity: "В конце срока",
       monthly: "Ежемесячно",
+      calendar_monthly: "За календарный месяц",
       quarterly: "Ежеквартально",
       upfront: "В начале срока"
     }[value] ?? value
@@ -150,10 +152,17 @@ export default async function DepositPage({ params }: DepositPageProps) {
   ]);
   if (deposit === null) notFound();
 
+  const structuredData = depositStructuredData(deposit, siteSettings.seo.siteUrl);
   const details = deposit.offer.details;
   if (deposit.offer.editorValues)
     return (
       <>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c")
+          }}
+        />
         <SiteHeader />
         <main className="deposit-product-page">
           <div className="deposit-product-shell">
@@ -190,27 +199,6 @@ export default async function DepositPage({ params }: DepositPageProps) {
     deposit.product.seoDescription ??
     deposit.product.description ??
     "Сравните тарифы по срокам и сумме и проверьте все условия перед оформлением.";
-  const siteUrl = siteSettings.seo.siteUrl.replace(/\/$/, "");
-  const depositUrl = `${siteUrl}/deposits/${encodeURIComponent(deposit.publicId)}`;
-  const structuredData = {
-    "@context": "https://schema.org",
-    "@type": "FinancialProduct",
-    annualPercentageRate: Number(deposit.offer.matchedRate),
-    brand: {
-      "@type": "Brand",
-      name: deposit.bank.name
-    },
-    category: productLabel,
-    description: summary,
-    interestRate: Number(deposit.offer.matchedRate),
-    name: deposit.product.name,
-    provider: {
-      "@type": "BankOrCreditUnion",
-      name: deposit.bank.name,
-      url: `${siteUrl}/banks/${encodeURIComponent(deposit.bank.slug)}`
-    },
-    url: depositUrl
-  };
 
   return (
     <>

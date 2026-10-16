@@ -4,6 +4,23 @@ import { DEFAULT_SETTINGS } from "./ai-rate-auditor.service.js";
 import { validateSettings } from "./ai-rate-auditor.input.js";
 const base = { ...DEFAULT_SETTINGS.schedule, enabled: true };
 describe("schedule", () => {
+  it("runs Monday, Wednesday and Saturday only, including Moscow day boundaries", () => {
+    const schedule = { ...base, frequency: "weekly" as const, daysOfWeek: [1, 3, 6] };
+    for (const day of [5, 7, 10])
+      expect(
+        dueScheduleKey(schedule, new Date(`2026-10-${String(day).padStart(2, "0")}T01:00:00Z`))
+      ).not.toBeNull();
+    for (const day of [6, 8, 9, 11])
+      expect(
+        dueScheduleKey(schedule, new Date(`2026-10-${String(day).padStart(2, "0")}T01:00:00Z`))
+      ).toBeNull();
+    expect(nextScheduleTime(schedule, new Date("2026-10-07T02:00:00Z"))?.toISOString()).toBe(
+      "2026-10-10T01:00:00.000Z"
+    );
+    expect(dueScheduleKey(schedule, new Date("2026-10-09T21:00:00Z"))).toBeNull();
+    expect(dueScheduleKey(schedule, new Date("2026-10-10T20:59:59Z"))).toBe("2026-10-10");
+    expect(dueScheduleKey(schedule, new Date("2026-10-10T21:00:00Z"))).toBeNull();
+  });
   it("uses Moscow independently of server timezone and catches up within the day", () => {
     expect(dueScheduleKey(base, new Date("2026-10-05T00:59:00Z"))).toBeNull();
     expect(dueScheduleKey(base, new Date("2026-10-05T01:20:00Z"))).toBe("2026-10-05");

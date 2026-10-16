@@ -35,6 +35,18 @@ export interface PublicBankDetails extends PublicBankSummary {
 }
 
 export interface PublicRateBand {
+  /** Resolved accrual rules for this variant, including legacy product defaults. */
+  accrualRules?: import("./product-editor.js").ProductAccrualRules;
+  interestPayment?: Pick<
+    import("./product-editor.js").ProductInterestPayment,
+    "frequency" | "frequencyDescription"
+  >;
+  /** Conditions apply only to this rate band; an empty array means no extra conditions. */
+  conditions?: DepositOfferCondition[];
+  variantName?: string;
+  /** Editorial group heading; this is not a rate condition. */
+  sectionTitle?: string;
+
   amountFrom: string;
   amountTo: string | null;
   conditionGroup: string | null;
@@ -130,6 +142,9 @@ export interface PublicDepositOfferListItem {
     editorRateIds?: string[];
     editorChannel?: "any" | "online" | "branch";
     editorTermDays?: number;
+    matchedRateId?: string;
+    /** Total return for the selected term, in percent; not an annual rate. */
+    termReturnPercent?: string | null;
     terms?: import("./deposit-terms.js").DepositTerms;
     productLinks?: { label: string; url: string; isPrimary?: boolean; showOnCard?: boolean }[];
     audiences: { pension: boolean; premium: boolean; salary: boolean };
@@ -221,6 +236,7 @@ export interface PublicDepositProductDetails {
 }
 
 export interface PublicDepositListQuery {
+  accrualBalance?: "daily" | "minimum_monthly" | "principal";
   amount?: string;
   autoRenewal?: boolean;
   bankSlugs?: string[];
@@ -251,7 +267,7 @@ export interface PublicDepositListQuery {
 export type DepositProductType = "deposit" | "savings_account";
 export type DepositEarlyTerminationRule = "custom" | "demand_rate" | "preferential";
 export type DepositInterestPaymentFrequency =
-  "annually" | "at_maturity" | "monthly" | "quarterly" | "upfront";
+  "annually" | "at_maturity" | "daily" | "monthly" | "calendar_monthly" | "quarterly" | "upfront";
 export type DepositSort = "amount_asc" | "income_desc" | "rate_asc" | "rate_desc" | "term_asc";
 
 export type InvestmentProductType =

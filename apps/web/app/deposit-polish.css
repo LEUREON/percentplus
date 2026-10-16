@@ -515,7 +515,8 @@
   padding: 3px 8px;
   border-radius: var(--radius-2, 8px);
   background: color-mix(in srgb, var(--color-warning-surface, #fff7e8) 80%, white);
-  border: 1px solid color-mix(in srgb, var(--color-warning, #c56b00) 22%, var(--color-border-subtle));
+  border: 1px solid
+    color-mix(in srgb, var(--color-warning, #c56b00) 22%, var(--color-border-subtle));
   color: var(--color-warning-text, #a65b13);
   font-family: var(--font-family-interface, inherit);
   font-size: 11px;
@@ -533,7 +534,8 @@
   padding: 3px 8px;
   border-radius: var(--radius-2, 8px);
   background: color-mix(in srgb, var(--preview-tint, #e6f4e8) 60%, white);
-  border: 1px solid color-mix(in srgb, var(--color-action-primary, #15803d) 22%, var(--color-border-subtle));
+  border: 1px solid
+    color-mix(in srgb, var(--color-action-primary, #15803d) 22%, var(--color-border-subtle));
   color: var(--color-action-primary, #15803d);
   font-family: var(--font-family-interface, inherit);
   font-size: 11px;
@@ -559,7 +561,11 @@
   --preview-tint: var(--color-ref-premium-tint);
   --color-control-selected-border: var(--color-ref-premium-action);
   --color-control-selected-surface: var(--color-ref-premium-tint);
-  --color-control-hover-border: color-mix(in srgb, var(--color-ref-premium-action) 30%, var(--color-border-default));
+  --color-control-hover-border: color-mix(
+    in srgb,
+    var(--color-ref-premium-action) 30%,
+    var(--color-border-default)
+  );
   --color-control-hover-surface: color-mix(in srgb, var(--color-ref-premium-tint) 28%, white);
   --color-brand-primary: var(--color-ref-premium-action);
   --color-action-fill: var(--color-ref-premium-action);
@@ -579,4 +585,14 @@
 }
 .deposit-details-summary {
   background: color-mix(in srgb, var(--preview-tint) 32%, white);
+}
+
+.deposit-condition-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }

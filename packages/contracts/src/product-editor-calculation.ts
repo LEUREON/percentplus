@@ -1,9 +1,9 @@
-import { productRateKind } from "./product-editor.js";
-import type { ProductAccrualRules, ProductRatePeriod, ProductRateRow } from "./product-editor.js";
+import { calendarPaymentRow, productRateKind } from "./product-editor.js";
+import type { ProductAccrualRules, ProductInterestPayment, ProductRatePeriod, ProductRateRow } from "./product-editor.js";
 import {
   addMonths,
   currentOpeningDate,
-  introductoryHorizon,
+  calculationHorizon,
   parseOpeningDate,
   periodEnd,
   periodRateReturn
@@ -16,9 +16,12 @@ export function tableYield(
   rows: ProductRateRow[],
   isDeposit: boolean,
   rules: ProductAccrualRules,
-  openingDate = row.openingDate || currentOpeningDate()
+  openingDate = row.openingDate || currentOpeningDate(),
+  fallbackFrequency?: ProductInterestPayment["frequency"]
 ): { value: number | null; error: string; days: number | null; approximate?: boolean } {
-  const horizon = introductoryHorizon(row, isDeposit, openingDate, rules);
+  row = calendarPaymentRow(row, isDeposit);
+  rules = row.accrualRules ?? rules;
+  const horizon = calculationHorizon(row, isDeposit, openingDate, rules, fallbackFrequency);
   const days =
     horizon?.days ??
     (isDeposit && row.termMode === "exact" ? row.termFromDays : row.calculationDays);

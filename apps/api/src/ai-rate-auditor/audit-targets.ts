@@ -1,6 +1,14 @@
 import type { AiAuditTarget } from "@bank-scanner/contracts/ai-rate-auditor";
-import { productRateKind } from "@bank-scanner/contracts/product-editor";
-import { rateDurationMode } from "@bank-scanner/contracts/product-editor-public";
+import {
+  calendarPaymentRow,
+  productRateKind,
+  rateSectionTitles
+} from "@bank-scanner/contracts/product-editor";
+import {
+  rateDurationMode,
+  rateAccrualRules,
+  rateInterestPayment
+} from "@bank-scanner/contracts/product-editor-public";
 import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor";
 
 // Published editor data contains named variants and bonus rules that the headline rate loses.
@@ -9,7 +17,15 @@ export function buildAuditTargets(
   extra: unknown,
   specialConditions?: string | null
 ): AiAuditTarget[] {
-  const values = (extra as { editorValues?: ProductEditorValues } | null)?.editorValues;
+  const saved = (extra as { editorValues?: ProductEditorValues } | null)?.editorValues;
+  const values = saved
+    ? {
+        ...saved,
+        rates: (saved.rates ?? []).map((row) =>
+          calendarPaymentRow(row, saved.productType === "deposit", saved.interestPayment?.frequency)
+        )
+      }
+    : undefined;
   const targets: AiAuditTarget[] = [];
   const number = (value: unknown) =>
     value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
@@ -32,6 +48,7 @@ export function buildAuditTargets(
       targets.push({ id, label, before, unit: "text", kind: "conditions", context });
   };
   if (values?.rates?.length) {
+    const sections = rateSectionTitles(values.rates);
     for (const row of values.rates) {
       const label =
         row.variantName ||
@@ -39,7 +56,16 @@ export function buildAuditTargets(
         row.titles?.[row.rateKind] ||
         (row.rateKind === "base" ? "Базовая ставка" : "Условная ставка");
       const context = {
+        ...(sections.get(row.id) ? { editorialSection: sections.get(row.id) } : {}),
         currency: values.currencyCode,
+        productType: values.productType,
+        accrualRules: rateAccrualRules(values, row),
+        interestPayment: {
+          frequency: rateInterestPayment(values, row).frequency,
+          frequencyDescription: rateInterestPayment(values, row).frequencyDescription
+        },
+        capitalization: row.includeCapitalization ? row.capitalizationFrequency : null,
+        commonConditions: values.conditions?.enabled ? values.conditions.items : [],
         amountFrom: row.amountEnabled === false ? null : row.amountFrom,
         amountTo: row.amountEnabled === false ? null : row.amountTo,
         termFromDays: values.productType === "savings_account" ? null : row.termFromDays,
@@ -56,7 +82,9 @@ export function buildAuditTargets(
         rateKind: row.rateKind,
         durationMode: row.durationMode,
         conditions: row.conditions,
-        description: row.descriptions?.[row.rateKind]
+        description: row.customRateDescription || row.descriptions?.[row.rateKind],
+        parameters: (row.parameters ?? []).filter((parameter) => parameter.affectsReturn),
+        cbrOffset: row.durationMode === "cbr" ? row.cbrOffset : undefined
       };
       const mode = rateDurationMode(row);
       const base = productRateKind(row) === "base";
@@ -70,13 +98,25 @@ export function buildAuditTargets(
           { ...context, ...tier },
           base
         );
-      for (const period of mode === "periods" || mode === "intro" ? (row.periods ?? []) : []) {
+      for (const [periodIndex, period] of (mode === "periods" || mode === "intro"
+        ? (row.periods ?? [])
+        : []
+      ).entries()) {
         if (!period.rateSource || period.rateSource === "fixed")
           rate(
             `period:${row.id}:${period.id}`,
             `${label} · период`,
             period.ratePercent,
-            { ...context, ...period },
+            {
+              ...context,
+              ...period,
+              periodPosition: periodIndex + 1,
+              precedingPeriods: (row.periods ?? []).slice(0, periodIndex).map((previous) => ({
+                unit: previous.unit,
+                duration: previous.duration,
+                countStartMonth: previous.countStartMonth
+              }))
+            },
             base
           );
         else

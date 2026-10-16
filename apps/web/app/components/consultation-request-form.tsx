@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import type {
@@ -10,7 +12,6 @@ import type {
 
 import { PublicApiError, publicApiRequest } from "../../lib/customer-api";
 import { safeRandomUUID } from "../../lib/safe-uuid";
-import { CheckIcon } from "./check-icon";
 import { SiteSelect } from "./site-select";
 import { SystemIcon } from "./system-icon";
 import { Button } from "./ui/button";
@@ -102,7 +103,8 @@ function optionalValue(data: FormData, key: string): string | undefined {
 
 function errorMessage(reason: unknown): string {
   if (reason instanceof PublicApiError) {
-    if (reason.status === 429) return "Вы отправили слишком много заявок, повторно можно будет отправить через 10 минут.";
+    if (reason.status === 429)
+      return "Вы отправили слишком много заявок, повторно можно будет отправить через 10 минут.";
     if (reason.status === 503) return "Приём заявок временно недоступен.";
   }
   return reason instanceof Error ? reason.message : "Не удалось отправить заявку.";
@@ -113,8 +115,7 @@ function formatPhoneInput(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 0) return "";
   // Normalise: leading 8 → 7, strip leading 7 if present
-  const core =
-    digits.startsWith("8") || digits.startsWith("7") ? digits.slice(1) : digits;
+  const core = digits.startsWith("8") || digits.startsWith("7") ? digits.slice(1) : digits;
   const d = core.slice(0, 10);
   let result = "+7";
   if (d.length > 0) result += ` (${d.slice(0, 3)}`;
@@ -127,8 +128,7 @@ function formatPhoneInput(raw: string): string {
 export function ConsultationRequestForm({
   consentVersion,
   enabled,
-  kind,
-  operatorName
+  kind
 }: {
   consentVersion: string;
   enabled: boolean;
@@ -137,7 +137,7 @@ export function ConsultationRequestForm({
 }) {
   const options = topicOptions[kind];
   const hasFinancialParameters = kind !== "legal";
-  const requiresQuestion = kind !== "financial_selection";
+  const [desiredAmount, setDesiredAmount] = useState("");
   const [topics, setTopics] = useState<ConsultationTopic[]>([options[0]!.value]);
   const [contactMethod, setContactMethod] = useState<"email" | "phone">("phone");
   const [phone, setPhone] = useState("+7");
@@ -167,14 +167,18 @@ export function ConsultationRequestForm({
 
     const elements = Array.from(form.elements) as (HTMLInputElement | HTMLTextAreaElement)[];
     for (const el of elements) {
-      if (!el.name) continue;
+      const fieldName = el.name || el.dataset.moneyName;
+      if (!fieldName) continue;
 
       let errorMsg = "";
       if (!el.validity.valid) {
         if (el.validity.valueMissing) {
           errorMsg = "Обязательное поле";
         } else if (el.validity.tooShort) {
-          errorMsg = el.name === "phone" ? "Укажите номер полностью" : `Минимальная длина: ${el.minLength} символов`;
+          errorMsg =
+            el.name === "phone"
+              ? "Укажите номер полностью"
+              : `Минимальная длина: ${el.minLength} символов`;
         } else {
           errorMsg = "Некорректное значение";
         }
@@ -184,7 +188,7 @@ export function ConsultationRequestForm({
 
       if (errorMsg) {
         isInvalid = true;
-        newErrors[el.name] = errorMsg;
+        newErrors[fieldName] = errorMsg;
       }
     }
 
@@ -283,7 +287,7 @@ export function ConsultationRequestForm({
         <button
           onClick={() => setAccepted(null)}
           type="button"
-          style={{ 
+          style={{
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
@@ -315,7 +319,10 @@ export function ConsultationRequestForm({
       </div>
 
       <fieldset className={`consultation-topic-picker ${fieldErrors.topics ? "has-error" : ""}`}>
-        <legend>С чем помочь {fieldErrors.topics && <span style={{color: "var(--critical, #e53935)"}}>*</span>}</legend>
+        <legend>
+          С чем помочь{" "}
+          {fieldErrors.topics && <span style={{ color: "var(--critical, #e53935)" }}>*</span>}
+        </legend>
         {options.map((option) => (
           <label key={option.value}>
             <input
@@ -333,7 +340,14 @@ export function ConsultationRequestForm({
           </label>
         ))}
         {fieldErrors.topics ? (
-          <em style={{ color: "var(--critical, #e53935)", fontStyle: "normal", fontSize: "13px", marginTop: "4px" }}>
+          <em
+            style={{
+              color: "var(--critical, #e53935)",
+              fontStyle: "normal",
+              fontSize: "13px",
+              marginTop: "4px"
+            }}
+          >
             {fieldErrors.topics}
           </em>
         ) : topics.length === 0 ? (
@@ -342,7 +356,15 @@ export function ConsultationRequestForm({
       </fieldset>
 
       <div className="consultation-form__grid">
-        <Input label="Имя" autoComplete="name" maxLength={200} name="name" required type="text" error={fieldErrors.name} />
+        <Input
+          label="Имя"
+          autoComplete="name"
+          maxLength={200}
+          name="name"
+          required
+          type="text"
+          error={fieldErrors.name}
+        />
         <Input
           label="Телефон"
           autoComplete="tel"
@@ -399,14 +421,22 @@ export function ConsultationRequestForm({
         </div>
         {hasFinancialParameters ? (
           <>
-            <Input
-              label="Сумма (необязательно)"
-              inputMode="decimal"
-              min="0"
-              name="desiredAmount"
-              step="1000"
-              type="number"
-            />
+            <label className={`form-field${fieldErrors.desiredAmount ? " has-error" : ""}`}>
+              <span>Сумма (необязательно)</span>
+              <span
+                className="selection-control selection-control-field field-shell"
+                data-selected="false"
+              >
+                <MoneyInput
+                  name="desiredAmount"
+                  min="0"
+                  step="1000"
+                  value={desiredAmount}
+                  onValueChange={setDesiredAmount}
+                />
+              </span>
+              {fieldErrors.desiredAmount ? <small>{fieldErrors.desiredAmount}</small> : null}
+            </label>
             <div className="consultation-form__field">
               <span>Горизонт (необязательно)</span>
               <SiteSelect
@@ -447,8 +477,18 @@ export function ConsultationRequestForm({
         <label className={fieldErrors.requiredConsent ? "has-error" : ""}>
           <input name="requiredConsent" required type="checkbox" />
           <span>
-            Я согласен на <Link href="/privacy" target="_blank" rel="noopener noreferrer">обработку персональных данных</Link> и связь по заявке.
-            {fieldErrors.requiredConsent && <small style={{ display: "block", color: "var(--critical, #e53935)", marginTop: "4px" }}>{fieldErrors.requiredConsent}</small>}
+            Я согласен на{" "}
+            <Link href="/privacy" target="_blank" rel="noopener noreferrer">
+              обработку персональных данных
+            </Link>{" "}
+            и связь по заявке.
+            {fieldErrors.requiredConsent && (
+              <small
+                style={{ display: "block", color: "var(--critical, #e53935)", marginTop: "4px" }}
+              >
+                {fieldErrors.requiredConsent}
+              </small>
+            )}
           </span>
         </label>
       </div>
@@ -458,7 +498,7 @@ export function ConsultationRequestForm({
           {globalError}
         </div>
       )}
-      
+
       <div className="consultation-form__warning">
         <SystemIcon name="warning" size="sm" />
         <span>Не указывайте паспортные данные, номера карт, счетов и коды из сообщений.</span>

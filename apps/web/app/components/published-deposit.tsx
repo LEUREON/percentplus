@@ -1,31 +1,37 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
 import type { ProductEditorValues, ProductRateRow } from "@bank-scanner/contracts/product-editor";
 import {
+  normalizeProductEditorValues,
+  groupProductRates,
   productModalPath,
   productRateKind,
   visibleProductActionLinks
 } from "@bank-scanner/contracts/product-editor";
 import {
   editorCalculation,
+  rateAccrualRules,
+  accrualBalanceLabel,
   followingRateLabel,
   matchingEditorRows,
   minimumOpeningAmount,
   headlineRate,
   rateDurationMode,
   rowTitle,
-  rateVariantDescription,
   earlyClosureText,
   effectiveOpeningChannel,
-  formatCbrFormula
+  formatCbrFormula,
+  rateConditionContent
 } from "@bank-scanner/contracts/product-editor-public";
 import {
   currentOpeningDate,
   calculationDayLabel,
   formatPeriodDurationText,
-  introductoryHorizon,
+  calculationHorizon,
   rateCanChange,
   calculationRateCanChange
 } from "@bank-scanner/contracts/product-editor-periods";
@@ -145,7 +151,6 @@ function PeriodDescription({ row, values }: { row: ProductRateRow; values: Produ
               ? " (месяц открытия — первый)"
               : " (остаток месяца + полные месяцы)"
             : ""}
-          {p.bankCanChange ? " (банк может изменить ставку)" : ""}
         </span>
       ))}
     </>
@@ -168,7 +173,7 @@ export function PublishedDepositInformation({
   amount?: number;
   onClose?: () => void;
 }) {
-  const v = item.offer.editorValues!;
+  const v = normalizeProductEditorValues(item.offer.editorValues!);
   const first = initialRow(item, amount) ?? v.rates[0]!;
   const isDeposit = v.productType === "deposit";
   const [money, setMoney] = useState(amount);
@@ -176,14 +181,24 @@ export function PublishedDepositInformation({
   const [requestedDays, setDays] = useState(
     !isDeposit ? 30 : (item.offer.editorTermDays ?? rowDays(v, first))
   );
-  const openingDate = currentOpeningDate();
+  const [openingDate, setOpeningDate] = useState(currentOpeningDate);
+  useEffect(() => {
+    const refresh = () => setOpeningDate(currentOpeningDate());
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   const channel = item.offer.editorChannel ?? v.openingChannel;
   const selected = v.rates.find((r) => r.id === rowId) ?? v.rates[0]!;
-  const horizon = introductoryHorizon(
+  const horizon = calculationHorizon(
     selected,
     v.productType === "deposit",
     openingDate,
-    v.accrualRules ?? { start: "opening" }
+    v.accrualRules ?? { start: "opening" },
+    v.interestPayment.frequency
   );
   const days = !isDeposit ? (horizon?.days ?? 30) : (horizon?.days ?? requestedDays);
   const following = followingRateLabel(selected, v.rates);
@@ -234,19 +249,17 @@ export function PublishedDepositInformation({
     ).values()
   ];
   const currentRows = matchingEditorRows(v, undefined, isDeposit ? days : undefined, channel);
-  const conditions = [
-    ...(v.conditions.enabled ? v.conditions.items : []),
-    ...(selected.conditions ?? [])
-  ].filter(
-    (c, i, all) =>
-      all.findIndex(
-        (x) => x.title.trim() === c.title.trim() && x.description.trim() === c.description.trim()
-      ) === i
+  const sectionStarts = new Map(
+    groupProductRates(v.rates, currentRows)
+      .filter((group) => group.title)
+      .map((group) => [group.rows[0]!.id, group.title])
   );
-  const interest = interestContent(v);
+  const conditionContent = rateConditionContent(selected);
+  const conditions = conditionContent.conditions;
+  const interest = interestContent(v, selected);
   const renewal = operationContent(v.operations.renewal, true);
   const capitalizationDescription = selected.includeCapitalization
-    ? `Капитализация: ${{ daily: "ежедневно", monthly: "ежемесячно", quarterly: "ежеквартально", annually: "ежегодно" }[selected.capitalizationFrequency]}.${["monthly", "quarterly", "annually"].includes(selected.capitalizationFrequency) ? (v.accrualRules?.capitalizationTiming === "month_end" ? " В конце календарного периода." : " В дату, соответствующую дате открытия.") : ""}`
+    ? `Капитализация: ${{ daily: "ежедневно", monthly: "ежемесячно", quarterly: "ежеквартально", annually: "ежегодно" }[selected.capitalizationFrequency]}.${["monthly", "quarterly", "annually"].includes(selected.capitalizationFrequency) ? (rateAccrualRules(v, selected).capitalizationTiming === "month_end" ? " В конце календарного периода." : " В дату, соответствующую дате открытия.") : ""}`
     : "";
   return (
     <div
@@ -357,15 +370,11 @@ export function PublishedDepositInformation({
                   </div>
                   <label className="deposit-calculation-input">
                     <span className="catalog-filter-input deposit-calculation-field">
-                      <input
+                      <MoneyInput
                         aria-label="Сумма для расчёта"
                         inputMode="numeric"
-                        type="text"
-                        value={money ? new Intl.NumberFormat("ru-RU").format(money) : ""}
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/\s/g, "");
-                          if (/^\d*$/.test(raw)) setMoney(Number(raw));
-                        }}
+                        value={money || ""}
+                        onValueChange={(raw) => setMoney(Number(raw))}
                       />
                       <i>{v.currencyCode === "RUB" ? "₽" : v.currencyCode}</i>
                     </span>
@@ -379,9 +388,15 @@ export function PublishedDepositInformation({
                   {horizon ? (
                     <div className="published-intro-period">
                       <strong>{horizon.label}</strong>
+                      {horizon.days > 0 && (
+                        <small>
+                          С {horizon.from.split("-").reverse().join(".")} по{" "}
+                          {horizon.through.split("-").reverse().join(".")}
+                        </small>
+                      )}
                       <small>
-                        {calculationDayLabel(days)} начисления ·{" "}
-                        {following.toLocaleLowerCase("ru-RU")}
+                        {calculationDayLabel(days)} начисления
+                        {horizon.isIntroductory && ` · ${following.toLocaleLowerCase("ru-RU")}`}
                       </small>
                     </div>
                   ) : !isDeposit ? (
@@ -436,54 +451,62 @@ export function PublishedDepositInformation({
                 </div>
                 <div className="deposit-rate-choices" role="group" aria-label="Вариант ставки">
                   {currentRows.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      aria-pressed={r.id === selected.id}
-                      className={`ui-theme deposit-rate-choice${r.id === selected.id ? " is-selected" : ""}`}
-                      data-brand={productRateKind(r) === "premium" ? "premium" : undefined}
-                      onClick={() => choose(r)}
-                      disabled={!eligible.some((x) => x.id === r.id)}
-                    >
-                      <span className="deposit-rate-choice-radio" aria-hidden="true" />
-                      <span className="deposit-rate-choice-copy">
-                        <strong>{rowTitle(r)}</strong>
-                        <small>
-                          {r.conditions?.length
-                            ? "При выполнении условий."
-                            : rateVariantDescription(r, item.bank.name)}
-                        </small>
-                        {rateDurationMode(r) === "periods" && (
-                          <small>
-                            <PeriodDescription row={r} values={v} />
-                          </small>
-                        )}
-                      </span>
-                      <span className="deposit-rate-choice-value">
-                        <strong>
-                          {headlineRate(r) === null
-                            ? "По условиям"
-                            : `${nominal.format(headlineRate(r)!)}%`}
-                        </strong>
-                        <small>{rateCaption(r)}</small>
-                        {(rateDurationMode(r) === "cbr" ||
-                          calculationRateCanChange(r, isDeposit)) && (
-                          <div className="deposit-rate-choice-badges">
-                            {rateDurationMode(r) === "cbr" && (
-                              <span
-                                className="cbr-rate-badge"
-                                title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
-                              >
-                                {formatCbrFormula(r.cbrOffset)}
-                              </span>
-                            )}
-                            {calculationRateCanChange(r, isDeposit) && (
-                              <span className="changing-rate-badge">Может меняться</span>
-                            )}
-                          </div>
-                        )}
-                      </span>
-                    </button>
+                    <Fragment key={r.id}>
+                      {sectionStarts.has(r.id) && (
+                        <h4 className="deposit-rate-section-title">
+                          <span>{sectionStarts.get(r.id)}</span>
+                        </h4>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={r.id === selected.id}
+                        className={`ui-theme deposit-rate-choice${r.id === selected.id ? " is-selected" : ""}`}
+                        data-brand={productRateKind(r) === "premium" ? "premium" : undefined}
+                        onClick={() => choose(r)}
+                      >
+                        <span className="deposit-rate-choice-radio" aria-hidden="true" />
+                        <span className="deposit-rate-choice-copy">
+                          <strong>{rowTitle(r)}</strong>
+                          {!isDeposit && (
+                            <span className="deposit-accrual-badge">
+                              {accrualBalanceLabel(rateAccrualRules(v, r).balance)}
+                            </span>
+                          )}
+                          {rateConditionContent(r).summary && (
+                            <small>{rateConditionContent(r).summary}</small>
+                          )}
+                          {rateDurationMode(r) === "periods" && (
+                            <small>
+                              <PeriodDescription row={r} values={v} />
+                            </small>
+                          )}
+                        </span>
+                        <span className="deposit-rate-choice-value">
+                          <strong>
+                            {headlineRate(r) === null
+                              ? "По условиям"
+                              : `${nominal.format(headlineRate(r)!)}%`}
+                          </strong>
+                          <small>{rateCaption(r)}</small>
+                          {(rateDurationMode(r) === "cbr" ||
+                            calculationRateCanChange(r, isDeposit)) && (
+                            <div className="deposit-rate-choice-badges">
+                              {rateDurationMode(r) === "cbr" && (
+                                <span
+                                  className="cbr-rate-badge"
+                                  title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                                >
+                                  {formatCbrFormula(r.cbrOffset)}
+                                </span>
+                              )}
+                              {calculationRateCanChange(r, isDeposit) && (
+                                <span className="changing-rate-badge">Может меняться</span>
+                              )}
+                            </div>
+                          )}
+                        </span>
+                      </button>
+                    </Fragment>
                   ))}
                 </div>
                 {(!available || result?.error) && (
@@ -550,83 +573,92 @@ export function PublishedDepositInformation({
                       const n = rowDays(v, r),
                         calc = editorCalculation(v, r, n);
                       return (
-                        <tr key={r.id}>
-                          <td>
-                            <strong>{rowTitle(r)}</strong>
-                            {r.periodDescription && <p>{r.periodDescription}</p>}
-                            {r.conditions?.map((c) => (
-                              <p key={c.id}>
-                                {c.title}: {c.description}
-                              </p>
-                            ))}
-                          </td>
-                          <td>
-                            {v.productType === "savings_account"
-                              ? "Бессрочно"
-                              : r.termMode === "exact"
-                                ? `${r.termFromDays} дней`
-                                : `${r.termFromDays}–${r.termToDays} дней`}
-                          </td>
-                          <td>
-                            От{" "}
-                            {formatCurrency(
-                              r.amountEnabled === false
-                                ? minimumOpeningAmount(v)
-                                : (r.amountFrom ?? minimumOpeningAmount(v)),
-                              v.currencyCode
-                            )}
-                            {r.amountEnabled !== false && r.amountTo !== null
-                              ? ` до ${formatCurrency(r.amountTo, v.currencyCode)}`
-                              : " · без верхней границы"}
-                          </td>
-                          <td>{channelLabel(effectiveOpeningChannel(v, r))}</td>
-                          <td>
-                            {rateDurationMode(r) === "custom" ? (
-                              r.customRateDescription
-                            ) : rateDurationMode(r) === "cbr" ? (
-                              <div className="published-rate-cbr-cell">
-                                <span>{`${percentage(r.ratePercent ?? 0)}% годовых`}</span>
-                                <span
-                                  className="cbr-rate-badge"
-                                  title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
-                                >
-                                  {formatCbrFormula(r.cbrOffset)}
-                                </span>
-                              </div>
-                            ) : rateDurationMode(r) === "all" ? (
-                              `${percentage(r.ratePercent ?? 0)}% годовых`
-                            ) : (
-                              <PeriodDescription row={r} values={v} />
-                            )}
-                            {rateCanChange(r, isDeposit) ? (
-                              <small>
-                                <span className="changing-rate-badge">Может меняться</span>
-                              </small>
-                            ) : (
-                              <small>Фиксированная</small>
-                            )}
-                          </td>
-                          <td>
-                            {calc.value === null
-                              ? "Не рассчитана"
-                              : `${percentage(calc.value)}%${calc.approximate ? " ≈" : ""}`}
-                            <small>за {calc.days ?? n} дней</small>
-                            {r.manualReturn && <small>Указана вручную</small>}
-                            {r.includeCapitalization && (
-                              <small>
-                                Капитализация:{" "}
-                                {
+                        <Fragment key={r.id}>
+                          {r.sectionTitle?.trim() && (
+                            <tr className="published-rate-section">
+                              <th colSpan={6} scope="rowgroup">
+                                {r.sectionTitle.trim()}
+                              </th>
+                            </tr>
+                          )}
+                          <tr>
+                            <td>
+                              <strong>{rowTitle(r)}</strong>
+                              {r.periodDescription && <p>{r.periodDescription}</p>}
+                              {r.conditions?.map((c) => (
+                                <p key={c.id}>
+                                  {c.title}: {c.description}
+                                </p>
+                              ))}
+                            </td>
+                            <td>
+                              {v.productType === "savings_account"
+                                ? "Бессрочно"
+                                : r.termMode === "exact"
+                                  ? `${r.termFromDays} дней`
+                                  : `${r.termFromDays}–${r.termToDays} дней`}
+                            </td>
+                            <td>
+                              От{" "}
+                              {formatCurrency(
+                                r.amountEnabled === false
+                                  ? minimumOpeningAmount(v)
+                                  : (r.amountFrom ?? minimumOpeningAmount(v)),
+                                v.currencyCode
+                              )}
+                              {r.amountEnabled !== false && r.amountTo !== null
+                                ? ` до ${formatCurrency(r.amountTo, v.currencyCode)}`
+                                : " · без верхней границы"}
+                            </td>
+                            <td>{channelLabel(effectiveOpeningChannel(v, r))}</td>
+                            <td>
+                              {rateDurationMode(r) === "custom" ? (
+                                r.customRateDescription
+                              ) : rateDurationMode(r) === "cbr" ? (
+                                <div className="published-rate-cbr-cell">
+                                  <span>{`${percentage(r.ratePercent ?? 0)}% годовых`}</span>
+                                  <span
+                                    className="cbr-rate-badge"
+                                    title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
+                                  >
+                                    {formatCbrFormula(r.cbrOffset)}
+                                  </span>
+                                </div>
+                              ) : rateDurationMode(r) === "all" ? (
+                                `${percentage(r.ratePercent ?? 0)}% годовых`
+                              ) : (
+                                <PeriodDescription row={r} values={v} />
+                              )}
+                              {rateCanChange(r, isDeposit) ? (
+                                <small>
+                                  <span className="changing-rate-badge">Может меняться</span>
+                                </small>
+                              ) : (
+                                <small>Фиксированная</small>
+                              )}
+                            </td>
+                            <td>
+                              {calc.value === null
+                                ? "Не рассчитана"
+                                : `${percentage(calc.value)}%${calc.approximate ? " ≈" : ""}`}
+                              <small>за {calc.days ?? n} дней</small>
+                              {r.manualReturn && <small>Указана вручную</small>}
+                              {r.includeCapitalization && (
+                                <small>
+                                  Капитализация:{" "}
                                   {
-                                    daily: "ежедневно",
-                                    monthly: "ежемесячно",
-                                    quarterly: "ежеквартально",
-                                    annually: "ежегодно"
-                                  }[r.capitalizationFrequency]
-                                }
-                              </small>
-                            )}
-                          </td>
-                        </tr>
+                                    {
+                                      daily: "ежедневно",
+                                      monthly: "ежемесячно",
+                                      quarterly: "ежеквартально",
+                                      annually: "ежегодно"
+                                    }[r.capitalizationFrequency]
+                                  }
+                                </small>
+                              )}
+                            </td>
+                          </tr>
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -677,6 +709,16 @@ export function PublishedDepositInformation({
                       ) : null}
                     </article>
                   ))
+                ) : conditionContent.description ? (
+                  <DetailCard
+                    item={{
+                      label: "Условия ставки",
+                      value: rowTitle(selected),
+                      description: conditionContent.description,
+                      icon: "warning",
+                      tone: "conditional"
+                    }}
+                  />
                 ) : (
                   <DetailCard
                     item={{
@@ -732,7 +774,7 @@ export function PublishedDepositInformation({
                 text={rateCanChange(selected, isDeposit) ? "Может меняться" : "Фиксированная"}
                 warning={rateCanChange(selected, isDeposit)}
                 description={
-                  horizon
+                  horizon?.isIntroductory
                     ? `${changing ? "Банк может изменить ставку и в приветственный период. Расчёт ориентировочный, по текущей ставке." : "В приветственный период ставка фиксированная."} ${following}. Доход после приветственного периода не рассчитан.`
                     : rateCanChange(selected, isDeposit)
                       ? "Банк может изменить ставку. Расчёт ориентировочный, по текущей ставке."
@@ -745,6 +787,11 @@ export function PublishedDepositInformation({
             <div className="deposit-detail-card-grid is-interest">
               <Feature
                 title="Начисление процентов"
+                text={interest.balance}
+                description={interest.balanceDescription}
+              />
+              <Feature
+                title="Выплата процентов"
                 text={interest.frequency}
                 description={interest.frequencyDescription}
               />

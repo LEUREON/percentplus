@@ -16,6 +16,7 @@ import type {
 } from "@bank-scanner/contracts/identity";
 
 import { apiRequest } from "../lib/api";
+import { currentCsrfToken } from "../lib/csrf-token";
 import { BanksWorkspace } from "./banks-workspace";
 import { CatalogProductsWorkspace } from "./catalog-products-workspace";
 import { ConsultationsWorkspace } from "./consultations-workspace";
@@ -794,7 +795,7 @@ export function CrmApplication() {
       }
     }, 4000);
 
-    const storedCsrf = getSessionStorageItem(csrfStorageKey);
+    const storedCsrf = currentCsrfToken() ?? getSessionStorageItem(csrfStorageKey);
     if (!storedCsrf) {
       window.clearTimeout(safetyTimer);
       queueMicrotask(() => {

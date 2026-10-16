@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection } from "@bank-scanner/database/connection";
 import { AiRateAuditorService } from "./ai-rate-auditor.service.js";
-import { DocumentParserService } from "./document-parser.service.js";
+import { DocumentParserService, SourceCollectionError } from "./document-parser.service.js";
 import { GeminiClientService } from "./gemini-client.service.js";
 import type { AiAuditVerdict } from "@bank-scanner/contracts/ai-rate-auditor";
 
@@ -31,6 +31,7 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
     headlineRate: 16.5
   }));
   const verdict: AiAuditVerdict = {
+    scope: "rates_only",
     status: "matched",
     detectedRate: 16.5,
     currentRate: 16.5,
@@ -176,11 +177,67 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
     expect(await service.getActiveRunProgress()).toMatchObject({
       runId: started.runId,
       completed: 0,
-      targets: [{ offerPublicId: id(1), state: "running" }]
+      targets: [
+        {
+          offerPublicId: id(1),
+          state: "running",
+          stage: "model",
+          stageTimeoutMs: 180000,
+          stageStartedAt: expect.any(String)
+        }
+      ]
     });
     finish(verdict);
     await waitForCompletion(service);
     expect((await service.getStatus()).history[0]?.targets?.[0]?.state).toBe("completed");
+  });
+  it("persists the source stage and timeout diagnosis without calling the model", async () => {
+    const service = makeService();
+    let fail!: (error: Error) => void;
+    vi.spyOn(parser, "parseSources").mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        })
+    );
+    await service.startSingleDeposit({ offerPublicId: id(1) });
+    while (!fail) await new Promise((r) => setTimeout(r, 5));
+    expect((await service.getActiveRunProgress())?.targets?.[0]).toMatchObject({
+      state: "running",
+      stage: "sources",
+      stageTimeoutMs: 120000
+    });
+    fail(
+      new SourceCollectionError(
+        "Загрузка источников: истекло время ожидания ответа",
+        [
+          {
+            id: "S1",
+            url: "https://example.org/rates",
+            title: "Тариф",
+            status: "failed",
+            error: "Истекло время"
+          }
+        ],
+        { stage: "sources", code: "REQUEST_TIMEOUT", timeoutMs: 40000, networkPhase: "headers" }
+      )
+    );
+    await waitForCompletion(service);
+    const status = await service.getStatus();
+    const saved = status.history[0]?.items[0]?.verdict;
+    expect(saved).toMatchObject({
+      status: "error",
+      diagnostics: { stage: "sources", code: "REQUEST_TIMEOUT" },
+      sources: [{ status: "failed" }],
+      timings: { modelMs: 0 }
+    });
+    expect(status.recentLogs[0]?.context?.diagnostics).toMatchObject({
+      stage: "sources",
+      code: "REQUEST_TIMEOUT"
+    });
+    expect(client.auditDepositRate).not.toHaveBeenCalled();
+    expect(status.history[0]).toMatchObject({ status: "failed", completed: 1, errorCount: 1 });
+    expect(status.history[0]?.targets?.[0]?.state).toBe("completed");
   });
   it("retries only failed deposits without paying to recheck successful results", async () => {
     const service = makeService();
@@ -218,5 +275,40 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
     expect((await service.updateSettings({ temperature: 0.2, apiKey: "" })).apiKeyConfigured).toBe(
       true
     );
+  });
+  it("retains reports from earlier days when reading status and checking a disabled schedule", async () => {
+    const service = makeService();
+    const history = [
+      { id: id(50), status: "completed", startedAt: "2025-01-01T00:00:00Z", logs: [], items: [] }
+    ];
+    await connection.pool.query("UPDATE content.ai_auditor_state SET data = data || $1::jsonb", [
+      JSON.stringify({ history })
+    ]);
+    await service.checkSchedule();
+    expect((await service.getStatus()).history).toEqual(history);
+    expect((await service.getStatus()).history).toEqual(history);
+  });
+  it("tests the saved key only on its original gateway", async () => {
+    const service = makeService();
+    const test = vi
+      .spyOn(client, "testConnection")
+      .mockResolvedValue({ success: true, message: "OK", latencyMs: 1 });
+    const settings = (await service.getStatus()).settings;
+    const request = {
+      provider: settings.provider,
+      baseUrl: settings.baseUrl,
+      apiKey: "",
+      model: settings.model
+    };
+    await service.testConnection(request);
+    expect(test).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "test-only-secret" }));
+    await expect(
+      service.testConnection({
+        ...request,
+        provider: "gemini_proxy",
+        baseUrl: "https://other.example"
+      })
+    ).rejects.toThrow("ключ заново");
+    expect(test).toHaveBeenCalledTimes(1);
   });
 });

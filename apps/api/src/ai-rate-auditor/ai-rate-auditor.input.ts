@@ -50,11 +50,14 @@ export function validateSettings(settings: AiAuditorSettings) {
   boundedText(settings.defaultPrompt, "Общий промпт", 16000);
   if (settings.autoApplyChanges !== undefined && typeof settings.autoApplyChanges !== "boolean")
     throw new BadRequestException("Некорректный режим автоматического применения");
+  if (settings.checkConditions !== undefined && typeof settings.checkConditions !== "boolean")
+    throw new BadRequestException("Некорректный режим проверки условий");
   for (const [name, value, min, max] of [
     ["Температура", settings.temperature, 0, 2],
     ["Лимит ответа", settings.maxOutputTokens ?? 8192, 256, 32768],
     ["Лимит документа", settings.maxInputChars ?? 120000, 1000, 500000],
-    ["Параллельность", settings.concurrency ?? 2, 1, 4]
+    ["Параллельность", settings.concurrency ?? 2, 1, 4],
+    ["Ожидание модели", settings.modelTimeoutSeconds ?? 180, 30, 600]
   ] as const) {
     if (
       typeof value !== "number" ||

@@ -26,15 +26,22 @@ export interface ProductRateParameter {
   affectsReturn: boolean;
 }
 export interface ProductAccrualRules {
-  balance: "daily" | "minimum_monthly";
+  balance: "daily" | "minimum_monthly" | "principal";
   dayCount: "365" | "actual";
   openingMonth: "partial" | "full_only";
   start: "opening" | "next_day";
   capitalizationTiming: "anniversary" | "month_end";
 }
 export interface ProductRateRow {
+  /** Payment schedule of this variant; destination remains common to the product. */
+  interestPayment?: Pick<ProductInterestPayment, "frequency" | "frequencyDescription">;
+  /** Per-variant rules; legacy products retain their common rules as a fallback. */
+  accrualRules?: ProductAccrualRules;
   tableVersion?: 1;
   variantName?: string;
+  variantDescription?: string;
+  /** Editorial heading before this row; applies until the next heading. */
+  sectionTitle?: string | undefined;
   conditions?: ProductConditionItem[] | undefined;
   parameters?: ProductRateParameter[];
   id: string;
@@ -69,6 +76,29 @@ export interface ProductRateRow {
   titles: Partial<Record<ProductRateKind, string>>;
   descriptions: Partial<Record<ProductRateKind, string>>;
 }
+export function groupProductRates(rows: ProductRateRow[], visibleRows = rows) {
+  const visible = new Set(visibleRows.map((row) => row.id));
+  const groups: { id: string; title: string; rows: ProductRateRow[] }[] = [];
+  let group: (typeof groups)[number] | undefined;
+  for (const row of rows) {
+    const title = row.sectionTitle?.trim() ?? "";
+    if (!group || title) {
+      group = { id: row.id, title, rows: [] };
+      groups.push(group);
+    }
+    if (visible.has(row.id)) group.rows.push(row);
+  }
+  return groups.filter((group) => group.rows.length);
+}
+
+export function rateSectionTitles(rows: ProductRateRow[]): Map<string, string> {
+  return new Map(
+    groupProductRates(rows).flatMap((group) =>
+      group.rows.map((row) => [row.id, group.title] as const)
+    )
+  );
+}
+
 export interface ProductOperation {
   enabled: boolean;
   text: string;
@@ -96,7 +126,15 @@ export interface ProductConditionsValue {
   items: ProductConditionItem[];
 }
 export interface ProductInterestPayment {
-  frequency: "" | "at_maturity" | "monthly" | "quarterly" | "annually" | "daily" | "custom";
+  frequency:
+    | ""
+    | "at_maturity"
+    | "monthly"
+    | "calendar_monthly"
+    | "quarterly"
+    | "annually"
+    | "daily"
+    | "custom";
   frequencyDescription: string;
   destination: "" | "separate_account" | "capitalize" | "choice" | "custom";
   destinationDescription: string;
@@ -137,24 +175,37 @@ export interface CrmProductDraft {
   updatedAt: string;
 }
 
+// A calendar-month account schedule also counts monthly rate periods by calendar boundaries.
+export function calendarPaymentRow(
+  row: ProductRateRow,
+  isDeposit: boolean,
+  fallbackFrequency?: ProductInterestPayment["frequency"]
+): ProductRateRow {
+  if (
+    isDeposit ||
+    (row.interestPayment?.frequency ?? fallbackFrequency) !== "calendar_monthly" ||
+    !row.periods?.some((period) => period.unit === "months")
+  )
+    return row;
+  return {
+    ...row,
+    periods: row.periods.map((period) =>
+      period.unit === "months" ? { ...period, unit: "calendar_months" } : period
+    )
+  };
+}
+
 // Additive defaults keep saved drafts from older editor versions readable.
 export function normalizeProductEditorValues(values: ProductEditorValues): ProductEditorValues {
+  const hasConditionalRate = values.rates?.some((row) => productRateKind(row) !== "base");
+  const receivesLegacyConditions = (row: ProductRateRow) =>
+    values.conditions?.enabled && (!hasConditionalRate || productRateKind(row) !== "base");
   return {
     ...values,
-    conditions: values.conditions
-      ? {
-          ...values.conditions,
-          items: (values.conditions.items ?? []).map((item) => {
-            const buttonLabel = item.buttonLabel ?? item.actionLabel;
-            const buttonUrl = item.buttonUrl ?? item.actionUrl;
-            return {
-              ...item,
-              ...(buttonLabel ? { buttonLabel, actionLabel: buttonLabel } : {}),
-              ...(buttonUrl ? { buttonUrl, actionUrl: buttonUrl } : {})
-            };
-          })
-        }
-      : { enabled: false, items: [] },
+    // Keep legacy conditions until a rate exists to receive them.
+    conditions: values.rates?.length
+      ? { enabled: false, items: [] }
+      : (values.conditions ?? { enabled: false, items: [] }),
     currencyCode: values.currencyCode ?? "RUB",
     interestPayment: values.interestPayment ?? {
       frequency: "",
@@ -166,10 +217,17 @@ export function normalizeProductEditorValues(values: ProductEditorValues): Produ
       { id: "main", label: "На сайт банка", url: "", showOnCard: true }
     ],
     rates: (values.rates ?? []).map((r) => ({
-      ...r,
-      ...(r.conditions
+      ...calendarPaymentRow(r, values.productType === "deposit", values.interestPayment?.frequency),
+      ...(r.conditions || receivesLegacyConditions(r)
         ? {
-            conditions: r.conditions.map((item) => {
+            conditions: [
+              ...(receivesLegacyConditions(r)
+                ? values.conditions.items.filter(
+                    (item) => !r.conditions?.some((existing) => existing.id === item.id)
+                  )
+                : []),
+              ...(r.conditions ?? [])
+            ].map((item) => {
               const buttonLabel = item.buttonLabel ?? item.actionLabel;
               const buttonUrl = item.buttonUrl ?? item.actionUrl;
               return {

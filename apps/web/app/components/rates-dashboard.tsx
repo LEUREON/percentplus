@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+
 import { useEffect, useMemo, useState } from "react";
 
 import type { MarketRatesResponse } from "../../lib/market-rates";
@@ -366,12 +368,12 @@ export function RatesDashboard() {
                   <label className="currency-converter__field currency-converter__field--amount">
                     <span>Сумма</span>
                     <span className="currency-converter__input-shell">
-                      <input
+                      <MoneyInput
+                        allowDecimals
                         aria-label="Сумма"
                         inputMode="decimal"
-                        onChange={(event) => setConverterAmount(event.target.value)}
-                        placeholder="100000"
-                        type="text"
+                        onValueChange={setConverterAmount}
+                        placeholder="100 000"
                         value={converterAmount}
                       />
                       <b>{converterFrom}</b>

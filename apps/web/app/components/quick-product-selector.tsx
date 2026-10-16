@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@bank-scanner/ui/money-input";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -10,28 +12,28 @@ const depositTerms = [
   { label: "6 месяцев", value: "181" },
   { label: "1 год", value: "365" },
   { label: "2 года", value: "730" },
-  { label: "3 года", value: "1095" },
+  { label: "3 года", value: "1095" }
 ];
 
 const investTerms = [
   { label: "До 6 мес.", value: "6" },
   { label: "До 1 года", value: "12" },
   { label: "1–3 года", value: "36" },
-  { label: "Более 3 лет", value: "60" },
+  { label: "Более 3 лет", value: "60" }
 ];
 
 const amountPresets = [
   { label: "300 тыс. ₽", value: "300000" },
   { label: "500 тыс. ₽", value: "500000" },
   { label: "1 млн ₽", value: "1000000" },
-  { label: "3 млн ₽", value: "3000000" },
+  { label: "3 млн ₽", value: "3000000" }
 ];
 
 const riskLevels = [
   { label: "Любой риск", value: "" },
   { label: "Низкий (минимальный)", value: "low" },
   { label: "Средний (сбалансированный)", value: "medium" },
-  { label: "Высокий (максимальный)", value: "high" },
+  { label: "Высокий (максимальный)", value: "high" }
 ];
 
 export function QuickProductSelector() {
@@ -62,12 +64,17 @@ export function QuickProductSelector() {
           onClick={() => setTab("deposits")}
           type="button"
         >
-          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 20 20">
+          <svg
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            viewBox="0 0 20 20"
+          >
             <path d="M3 7.5 10 4l7 3.5M4.5 9v7m4-7v7m3-7v7m4-7v7M3 16h14" strokeLinecap="round" />
           </svg>
           Вклады
         </button>
-
       </div>
 
       <form className="hp-widget__form" onSubmit={handleSubmit}>
@@ -77,12 +84,11 @@ export function QuickProductSelector() {
             <span>Сумма подбора</span>
           </div>
           <div className="hp-widget__input-wrap">
-            <input
+            <MoneyInput
               inputMode="numeric"
               min="1"
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={setAmount}
               placeholder="1 000 000"
-              type="number"
               value={amount}
             />
             <i>₽</i>
@@ -153,7 +159,13 @@ export function QuickProductSelector() {
 
         <button className="hp-widget__submit" type="submit">
           <span>Рассчитать и подобрать</span>
-          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 20 20">
+          <svg
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 20 20"
+          >
             <path d="M4 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
