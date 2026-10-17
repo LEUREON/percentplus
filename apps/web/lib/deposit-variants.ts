@@ -1,7 +1,8 @@
+import { currentOpeningDate } from "@bank-scanner/contracts/product-editor-periods";
 import type { PublicDepositOfferListItem, PublicRateBand } from "@bank-scanner/contracts/catalog";
 import { productRateKind, productRateKindLabels } from "@bank-scanner/contracts/product-editor";
 import {
-  editorCalculation,
+  editorEstimate as editorCalculation,
   effectiveOpeningChannel,
   headlineRate,
   matchingEditorRows,
@@ -77,8 +78,10 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
             rateAccrualRules(values, row).balance !== filters.accrualBalance) ||
           (filters.interestPaymentFrequency &&
             rateInterestPayment(values, row).frequency !== filters.interestPaymentFrequency &&
-            !(filters.interestPaymentFrequency === "monthly" &&
-              rateInterestPayment(values, row).frequency === "calendar_monthly")) ||
+            !(
+              filters.interestPaymentFrequency === "monthly" &&
+              rateInterestPayment(values, row).frequency === "calendar_monthly"
+            )) ||
           (filters.capitalization && !row.includeCapitalization)
         )
           return [];
@@ -88,7 +91,13 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
           values.productType === "savings_account"
             ? Number(filters.termDays.split(",")[0]) || Number(filters.termFromDays) || fallback
             : selectedDays(band, filters, fallback);
-        const calculated = editorCalculation(values, row, days);
+        const calculated = editorCalculation(
+          values,
+          row,
+          days,
+          currentOpeningDate(),
+          amount ?? 500000
+        );
         const min = Math.max(
           minimumOpeningAmount(
             values,

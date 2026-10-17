@@ -15,6 +15,17 @@
   margin: 0;
   font-size: 22px;
 }
+.rate-parameters-organize {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #c6dccd;
+  border-radius: 8px;
+  background: #f4faf5;
+  color: #157333;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
 .rate-table-toolbar > select {
   max-width: 230px;
 }
@@ -58,6 +69,42 @@
 .rate-table-scroll {
   width: 100%;
   overflow-x: auto;
+}
+.rate-row-parameters {
+  margin: 0 18px 18px;
+  padding: 14px;
+  border: 1px solid #dce8df;
+  border-radius: 10px;
+  background: #f7faf8;
+}
+.rate-row-parameters summary {
+  cursor: pointer;
+  color: #27663b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rate-parameter-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 30px;
+  gap: 10px;
+  margin-top: 14px;
+}
+.rate-parameter-item > label:not(.rate-checkbox) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: #526257;
+}
+.rate-parameter-item > button {
+  align-self: end;
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  color: #75877b;
+}
+.rate-parameter-item__calculation {
+  grid-column: 1 / -1;
 }
 .rate-card-list {
   display: grid;
@@ -451,6 +498,20 @@
   clip-path: inset(50%);
 }
 @media (max-width: 600px) {
+  .rate-row-parameters {
+    margin: 0 14px 14px;
+    padding: 12px;
+  }
+  .rate-parameter-item {
+    grid-template-columns: minmax(0, 1fr) 30px;
+  }
+  .rate-parameter-item > label:not(.rate-checkbox) {
+    grid-column: 1;
+  }
+  .rate-parameter-item > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
   .deposit-panel.unified-rates {
     padding: 14px;
   }
@@ -581,8 +642,12 @@
   .rate-period-line {
     grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 28px;
   }
+  .rate-period-duration,
+  .rate-period-line > select,
+  .rate-period-line > strong,
   .rate-period-value {
     grid-column: 2 / 4;
+    min-width: 0;
   }
   .rate-period-line > button {
     grid-column: 4;
@@ -590,6 +655,26 @@
   }
 }
 @media (max-width: 600px) {
+  .rate-period-line {
+    grid-template-columns: 16px minmax(0, 1fr) 24px;
+    align-items: start;
+    gap: 8px;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #e3e9e5;
+  }
+  .rate-period-duration,
+  .rate-period-line > select,
+  .rate-period-line > strong,
+  .rate-period-value {
+    grid-column: 2;
+  }
+  .rate-period-duration {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rate-period-line > button {
+    grid-column: 3;
+  }
   .rate-card-list {
     gap: 20px;
   }

@@ -1643,10 +1643,10 @@ body.app-shell:has(> .favorites-page) {
 }
 
 .deposits-page .deposit-metric > strong {
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   font-size: var(--deposits-type-financial-size);
   line-height: var(--deposits-type-financial-line);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .deposits-page .deposit-condition strong {

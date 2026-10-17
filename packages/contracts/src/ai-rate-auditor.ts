@@ -1,4 +1,17 @@
 export { cbrOffsetEvidence, cbrOffsetDefinition } from "./cbr-offset.js";
+export const AI_AUDITOR_LIMITS = {
+  maxOutputTokens: 65_536,
+  maxInputChars: 1_000_000,
+  maxModelTimeoutSeconds: 1200,
+  maxDocumentBytes: 25 * 1024 * 1024
+} as const;
+export const AI_DOCUMENT_BASE64_LIMIT = Math.ceil(AI_AUDITOR_LIMITS.maxDocumentBytes / 3) * 4;
+export const AI_DOCUMENT_BODY_LIMIT = AI_DOCUMENT_BASE64_LIMIT + 1_000_000;
+export const AI_LONG_DOCUMENT_SETTINGS = {
+  maxOutputTokens: AI_AUDITOR_LIMITS.maxOutputTokens,
+  maxInputChars: AI_AUDITOR_LIMITS.maxInputChars,
+  modelTimeoutSeconds: 900
+} as const;
 export type AiAuditorProvider = "gemini" | "gemini_proxy" | "openai_compatible";
 
 export type AiAuditStatus = "matched" | "mismatch" | "error" | "pending" | "not_checked";
@@ -454,4 +467,14 @@ export interface RemoveAiConditionRequest {
 }
 export interface RemoveAiConditionResponse {
   removedAt: string;
+}
+
+/** Private source documents retained for recurring AI checks. */
+export interface AiAuditorDocumentFile {
+  publicId: string;
+  originalName: string;
+  mimeType: string;
+  byteSize: number;
+  createdAt: string;
+  usedBy: string[];
 }

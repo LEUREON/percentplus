@@ -6,6 +6,7 @@ import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 import { load } from "cheerio";
 import type { AiAuditDiagnostics, AiAuditSource } from "@bank-scanner/contracts/ai-rate-auditor";
+import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
 import {
   discoverLinks,
   promptUrls,
@@ -41,7 +42,7 @@ export class SourceCollectionError extends Error {
     super(message);
   }
 }
-const MAX_BYTES = 10_485_760;
+const MAX_BYTES = AI_AUDITOR_LIMITS.maxDocumentBytes;
 const MAX_TEXT = 2_000_000;
 function decode(buffer: Buffer) {
   if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
@@ -88,11 +89,14 @@ function unzip(buffer: Buffer) {
 export class DocumentParserService {
   async parseFromUrl(
     url: string,
-    timeoutMs = SOURCE_REQUEST_TIMEOUT_MS
+    timeoutMs = SOURCE_REQUEST_TIMEOUT_MS,
+    signal?: AbortSignal
   ): Promise<ParsedDocumentResult> {
     const response = await safeHttp(url, {
       headers: { "User-Agent": "ProcentPlus-Auditor/1.0", Accept: "*/*" },
-      timeoutMs
+      maxBytes: MAX_BYTES,
+      timeoutMs,
+      ...(signal ? { signal } : {})
     });
     if (response.status < 200 || response.status >= 300) {
       const explanation =
@@ -119,8 +123,10 @@ export class DocumentParserService {
   async parseSources(
     url: string,
     prompt: string,
-    productName: string
+    productName: string,
+    signal?: AbortSignal
   ): Promise<ParsedDocumentResult> {
+    signal?.throwIfAborted();
     const startedAt = Date.now();
     const deadline = startedAt + SOURCE_COLLECTION_TIMEOUT_MS;
     let failureDetails: AiAuditDiagnostics = { stage: "sources" };
@@ -135,6 +141,7 @@ export class DocumentParserService {
     let incomplete = false,
       bytes = 0;
     while (queue.length && sources.length < 8) {
+      signal?.throwIfAborted();
       if (Date.now() >= deadline) {
         incomplete = true;
         warnings.push(
@@ -150,7 +157,8 @@ export class DocumentParserService {
       try {
         const document = await this.parseFromUrl(
           next.url,
-          Math.min(SOURCE_REQUEST_TIMEOUT_MS, deadline - Date.now())
+          Math.min(SOURCE_REQUEST_TIMEOUT_MS, deadline - Date.now()),
+          ...(signal ? [signal] : [])
         );
         if (Date.now() >= deadline) {
           incomplete = true;
@@ -159,7 +167,7 @@ export class DocumentParserService {
           );
         }
         bytes += document.rawBytesSize;
-        if (bytes > 25_000_000) throw new Error("Суммарный размер источников превышает 25 МБ");
+        if (bytes > 2 * MAX_BYTES) throw new Error("Суммарный размер источников превышает 50 МБ");
         sources.push({
           id,
           url: document.sourceUrl ?? next.url,
@@ -212,6 +220,7 @@ export class DocumentParserService {
           }
         }
       } catch (error) {
+        signal?.throwIfAborted();
         incomplete = true;
         const message = error instanceof Error ? error.message : "Ошибка загрузки";
         const diagnostics: AiAuditDiagnostics = {
@@ -267,7 +276,7 @@ export class DocumentParserService {
     filename = ""
   ): Promise<ParsedDocumentResult> {
     if (!buffer.length || buffer.length > MAX_BYTES)
-      throw new Error("Документ должен быть от 1 байта до 10 МБ");
+      throw new Error("Документ должен быть от 1 байта до 25 МБ");
     const name = filename.toLowerCase().split(/[?#]/)[0]!;
     const mime = mimeType.toLowerCase();
     if (

@@ -7,7 +7,7 @@ import {
   introductoryHorizon,
   calculationRateCanChange
 } from "@bank-scanner/contracts/product-editor-periods";
-import { calculateNominalIncome } from "../../lib/deposit-income";
+import { calculateNominalIncome, nominalIncomeIsApproximate } from "../../lib/deposit-income";
 import { calculateEffectiveDepositRate } from "@bank-scanner/contracts/deposit-rate";
 import { formatCurrency } from "../../lib/currency";
 import { operationContent, interestContent } from "../../lib/product-detail-content";
@@ -115,7 +115,8 @@ function DepositMetric({
   borderColor,
   defaultBorderColor,
   kind,
-  value
+  value,
+  calculationHint
 }: {
   accent?: boolean;
   borderColor: string;
@@ -124,6 +125,7 @@ function DepositMetric({
   label: string;
   kind: string;
   value: string;
+  calculationHint?: string | undefined;
 }) {
   return (
     <div
@@ -132,7 +134,7 @@ function DepositMetric({
       style={customBorder(borderColor, defaultBorderColor)}
     >
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong title={calculationHint}>{value}</strong>
       <small>{caption}</small>
     </div>
   );
@@ -224,6 +226,21 @@ export function DepositOfferCard({
         interestPaymentFrequency: item.offer.interestPaymentFrequency,
         capitalizationInterval: item.offer.capitalizationInterval
       }) !== null;
+  const approximateIncome =
+    canEstimateIncome &&
+    (published
+      ? !!published.result?.approximate
+      : nominalIncomeIsApproximate({
+          productType: item.product.productType,
+          includeCapitalization:
+            item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
+          capitalizationInterval: item.offer.capitalizationInterval,
+          interestPaymentFrequency: item.offer.interestPaymentFrequency,
+          terms: item.offer.terms
+        }));
+  const calculationHint =
+    published?.result?.assumptions?.join(" ") ||
+    "Ориентировочный расчёт по текущей ставке при неизменной сумме и выполнении условий.";
   const rateContent = published?.row ? rateConditionContent(published.row) : null;
   const editorConditions = editor ? (rateContent?.conditions ?? []) : null;
   const hasConditions = editorConditions
@@ -276,8 +293,8 @@ export function DepositOfferCard({
           ? `за ${introductory ? `${selectedTerm} дн. · приветственный период` : formatDays(selectedTerm)}`
           : `при сумме ${formatCurrency(calculationAmount, item.offer.currencyCode)}`,
       value: canEstimateIncome
-        ? formatCurrency(income, item.offer.currencyCode)
-        : "По условиям банка"
+        ? `${approximateIncome ? "≈ " : ""}${formatCurrency(income, item.offer.currencyCode)}`
+        : "Невозможно рассчитать"
     },
     rate: {
       caption: (
@@ -405,6 +422,9 @@ export function DepositOfferCard({
             key={metric.key}
             kind={metric.key}
             label={metric.label}
+            calculationHint={
+              metric.key === "income" && approximateIncome ? calculationHint : undefined
+            }
             value={metricValues[metric.key].value}
           />
         ))}

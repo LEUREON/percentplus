@@ -23,6 +23,9 @@ RUN pnpm --filter @bank-scanner/api deploy --legacy --prod /api-runtime
 FROM node:24.18.0-bookworm-slim AS api
 ENV NODE_ENV=production
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=api-build --chown=node:node /api-runtime/ ./
 USER node
 EXPOSE 4000

@@ -33,6 +33,7 @@ import type {
   RemoveAiConditionRequest,
   RemoveAiConditionResponse,
   AiAuditLogEntry,
+  AiAuditorDocumentFile,
   AiAuditorSettings,
   AiAuditRunRecord,
   AiAuditStatusResponse,
@@ -67,7 +68,7 @@ import {
 import { GeminiClientService } from "./gemini-client.service.js";
 import {
   boundedText,
-  httpUrl,
+  sourceHttpUrl,
   publicId,
   record,
   validateSettings
@@ -79,6 +80,7 @@ import {
   retainedAuditRuns
 } from "@bank-scanner/contracts/ai-rate-auditor";
 import { selectRunDeposits, settingsForRun } from "./run-policy.js";
+import { AI_DOCUMENT_BASE64_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
 
 export const DEFAULT_SETTINGS: AiAuditorSettings = {
   provider: "gemini",
@@ -135,7 +137,7 @@ export class AiRateAuditorService {
     return result.rows[0]?.data ?? {};
   }
   // Row lock protects read/modify/write across processes, including settings edited during runs.
-  private async mutate(update: (data: StoredData) => void): Promise<void> {
+  private async mutate(update: (data: StoredData) => void | Promise<void>): Promise<void> {
     const client = await this.connection.pool.connect();
     try {
       await client.query("BEGIN");
@@ -146,7 +148,7 @@ export class AiRateAuditorService {
         "SELECT data FROM content.ai_auditor_state WHERE key = 'primary' FOR UPDATE"
       );
       const data = result.rows[0]!.data;
-      update(data);
+      await update(data);
       if (data.history) {
         data.history = retainedAuditRuns(data.history);
         for (const run of data.history) run.logs = run.logs.slice(-300);
@@ -681,11 +683,19 @@ export class AiRateAuditorService {
     await this.logEntry(result.success ? "info" : "warn", result.message);
     return result;
   }
+  // Internal connection settings for explicit draft generation; never exposed by a route.
+  async productDraftConnectionConfig() {
+    const config = this.settings(await this.loadStoredData());
+    validateSettings(config);
+    if (!config.apiKey.trim())
+      throw new BadRequestException("Сначала настройте подключение к ИИ в разделе ИИ-анализа.");
+    return config;
+  }
   async uploadDocument(input: unknown): Promise<{ publicId: string }> {
     const body = record(input);
     const name = boundedText(body.fileName, "Имя файла", 240);
     const mime = boundedText(body.mimeType, "Тип файла", 200);
-    const encoded = boundedText(body.dataBase64, "Файл", 14_000_000);
+    const encoded = boundedText(body.dataBase64, "Файл", AI_DOCUMENT_BASE64_LIMIT);
     if (!name || !encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
       throw new BadRequestException("Некорректный файл");
     const content = Buffer.from(encoded, "base64");
@@ -701,6 +711,72 @@ export class AiRateAuditorService {
       [name, mime, content]
     );
     return { publicId: inserted.rows[0]!.public_id };
+  }
+  async listDocuments(query?: string): Promise<{ items: AiAuditorDocumentFile[] }> {
+    const search = query === undefined ? "" : boundedText(query, "Поиск", 240);
+    const [result, data] = await Promise.all([
+      this.connection.pool.query<{
+        publicId: string;
+        originalName: string;
+        mimeType: string;
+        byteSize: number;
+        createdAt: Date;
+      }>(
+        `SELECT public_id AS "publicId", original_name AS "originalName",
+          mime_type AS "mimeType", octet_length(content) AS "byteSize", created_at AS "createdAt"
+         FROM content.ai_auditor_document
+         WHERE strpos(lower(original_name), lower($1)) > 0
+         ORDER BY created_at DESC, public_id`,
+        [search]
+      ),
+      this.loadStoredData()
+    ]);
+    const deposits = await this.deposits(data);
+    return {
+      items: result.rows.map((file) => ({
+        ...file,
+        createdAt: file.createdAt.toISOString(),
+        usedBy: Object.entries(data.depositConfigs ?? {})
+          .filter(([, config]) => config.fileId === file.publicId)
+          .map(([offerId]) => {
+            const deposit = deposits.find((item) => item.offerPublicId === offerId);
+            return deposit ? `${deposit.bankName} — ${deposit.productName}` : `Продукт ${offerId}`;
+          })
+      }))
+    };
+  }
+  async deleteDocument(id: string): Promise<void> {
+    publicId(id);
+    const client = await this.connection.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "INSERT INTO content.ai_auditor_state(key, data) VALUES ('primary', '{}') ON CONFLICT DO NOTHING"
+      );
+      const state = await client.query<{ data: StoredData }>(
+        "SELECT data FROM content.ai_auditor_state WHERE key = 'primary' FOR UPDATE"
+      );
+      const data = state.rows[0]!.data;
+      if (Object.values(data.depositConfigs ?? {}).some((config) => config.fileId === id))
+        throw new ConflictException(
+          "Документ используется для проверки продукта. Сначала уберите его в ИИ-анализе: Источник → Убрать документ → Сохранить источник."
+        );
+      if (data.history?.some((run) => run.status === "running"))
+        throw new ConflictException(
+          "Дождитесь завершения текущей ИИ-проверки перед удалением документов."
+        );
+      const result = await client.query(
+        "DELETE FROM content.ai_auditor_document WHERE public_id = $1 RETURNING public_id",
+        [id]
+      );
+      if (!result.rows.length) throw new NotFoundException("Документ не найден");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
   private async readDocument(id: string) {
     publicId(id);
@@ -721,7 +797,7 @@ export class AiRateAuditorService {
     if (req.customPrompt !== undefined) boundedText(req.customPrompt, "Промпт", 16000);
     if (req.sourceUrl !== undefined) {
       const url = boundedText(req.sourceUrl, "Источник", 2000);
-      if (url) httpUrl(url);
+      if (url) sourceHttpUrl(url);
     }
     if (req.fileId !== undefined && req.fileId !== null) publicId(req.fileId);
     if (req.fileName !== undefined && req.fileName !== null)
@@ -738,8 +814,9 @@ export class AiRateAuditorService {
     const deposits = await this.deposits(await this.loadStoredData());
     if (!deposits.some((d) => d.offerPublicId === id))
       throw new NotFoundException("Вклад не найден");
-    if (req.fileId) await this.readDocument(req.fileId);
-    await this.mutate((data) => {
+    await this.mutate(async (data) => {
+      // Serialize attachment validation with document deletion under the state row lock.
+      if (req.fileId) await this.readDocument(req.fileId);
       const configs = (data.depositConfigs ??= {});
       const patch = Object.fromEntries(
         Object.entries(req).filter(
@@ -1093,6 +1170,11 @@ export class AiRateAuditorService {
             lastStatus: verdict.status,
             lastResult: verdict
           };
+          // A source upload is used once. Preserve a different document attached during the run.
+          if (dep.fileId && configs[dep.offerPublicId]?.fileId === dep.fileId) {
+            configs[dep.offerPublicId]!.fileId = null;
+            configs[dep.offerPublicId]!.fileName = null;
+          }
           const current = stored.history?.find((r) => r.id === run.id);
           if (!current) throw new Error("История запуска отсутствует");
           current.items.push({

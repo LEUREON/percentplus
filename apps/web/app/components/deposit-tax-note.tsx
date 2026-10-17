@@ -58,8 +58,8 @@ export function DepositTaxNote({
   return (
     <div className="deposit-simple-result-total deposit-simple-result-tax">
       <span>Налог, ориентировочно</span>
-      <strong>{formatCurrency(estimate.tax, "RUB")}</strong>
-      <small>Доход после налога: {formatCurrency(income - estimate.tax, "RUB")}</small>
+      <strong>≈ {formatCurrency(estimate.tax, "RUB")}</strong>
+      <small>Доход после налога: ≈ {formatCurrency(income - estimate.tax, "RUB")}</small>
       <details className="deposit-tax-assumptions">
         <summary>Как рассчитан налог</summary>
         <p>

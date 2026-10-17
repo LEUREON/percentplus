@@ -1,7 +1,7 @@
 import { calendarPaymentRow, productRateKind } from "./product-editor.js";
 import type { ProductAccrualRules, ProductEditorValues, ProductRateRow } from "./product-editor.js";
 import { currentOpeningDate, calculationHorizon } from "./product-editor-periods.js";
-import { tableYield } from "./product-editor-calculation.js";
+import { tableYield, estimateTableYield } from "./product-editor-calculation.js";
 export const publicAccrualDefaults: ProductAccrualRules = {
   balance: "daily",
   dayCount: "365",
@@ -122,11 +122,39 @@ export function editorCalculation(
   days: number,
   openingDate = currentOpeningDate()
 ) {
-  row = calendarPaymentRow(row, values.productType === "deposit", values.interestPayment?.frequency);
+  return calculateEditorReturn(values, row, days, openingDate, false);
+}
+export function editorEstimate(
+  values: ProductEditorValues,
+  row: ProductRateRow,
+  days: number,
+  openingDate = currentOpeningDate(),
+  amount?: number
+) {
+  return calculateEditorReturn(values, row, days, openingDate, true, amount);
+}
+function calculateEditorReturn(
+  values: ProductEditorValues,
+  row: ProductRateRow,
+  days: number,
+  openingDate: string,
+  estimate: boolean,
+  amount?: number
+) {
+  row = calendarPaymentRow(
+    row,
+    values.productType === "deposit",
+    values.interestPayment?.frequency
+  );
   const rules = rateAccrualRules(values, row);
   days =
-    calculationHorizon(row, values.productType === "deposit", openingDate, rules,
-      values.interestPayment?.frequency)?.days ?? days;
+    calculationHorizon(
+      row,
+      values.productType === "deposit",
+      openingDate,
+      rules,
+      values.interestPayment?.frequency
+    )?.days ?? days;
   const originalDays =
     values.productType === "deposit" && row.termMode === "exact"
       ? row.termFromDays
@@ -135,6 +163,17 @@ export function editorCalculation(
     return { value: null, error: "Ручная доходность указана для другой даты открытия.", days };
   if (row.manualReturn && originalDays !== days)
     return { value: null, error: "Ручная доходность указана для другого срока.", days };
+  if (estimate)
+    return estimateTableYield(
+      { ...row, calculationDays: days, openingDate },
+      values.rates,
+      values.productType === "deposit",
+      rules,
+      openingDate,
+      values.interestPayment?.frequency,
+      amount,
+      values.currencyCode
+    );
   return tableYield(
     { ...row, calculationDays: days, openingDate },
     values.rates,

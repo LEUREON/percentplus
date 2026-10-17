@@ -5,14 +5,17 @@ import { AiRateAuditorSchedulerService } from "./ai-rate-auditor-scheduler.servi
 import { AiRateAuditorService } from "./ai-rate-auditor.service.js";
 import { DocumentParserService } from "./document-parser.service.js";
 import { GeminiClientService } from "./gemini-client.service.js";
+import { ProductDraftAiController } from "./product-draft-ai.controller.js";
+import { ProductDraftAiService } from "./product-draft-ai.service.js";
 
 @Module({
   imports: [AuthModule],
-  controllers: [AiRateAuditorController],
+  controllers: [AiRateAuditorController, ProductDraftAiController],
   providers: [
     AiRateAuditorService,
     DocumentParserService,
     GeminiClientService,
+    ProductDraftAiService,
     AiRateAuditorSchedulerService
   ],
   exports: [AiRateAuditorService, DocumentParserService, GeminiClientService]

@@ -1,13 +1,29 @@
 import { calendarPaymentRow, productRateKind } from "./product-editor.js";
-import type { ProductAccrualRules, ProductInterestPayment, ProductRatePeriod, ProductRateRow } from "./product-editor.js";
+import type {
+  ProductAccrualRules,
+  ProductInterestPayment,
+  ProductRatePeriod,
+  ProductRateRow
+} from "./product-editor.js";
 import {
   addMonths,
   currentOpeningDate,
   calculationHorizon,
+  calculationRateCanChange,
   parseOpeningDate,
   periodEnd,
   periodRateReturn
 } from "./product-editor-periods.js";
+import { normalizeDraftParameters } from "./product-editor-parameters.js";
+
+export interface YieldCalculationResult {
+  value: number | null;
+  error: string;
+  days: number | null;
+  approximate?: boolean;
+  assumptions?: string[];
+}
+
 const durationMode = (row: ProductRateRow) =>
   row.durationMode ?? (row.rateMode === "periods" ? "periods" : "all");
 const DAY = 86400000;
@@ -18,7 +34,7 @@ export function tableYield(
   rules: ProductAccrualRules,
   openingDate = row.openingDate || currentOpeningDate(),
   fallbackFrequency?: ProductInterestPayment["frequency"]
-): { value: number | null; error: string; days: number | null; approximate?: boolean } {
+): YieldCalculationResult {
   row = calendarPaymentRow(row, isDeposit);
   rules = row.accrualRules ?? rules;
   const horizon = calculationHorizon(row, isDeposit, openingDate, rules, fallbackFrequency);
@@ -196,4 +212,107 @@ export function tableYield(
     }
   }
   return { value: (balance + accrued - 1) * 100, error: "", days };
+}
+
+// Display estimates may assume eligibility for a known rate, but never invent a rate or formula.
+// The strict calculation above remains available for validation and saved financial values.
+export function estimateTableYield(
+  row: ProductRateRow,
+  rows: ProductRateRow[],
+  isDeposit: boolean,
+  rules: ProductAccrualRules,
+  openingDate = row.openingDate || currentOpeningDate(),
+  fallbackFrequency?: ProductInterestPayment["frequency"],
+  amount?: number,
+  currencyCode = "RUB"
+): YieldCalculationResult {
+  const copy = (item: ProductRateRow) => ({
+    ...item,
+    parameters: [...(item.parameters ?? [])],
+    conditions: [...(item.conditions ?? [])]
+  });
+  const candidates = (rows.some((item) => item.id === row.id) ? rows : [...rows, row]).map(copy);
+  // Use the caller's selected row, which may contain a horizon chosen in the calculator.
+  const index = candidates.findIndex((item) => item.id === row.id);
+  candidates[index] = copy(row);
+  const selected = candidates[index]!;
+  const units: Record<string, RegExp> = {
+    RUB: /^(?:₽|rub|руб(?:лей|ля|ль|\.)?)$/i,
+    CNY: /^(?:¥|cny|юан(?:ь|я|ей))$/i,
+    USD: /^(?:\$|usd|доллар(?:ов|а)?)$/i,
+    EUR: /^(?:€|eur|евро)$/i
+  };
+  const appliedCaps = new Set<string>();
+  const exceededCaps = new Map<string, NonNullable<ProductRateRow["parameters"]>>();
+  for (const candidate of candidates) {
+    candidate.parameters = (candidate.parameters ?? []).filter((parameter) => {
+      if (
+        !parameter.affectsReturn ||
+        !/^(лимит повышенной ставки|максимальная сумма для повышенной ставки)$/i.test(
+          parameter.name.trim()
+        )
+      )
+        return true;
+      const value = parameter.value.replace(/[\s\u00a0\u202f]/g, "");
+      const match = /^(\d+(?:[.,]\d+)?)(.+)$/.exec(value);
+      if (!match || !units[currencyCode]?.test(match[2]!)) return true;
+      const cap = Number(match[1]!.replace(",", "."));
+      if (
+        !Number.isFinite(cap) ||
+        cap <= 0 ||
+        amount === undefined ||
+        !Number.isFinite(amount) ||
+        amount < 0
+      )
+        return true;
+      if (amount > cap) {
+        exceededCaps.set(candidate.id, [...(exceededCaps.get(candidate.id) ?? []), parameter]);
+        return true;
+      }
+      appliedCaps.add(candidate.id);
+      return false;
+    });
+  }
+  normalizeDraftParameters({ rates: candidates, currencyCode });
+  // Even an encoded amount bound must not turn an over-limit estimate into a full-rate estimate.
+  for (const candidate of candidates)
+    for (const parameter of exceededCaps.get(candidate.id) ?? [])
+      if (!candidate.parameters.some((item) => item.id === parameter.id))
+        candidate.parameters.push(parameter);
+  if (exceededCaps.has(selected.id))
+    return {
+      value: null,
+      error: "Сумма превышает лимит повышенной ставки. Для превышения не задан порядок расчёта.",
+      days:
+        calculationHorizon(selected, isDeposit, openingDate, rules, fallbackFrequency)?.days ??
+        (isDeposit && selected.termMode === "exact"
+          ? selected.termFromDays
+          : selected.calculationDays)
+    };
+  const result = tableYield(selected, candidates, isDeposit, rules, openingDate, fallbackFrequency);
+  if (result.value === null) return result;
+  const assumptions: string[] = [];
+  if (!isDeposit) assumptions.push("При неизменной сумме, без пополнений и снятий.");
+  if (calculationRateCanChange(selected, isDeposit))
+    assumptions.push("По текущей ставке; она может измениться.");
+  const relevantIds = new Set([
+    selected.id,
+    ...(selected.periods ?? []).map((period) => period.sourceRowId).filter(Boolean)
+  ]);
+  if (
+    selected.conditions?.length ||
+    productRateKind(selected) !== "base" ||
+    candidates.some((item) => relevantIds.has(item.id) && item.conditions.length)
+  )
+    assumptions.push("При выполнении условий выбранной ставки.");
+  if ([...appliedCaps].some((id) => relevantIds.has(id)))
+    assumptions.push("Сумма расчёта находится в пределах лимита повышенной ставки.");
+  if (result.approximate) assumptions.push("Капитализация рассчитана ориентировочно.");
+  const approximate =
+    result.approximate || !isDeposit || calculationRateCanChange(selected, isDeposit);
+  return {
+    ...result,
+    ...(approximate ? { approximate: true } : {}),
+    ...(assumptions.length ? { assumptions } : {})
+  };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DocumentParserService } from "./document-parser.service.js";
+import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
 
 describe("DocumentParserService", () => {
   const service = new DocumentParserService();
@@ -118,7 +119,9 @@ describe("real Office and hostile document handling", () => {
     await expect(
       service.parseFromBuffer(Buffer.from([208, 207, 17, 224]), "", "rates.xls")
     ).rejects.toThrow("не поддерживается");
-    await expect(service.parseFromBuffer(Buffer.alloc(10_485_761))).rejects.toThrow("10 МБ");
+    await expect(
+      service.parseFromBuffer(Buffer.alloc(AI_AUDITOR_LIMITS.maxDocumentBytes + 1))
+    ).rejects.toThrow("25 МБ");
     await expect(service.parseFromBuffer(Buffer.from([0, 1, 2, 3]))).rejects.toThrow("бинарный");
   });
   it("limits ZIP expansion before Office parsing", async () => {
@@ -130,6 +133,50 @@ describe("real Office and hostile document handling", () => {
 
 describe("PDF and OpenDocument", () => {
   const service = new DocumentParserService();
+  it("reads every page of a 50-page PDF, including text beyond the old 120k input budget", async () => {
+    const pageIds = Array.from({ length: 50 }, (_, i) => 4 + i * 2);
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count 50 >>`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    ];
+    for (const [i, id] of pageIds.entries()) {
+      const lines = [
+        `PAGE_MARKER_${i + 1}_END`,
+        ...Array.from(
+          { length: 44 },
+          (_, line) =>
+            `Page ${i + 1} line ${line + 1}: Deposit annual rate 16.5 percent. Terms and conditions apply.`
+        )
+      ];
+      const stream = `BT /F1 8 Tf 10 TL 20 800 Td ${lines.map((text, index) => `${index ? "T* " : ""}(${text}) Tj`).join("\n")} ET`;
+      objects.push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`,
+        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+      );
+    }
+    // A valid PDF comment makes this file larger than the old 8/10 MB upload limits.
+    let pdf = `%PDF-1.4\n%${"x".repeat(11 * 1024 * 1024)}\n`;
+    const offsets = [0];
+    objects.forEach((object, index) => {
+      offsets.push(pdf.length);
+      pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const start = pdf.length;
+    const size = objects.length + 1;
+    pdf += `xref\n0 ${size}\n0000000000 65535 f \n${offsets
+      .slice(1)
+      .map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`)
+      .join("")}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+    const parsed = await service.parseFromBuffer(
+      Buffer.from(pdf),
+      "application/pdf",
+      "50-pages.pdf"
+    );
+    for (let page = 1; page <= 50; page++) expect(parsed.text).toContain(`PAGE_MARKER_${page}_END`);
+    expect(parsed.text.length).toBeGreaterThan(120000);
+    expect(parsed.text.length).toBeLessThan(AI_AUDITOR_LIMITS.maxInputChars);
+  });
   it("extracts text using the installed pdf-parse v2 API", async () => {
     const stream = "BT /F1 12 Tf 20 100 Td (Deposit rate 16.5% annual) Tj ET";
     const objects = [

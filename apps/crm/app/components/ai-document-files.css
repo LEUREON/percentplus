@@ -1,0 +1,121 @@
+.ai-document-files {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.ai-document-files__intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.ai-document-files h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.ai-document-files p {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ai-document-files a {
+  color: var(--accent-dark);
+  text-underline-offset: 3px;
+}
+.ai-document-files__list {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.ai-document-files__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+}
+.ai-document-files__row + .ai-document-files__row {
+  border-top: 1px solid var(--border);
+}
+.ai-document-files__icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 48px;
+  flex-shrink: 0;
+  background: #edf5ef;
+  color: var(--accent-dark);
+  border-radius: 8px;
+}
+.ai-document-files__info {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ai-document-files h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.ai-document-files .ai-document-files__used {
+  color: #986719;
+}
+.ai-document-files .ai-document-files__unused {
+  color: var(--accent-dark);
+}
+.ai-document-files button {
+  flex-shrink: 0;
+}
+.ai-document-files button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ai-document-files__empty {
+  text-align: center;
+  padding: 36px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.ai-document-files .ai-document-files__notice {
+  padding: 12px 16px;
+  border: 1px solid #c9e0d0;
+  border-radius: 8px;
+  color: var(--accent-dark);
+  background: #edf8f0;
+}
+.ai-document-files__dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+}
+.ai-document-files__dialog::backdrop {
+  background: #14251c66;
+}
+.ai-document-files__dialog p {
+  overflow-wrap: anywhere;
+}
+.ai-document-files__dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+@media (max-width: 650px) {
+  .ai-document-files__intro {
+    flex-wrap: wrap;
+  }
+  .ai-document-files__row {
+    flex-wrap: wrap;
+    padding: 16px;
+    gap: 12px;
+  }
+  .ai-document-files__info {
+    flex-basis: calc(100% - 60px);
+  }
+  .ai-document-files__row > button {
+    width: 100%;
+  }
+}

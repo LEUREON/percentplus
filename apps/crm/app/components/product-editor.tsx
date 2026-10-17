@@ -10,6 +10,7 @@ import { productModalPath } from "@bank-scanner/contracts/product-editor";
 import { ProductActionDialog } from "./product-feedback";
 import { ProductEditorIcon } from "./product-editor-icon";
 import { DepositProductForm } from "./deposit-product-form";
+import { ProductAiFill } from "./product-ai-fill";
 import {
   initialProductEditorValues,
   normalizeProductEditorValues
@@ -31,6 +32,7 @@ export function ProductEditor({
   product,
   version,
   draft,
+  newDraftPublicId,
   canWrite,
   canPublish,
   csrfToken,
@@ -42,6 +44,7 @@ export function ProductEditor({
   product: CrmDepositProduct | null;
   version: CrmDepositOfferVersion | null;
   draft: CrmProductDraft | null;
+  newDraftPublicId?: string | undefined;
   canWrite: boolean;
   canPublish: boolean;
   csrfToken: string;
@@ -49,7 +52,7 @@ export function ProductEditor({
   onCancel: () => void;
   onNotice: (message: string) => void;
 }) {
-  const cacheKey = `procentplus:product-editor:${userId}:${draft?.publicId ?? product?.publicId ?? "new"}`;
+  const cacheKey = `procentplus:product-editor:${userId}:${draft?.publicId ?? product?.publicId ?? newDraftPublicId ?? "new"}`;
   const [initial] = useState(() => {
     let backup: Backup | null = null;
     try {
@@ -63,7 +66,7 @@ export function ProductEditor({
       /* Server and restricted storage have no backup. */
     }
     return {
-      publicId: draft?.publicId ?? backup?.publicId ?? safeRandomUUID(),
+      publicId: draft?.publicId ?? newDraftPublicId ?? backup?.publicId ?? safeRandomUUID(),
       values: normalizeProductEditorValues(
         backup?.values ?? draft?.values ?? initialProductEditorValues(product, version)
       ),
@@ -80,7 +83,11 @@ export function ProductEditor({
   });
   const queueRef = useRef<ProductDraftQueue | null>(null);
   const [editing, setEditing] = useState((!draft && !product) || !!initial.backup);
-  const [busy, setBusy] = useState(false);
+  const [savingBusy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPanelRevision, setAiPanelRevision] = useState(0);
+  const busy = savingBusy || aiBusy;
+  const [aiUndo, setAiUndo] = useState<{ before: ProductEditorValues; after: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [confirm, setConfirm] = useState<"archived" | "deleted" | null>(null);
@@ -178,7 +185,10 @@ export function ProductEditor({
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
-    void recover();
+    queueMicrotask(() => {
+      void recover();
+      if (!draft && !product && !initial.backup && canWrite) saveBackup();
+    });
     // Recovery runs once per mounted editor; subsequent changes use the write queue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -389,35 +399,55 @@ export function ProductEditor({
     setActionError(null);
     setConfirm(kind);
   }
+  async function copyLink(href: string, success: string) {
+    try {
+      await navigator.clipboard.writeText(href);
+    } catch {
+      const previous = document.activeElement as HTMLElement | null;
+      const input = document.createElement("textarea");
+      input.value = href;
+      input.readOnly = true;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.append(input);
+      try {
+        input.select();
+        if (!document.execCommand("copy")) throw new Error("Не удалось скопировать ссылку. Скопируйте адрес из строки браузера.");
+      } finally {
+        input.remove();
+        previous?.focus();
+      }
+    }
+    onNotice(success);
+  }
   async function sharePublicLink() {
     if (!publicHref) return;
     setActionError(null);
     try {
-      try {
-        await navigator.clipboard.writeText(publicHref);
-      } catch {
-        const previous = document.activeElement as HTMLElement | null;
-        const input = document.createElement("textarea");
-        input.value = publicHref;
-        input.readOnly = true;
-        input.style.position = "fixed";
-        input.style.opacity = "0";
-        document.body.append(input);
-        try {
-          input.select();
-          if (!document.execCommand("copy")) throw new Error("Copy failed");
-        } finally {
-          input.remove();
-          previous?.focus();
-        }
-      }
-      onNotice("Ссылка на карточку скопирована.");
+      await copyLink(publicHref, "Ссылка на карточку на сайте скопирована.");
     } catch {
-      setActionError(
-        "Не удалось скопировать ссылку. Откройте карточку на сайте и скопируйте адрес."
-      );
+      setActionError("Не удалось скопировать ссылку. Откройте карточку на сайте и скопируйте адрес.");
     }
   }
+  async function shareEditorLink() {
+    const href = window.location.href;
+    setBusy(true);
+    setActionError(null);
+    try {
+      if (canWrite && ((!draft && !product) || queueRef.current?.dirty)) {
+        const queue = getQueue();
+        if (!queue.saved && !queue.dirty) queue.enqueue(latest.current);
+        await queue.flush();
+      }
+      await copyLink(href, "Ссылка на карточку CRM скопирована. Для открытия нужен доступ в CRM.");
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message :
+        "Не удалось скопировать ссылку. Скопируйте адрес из строки браузера.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="catalog-editor">
       <header className="catalog-editor__header product-editor-header">
@@ -540,18 +570,28 @@ export function ProductEditor({
             {savingText}
             {record?.publishedAt && !published ? " · на сайте опубликована предыдущая версия" : ""}
           </p>
-          {publicHref && (
-            <div className="product-editor-public-actions">
-              <a href={publicHref} target="_blank" rel="noreferrer">
-                <ProductEditorIcon name="external" />
-                Открыть на сайте
-              </a>
-              <button type="button" onClick={() => void sharePublicLink()}>
-                <ProductEditorIcon name="share" />
-                Поделиться
-              </button>
-            </div>
-          )}
+          <div className="product-editor-public-actions">
+            <button
+              type="button"
+              disabled={busy || recovering || recoveryConflict}
+              onClick={() => void shareEditorLink()}
+            >
+              <ProductEditorIcon name="copy" />
+              Ссылка на карточку
+            </button>
+            {publicHref && (
+              <>
+                <a href={publicHref} target="_blank" rel="noreferrer">
+                  <ProductEditorIcon name="external" />
+                  Открыть на сайте
+                </a>
+                <button type="button" onClick={() => void sharePublicLink()}>
+                  <ProductEditorIcon name="share" />
+                  Поделиться на сайте
+                </button>
+              </>
+            )}
+          </div>
         </div>
         {recoveryConflict && (
           <div className="product-editor-error" role="alert">
@@ -610,6 +650,47 @@ export function ProductEditor({
         )}
       </header>
       <DepositProductForm
+        aiFill={
+          canWrite && status === "draft" ? (
+            <>
+              <ProductAiFill
+                undoRevision={aiPanelRevision}
+                values={values}
+                disabled={locked}
+                csrfToken={csrfToken}
+                onBusy={setAiBusy}
+                onApply={(proposal, baseline) => {
+                  if (JSON.stringify(latest.current) !== baseline || locked) return false;
+                  const before = structuredClone(latest.current);
+                  change(proposal);
+                  setAiUndo({ before, after: JSON.stringify(latest.current) });
+                  onNotice(
+                    "Предложение ИИ перенесено в черновик. Проверьте заполнение перед публикацией."
+                  );
+                  return true;
+                }}
+              />
+              {aiUndo && (
+                <div className="product-ai-fill__undo">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={locked || JSON.stringify(values) !== aiUndo.after}
+                    onClick={() => {
+                      change(aiUndo.before);
+                      setAiUndo(null);
+                      setAiPanelRevision((revision) => revision + 1);
+                      onNotice("Восстановлено заполнение до применения ИИ.");
+                    }}
+                  >
+                    Отменить ИИ-заполнение
+                  </button>
+                  <small>Доступно, пока вы не внесли новые правки.</small>
+                </div>
+              )}
+            </>
+          ) : null
+        }
         currencyCode={values.currencyCode}
         onCurrencyChange={(currencyCode) => change({ currencyCode })}
         accrualRules={values.accrualRules}

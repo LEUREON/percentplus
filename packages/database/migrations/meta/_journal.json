@@ -386,6 +386,13 @@
       "when": 1791154265486,
       "tag": "0054_product_editor_draft_offer_index",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1792254600000,
+      "tag": "0055_ai_auditor_document_deletion",
+      "breakpoints": true
     }
   ]
 }

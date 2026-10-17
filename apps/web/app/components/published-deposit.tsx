@@ -13,7 +13,7 @@ import {
   visibleProductActionLinks
 } from "@bank-scanner/contracts/product-editor";
 import {
-  editorCalculation,
+  editorEstimate as editorCalculation,
   rateAccrualRules,
   accrualBalanceLabel,
   followingRateLabel,
@@ -205,7 +205,7 @@ export function PublishedDepositInformation({
   const changing = calculationRateCanChange(selected, v.productType === "deposit");
   const eligible = matchingEditorRows(v, money, days, channel);
   const available = eligible.some((r) => r.id === selected.id);
-  const result = available ? editorCalculation(v, selected, days, openingDate) : null;
+  const result = available ? editorCalculation(v, selected, days, openingDate, money) : null;
   const rate = headlineRate(selected);
   const choose = (r: ProductRateRow) => {
     setRowId(r.id);
@@ -218,7 +218,7 @@ export function PublishedDepositInformation({
   const incomeLabel =
     result?.value == null
       ? "Не рассчитан"
-      : formatCurrency((money * result.value) / 100, v.currencyCode);
+      : `${result.approximate ? "≈ " : ""}${formatCurrency((money * result.value) / 100, v.currencyCode)}`;
   const favoriteItem = {
     bankName: item.bank.name,
     href: `/deposits/${item.publicId}`,
@@ -319,7 +319,9 @@ export function PublishedDepositInformation({
               icon="spark"
               label={!isDeposit && !horizon ? "Доходность за 1 месяц" : "Доходность за срок"}
             >
-              {result?.value == null ? "—" : `${nominal.format(result.value)}%`}
+              {result?.value == null
+                ? "—"
+                : `${result.approximate ? "≈ " : ""}${nominal.format(result.value)}%`}
             </SummaryItem>
             <SummaryItem icon="calendar" label={isDeposit ? "Срок" : "Период расчёта"}>
               {horizon ? `${days} дн.` : formatTerm(days)}
@@ -337,12 +339,9 @@ export function PublishedDepositInformation({
           </div>
           <p className="deposit-details-calculation-note">
             <SystemIcon name="info" size="xs" />
-            Расчёт при неизменной сумме, без пополнений и снятий.
-            {changing
-              ? " Ориентировочно, по текущей ставке."
-              : result?.approximate
-                ? " Ориентировочно."
-                : ""}
+            {result?.approximate
+              ? `≈ — ориентировочный расчёт. ${result.assumptions?.join(" ") ?? "При неизменной сумме и выполнении условий."}`
+              : "Расчёт при неизменной сумме, без пополнений и снятий."}
           </p>
           <div className="deposit-details-desktop-action">
             <PublicLinks values={v} surface="details" />
@@ -534,7 +533,7 @@ export function PublishedDepositInformation({
                   <strong>
                     {result?.value == null
                       ? "Не рассчитана"
-                      : formatCurrency(money * (1 + result.value / 100), v.currencyCode)}
+                      : `${result.approximate ? "≈ " : ""}${formatCurrency(money * (1 + result.value / 100), v.currencyCode)}`}
                   </strong>
                   <small>Сумма и начисленный доход до налога</small>
                 </div>
@@ -571,7 +570,7 @@ export function PublishedDepositInformation({
                   <tbody>
                     {v.rates.map((r) => {
                       const n = rowDays(v, r),
-                        calc = editorCalculation(v, r, n);
+                        calc = editorCalculation(v, r, n, currentOpeningDate(), money);
                       return (
                         <Fragment key={r.id}>
                           {r.sectionTitle?.trim() && (
@@ -640,8 +639,11 @@ export function PublishedDepositInformation({
                             <td>
                               {calc.value === null
                                 ? "Не рассчитана"
-                                : `${percentage(calc.value)}%${calc.approximate ? " ≈" : ""}`}
+                                : `${calc.approximate ? "≈ " : ""}${percentage(calc.value)}%`}
                               <small>за {calc.days ?? n} дней</small>
+                              {calc.approximate && (
+                                <small>{calc.assumptions?.join(" ") || "Ориентировочно"}</small>
+                              )}
                               {r.manualReturn && <small>Указана вручную</small>}
                               {r.includeCapitalization && (
                                 <small>

@@ -7,6 +7,7 @@ import type {
 } from "@bank-scanner/contracts/product-editor";
 import {
   calendarPaymentRow,
+  normalizeDraftParameters,
   productRateKind,
   productRateKindLabels
 } from "@bank-scanner/contracts/product-editor";
@@ -59,9 +60,16 @@ export function ProductRatesTable({
   const [openConditions, setOpenConditions] = useState<string[]>([]);
   const amount = true;
   const channel = true;
-  const parameters = Array.from(
-    new Map(entries.flatMap((r) => (r.parameters ?? []).map((p) => [p.id, p] as const))).values()
-  );
+  const organizedRows = entries.some((row) => row.parameters?.length)
+    ? entries.map((row) => ({
+        ...row,
+        conditions: [...(row.conditions ?? [])],
+        parameters: [...(row.parameters ?? [])]
+      }))
+    : [];
+  const misplacedParameters = organizedRows.length
+    ? normalizeDraftParameters({ rates: organizedRows, currencyCode })
+    : 0;
   const update = (id: string, patch: Partial<ProductRateRow>) =>
     onRowsChange(
       entries.map((r) =>
@@ -86,7 +94,7 @@ export function ProductRatesTable({
         ...newTableRow(safeRandomUUID(), isDeposit),
         amountEnabled: entries.length ? amount : true,
         channelEnabled: entries.length ? channel : true,
-        parameters: parameters.map((p) => ({ ...p, value: "" }))
+        parameters: []
       }
     ]);
   const columnHeaders = (
@@ -96,25 +104,6 @@ export function ProductRatesTable({
         <th>{isDeposit ? "Срок вклада, дней" : "Срок доходности"}</th>
         {amount && <th>Сумма, {currencyCode}</th>}
         {channel && <th>Открытие</th>}
-        {parameters.map((p) => (
-          <th key={p.id}>
-            {p.name}
-            <button
-              type="button"
-              aria-label={`Удалить параметр ${p.name}`}
-              onClick={() =>
-                onRowsChange(
-                  entries.map((r) => ({
-                    ...r,
-                    parameters: r.parameters?.filter((x) => x.id !== p.id) ?? []
-                  }))
-                )
-              }
-            >
-              ×
-            </button>
-          </th>
-        ))}
         <th>Ставка, % годовых</th>
         <th>Доходность за срок, %</th>
       </tr>
@@ -124,6 +113,17 @@ export function ProductRatesTable({
     <section className="deposit-panel unified-rates" aria-labelledby={heading}>
       <div className="rate-table-toolbar">
         <h3 id={heading}>Ставки</h3>
+        {misplacedParameters > 0 && (
+          <button
+            className="rate-parameters-organize"
+            type="button"
+            disabled={disabled}
+            title="Перенести обычные условия в условия ставок. Проценты, суммы, сроки и периоды сохраняются."
+            onClick={() => onRowsChange(organizedRows)}
+          >
+            Упорядочить параметры ({misplacedParameters})
+          </button>
+        )}
         <div className="rate-cbr-toolbar-info">
           <span className="rate-cbr-tag" title="Ключевая ставка Центрального Банка РФ">
             Ставка ЦБ: <strong>{String(cbrKeyRate).replace(".", ",")}%</strong>
@@ -150,7 +150,9 @@ export function ProductRatesTable({
                 isDeposit,
                 rowRules,
                 currentOpeningDate(),
-                interestPayment.frequency
+                interestPayment.frequency,
+                row.checkAmount ?? undefined,
+                currencyCode
               );
             const horizon = calculationHorizon(
               row,
@@ -171,7 +173,7 @@ export function ProductRatesTable({
               rowRules.balance === "minimum_monthly" ||
               row.includeCapitalization;
             const conditions = row.conditions ?? [];
-            const totalColumns = 4 + (amount ? 1 : 0) + (channel ? 1 : 0) + parameters.length;
+            const totalColumns = 4 + (amount ? 1 : 0) + (channel ? 1 : 0);
             return (
               <Fragment key={row.id}>
                 {row.sectionTitle !== undefined && (
@@ -262,15 +264,8 @@ export function ProductRatesTable({
                     number={number}
                     value={rowRules}
                     payment={row.interestPayment ?? interestPayment}
-                    onPaymentChange={(interestPayment, accrualRules) =>
-                      update(row.id, { interestPayment, ...(accrualRules ? { accrualRules } : {}) })
-                    }
-                    onChange={(accrualRules, interestPayment) =>
-                      update(row.id, {
-                        accrualRules,
-                        ...(interestPayment ? { interestPayment } : {})
-                      })
-                    }
+                    onPaymentChange={(interestPayment) => update(row.id, { interestPayment })}
+                    onChange={(accrualRules) => update(row.id, { accrualRules })}
                   />
                   <div className="rate-table-scroll">
                     <table className="rate-editor-table">
@@ -446,44 +441,6 @@ export function ProductRatesTable({
                               </select>
                             </td>
                           )}
-                          {parameters.map((p) => {
-                            const own = row.parameters?.find((x) => x.id === p.id) ?? {
-                              ...p,
-                              value: ""
-                            };
-                            return (
-                              <td key={p.id} data-label={p.name}>
-                                <input
-                                  aria-label={`${p.name} — строка ${number}`}
-                                  maxLength={1000}
-                                  value={own.value}
-                                  onChange={(e) =>
-                                    update(row.id, {
-                                      parameters: [
-                                        ...(row.parameters ?? []).filter((x) => x.id !== p.id),
-                                        { ...own, value: e.target.value }
-                                      ]
-                                    })
-                                  }
-                                />
-                                <label className="rate-checkbox">
-                                  <input
-                                    type="checkbox"
-                                    checked={own.affectsReturn}
-                                    onChange={(e) =>
-                                      update(row.id, {
-                                        parameters: [
-                                          ...(row.parameters ?? []).filter((x) => x.id !== p.id),
-                                          { ...own, affectsReturn: e.target.checked }
-                                        ]
-                                      })
-                                    }
-                                  />
-                                  Влияет на расчёт
-                                </label>
-                              </td>
-                            );
-                          })}
                           <td data-label="Ставка, % годовых">
                             <select
                               aria-label={`Действие ставки — строка ${number}`}
@@ -618,7 +575,10 @@ export function ProductRatesTable({
                                 <span
                                   className="rate-yield-approximate"
                                   aria-label="Ориентировочный расчёт"
-                                  title="Без даты открытия капитализация рассчитана ориентировочно: месяц — 1/12 года, квартал — 1/4 года."
+                                  title={
+                                    result.assumptions?.join(" ") ||
+                                    "Ориентировочный расчёт доходности."
+                                  }
                                 >
                                   ≈
                                 </span>
@@ -852,6 +812,83 @@ export function ProductRatesTable({
                       </tbody>
                     </table>
                   </div>
+                  {!!row.parameters?.length && (
+                    <details className="rate-row-parameters">
+                      <summary>Дополнительные параметры ({row.parameters.length})</summary>
+                      <p className="rate-cell-note">
+                        Параметры относятся только к этой ставке. Особый расчёт нужен, если условие
+                        не учтено в сумме, сроке, ставке или её периодах.
+                      </p>
+                      {row.parameters.map((parameter, parameterIndex) => (
+                        <div className="rate-parameter-item" key={parameter.id}>
+                          <label>
+                            Название
+                            <input
+                              aria-label={`Название параметра ${parameterIndex + 1} — строка ${number}`}
+                              maxLength={180}
+                              value={parameter.name}
+                              onChange={(event) =>
+                                update(row.id, {
+                                  parameters: row.parameters!.map((item) =>
+                                    item.id === parameter.id
+                                      ? { ...item, name: event.target.value }
+                                      : item
+                                  )
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Значение
+                            <input
+                              aria-label={`Значение параметра ${parameterIndex + 1} — строка ${number}`}
+                              maxLength={1000}
+                              value={parameter.value}
+                              onChange={(event) =>
+                                update(row.id, {
+                                  parameters: row.parameters!.map((item) =>
+                                    item.id === parameter.id
+                                      ? { ...item, value: event.target.value }
+                                      : item
+                                  )
+                                })
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={`Удалить параметр ${parameterIndex + 1} — строка ${number}`}
+                            onClick={() =>
+                              update(row.id, {
+                                parameters: row.parameters!.filter(
+                                  (item) => item.id !== parameter.id
+                                )
+                              })
+                            }
+                          >
+                            <ProductEditorIcon name="close" />
+                          </button>
+                          <label className="rate-checkbox rate-parameter-item__calculation">
+                            <input
+                              type="checkbox"
+                              aria-label={`Особый расчёт параметра ${parameterIndex + 1} — строка ${number}`}
+                              checked={parameter.affectsReturn}
+                              onChange={(event) =>
+                                update(row.id, {
+                                  parameters: row.parameters!.map((item) =>
+                                    item.id === parameter.id
+                                      ? { ...item, affectsReturn: event.target.checked }
+                                      : item
+                                  )
+                                })
+                              }
+                            />
+                            Требует особого расчёта доходности
+                          </label>
+                        </div>
+                      ))}
+                    </details>
+                  )}
                 </article>
               </Fragment>
             );

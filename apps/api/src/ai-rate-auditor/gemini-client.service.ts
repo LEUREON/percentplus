@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import type {
   AiAuditorProvider,
@@ -15,6 +15,11 @@ import { safeHttp } from "./safe-http.js";
 import { AuditRequestError } from "./audit-request-error.js";
 import { RATE_AUDIT_SYSTEM_PROMPT, AUTOMATIC_RATE_PROMPT } from "./rate-audit-prompt.js";
 import { RATE_AUDIT_RESPONSE_SCHEMA } from "./rate-audit-response.js";
+import { PRODUCT_DRAFT_RESPONSE_SCHEMA, type DraftResponseSchema } from "./product-draft-schema.js";
+import {
+  CONDITION_REVIEW_RESPONSE_SCHEMA,
+  CONDITION_REVIEW_SYSTEM_PROMPT
+} from "./product-draft-conditions.js";
 import {
   conditionAuditTargets,
   compactConditionContexts,
@@ -113,8 +118,11 @@ export class GeminiClientService {
     prompt: string,
     inline?: Array<NonNullable<ParsedDocumentResult["inlineData"]>>,
     test = false,
-    checkConditions = false
+    checkConditions = false,
+    responseSchema?: DraftResponseSchema,
+    signal?: AbortSignal
   ) {
+    signal?.throwIfAborted();
     const key = config.apiKey.trim();
     if (!key) throw new Error("API ключ не настроен");
     const model = config.model?.trim() || "gemini-3.8-flash";
@@ -165,22 +173,24 @@ export class GeminiClientService {
                 }),
             maxOutputTokens: test ? 1024 : (config.maxOutputTokens ?? 8192),
             responseMimeType: "application/json",
-            responseSchema: test
-              ? {
-                  type: "OBJECT",
-                  properties: { status: { type: "STRING", enum: ["ok"] } },
-                  required: ["status"]
-                }
-              : checkConditions
+            responseSchema:
+              responseSchema ??
+              (test
                 ? {
-                    ...RATE_AUDIT_RESPONSE_SCHEMA,
-                    properties: {
-                      ...RATE_AUDIT_RESPONSE_SCHEMA.properties,
-                      conditionChecks: CONDITION_CHECK_SCHEMA
-                    },
-                    required: [...RATE_AUDIT_RESPONSE_SCHEMA.required, "conditionChecks"]
+                    type: "OBJECT",
+                    properties: { status: { type: "STRING", enum: ["ok"] } },
+                    required: ["status"]
                   }
-                : RATE_AUDIT_RESPONSE_SCHEMA
+                : checkConditions
+                  ? {
+                      ...RATE_AUDIT_RESPONSE_SCHEMA,
+                      properties: {
+                        ...RATE_AUDIT_RESPONSE_SCHEMA.properties,
+                        conditionChecks: CONDITION_CHECK_SCHEMA
+                      },
+                      required: [...RATE_AUDIT_RESPONSE_SCHEMA.required, "conditionChecks"]
+                    }
+                  : RATE_AUDIT_RESPONSE_SCHEMA)
           }
         };
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -190,6 +200,7 @@ export class GeminiClientService {
     const startedAt = Date.now();
     const deadline = startedAt + timeoutMs;
     for (let attempt = 0; attempt < (test ? 1 : 3); attempt++) {
+      signal?.throwIfAborted();
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0)
         throw new AuditRequestError("Истекло общее время ожидания модели. Ставки не изменены.", {
@@ -202,14 +213,26 @@ export class GeminiClientService {
         headers,
         body: JSON.stringify(body),
         timeoutMs: remainingMs,
-        maxBytes: 1_000_000
+        maxBytes: 4_000_000,
+        ...(signal ? { signal } : {})
       });
       if ([429, 500, 502, 503].includes(response.status) && attempt < 2 && !test) {
         const retry = response.headers.get("retry-after");
         const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : 1000 * 2 ** attempt;
         const delay = Math.min(wait, 10000);
         if (Date.now() + delay < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, delay));
+          await new Promise<void>((resolve, reject) => {
+            const abort = () => {
+              clearTimeout(timer);
+              reject(signal?.reason);
+            };
+            const timer = setTimeout(() => {
+              signal?.removeEventListener("abort", abort);
+              resolve();
+            }, delay);
+            signal?.addEventListener("abort", abort, { once: true });
+            if (signal?.aborted) abort();
+          });
           continue;
         }
       }
@@ -272,6 +295,51 @@ export class GeminiClientService {
       };
     }
     throw new Error("Исчерпаны попытки запроса");
+  }
+  async reviewProductDraftConditions(
+    config: ClientConnectionConfig,
+    prompt: string,
+    signal?: AbortSignal
+  ) {
+    return this.generateDraftResponse(
+      config,
+      CONDITION_REVIEW_SYSTEM_PROMPT,
+      prompt,
+      CONDITION_REVIEW_RESPONSE_SCHEMA,
+      signal
+    );
+  }
+  async generateProductDraft(
+    config: ClientConnectionConfig,
+    system: string,
+    prompt: string,
+    signal?: AbortSignal
+  ) {
+    return this.generateDraftResponse(
+      config,
+      system,
+      prompt,
+      PRODUCT_DRAFT_RESPONSE_SCHEMA,
+      signal
+    );
+  }
+  private async generateDraftResponse(
+    config: ClientConnectionConfig,
+    system: string,
+    prompt: string,
+    schema: DraftResponseSchema,
+    signal?: AbortSignal
+  ) {
+    try {
+      return await this.generate(config, system, prompt, undefined, false, false, schema, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof AuditRequestError || error instanceof GatewayAnswerError)
+        throw new BadRequestException(error.message);
+      throw new BadRequestException(
+        "Не удалось получить полный черновик от модели. Проверьте подключение и настройки ИИ."
+      );
+    }
   }
   async testConnection(req: TestConnectionRequest): Promise<TestConnectionResponse> {
     const start = Date.now();

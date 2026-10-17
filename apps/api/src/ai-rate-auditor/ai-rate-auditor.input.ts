@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { AiAuditorSettings } from "@bank-scanner/contracts/ai-rate-auditor";
+import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
 
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -33,6 +34,17 @@ export function httpUrl(value: string, httpsOnly = false) {
     throw new BadRequestException("Укажите HTTP(S) URL без пароля и фрагмента");
   return url;
 }
+export function sourceHttpUrl(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new BadRequestException("Некорректный URL");
+  }
+  // Page anchors only affect browser scrolling; they are never sent to the source server.
+  url.hash = "";
+  return httpUrl(url.href);
+}
 export function validateSettings(settings: AiAuditorSettings) {
   if (!["gemini", "gemini_proxy", "openai_compatible"].includes(settings.provider))
     throw new BadRequestException("Неизвестный провайдер");
@@ -54,10 +66,15 @@ export function validateSettings(settings: AiAuditorSettings) {
     throw new BadRequestException("Некорректный режим проверки условий");
   for (const [name, value, min, max] of [
     ["Температура", settings.temperature, 0, 2],
-    ["Лимит ответа", settings.maxOutputTokens ?? 8192, 256, 32768],
-    ["Лимит документа", settings.maxInputChars ?? 120000, 1000, 500000],
+    ["Лимит ответа", settings.maxOutputTokens ?? 8192, 256, AI_AUDITOR_LIMITS.maxOutputTokens],
+    ["Лимит документа", settings.maxInputChars ?? 120000, 1000, AI_AUDITOR_LIMITS.maxInputChars],
     ["Параллельность", settings.concurrency ?? 2, 1, 4],
-    ["Ожидание модели", settings.modelTimeoutSeconds ?? 180, 30, 600]
+    [
+      "Ожидание модели",
+      settings.modelTimeoutSeconds ?? 180,
+      30,
+      AI_AUDITOR_LIMITS.maxModelTimeoutSeconds
+    ]
   ] as const) {
     if (
       typeof value !== "number" ||

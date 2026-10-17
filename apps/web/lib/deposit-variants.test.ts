@@ -57,34 +57,37 @@ it("filters payment frequency on the same variant and preserves the legacy sched
     expandDepositVariants([item], { ...filters, interestPaymentFrequency: "monthly" })
   ).toHaveLength(v.rates.length - 1);
 });
-it("keeps the principal preset, its rate and maturity payment together in the catalog", () => {
-  const item = fixture();
-  const row = item.offer.editorValues!.rates[0]!;
-  row.accrualRules = {
-    balance: "principal",
-    dayCount: "365",
-    start: "opening",
-    openingMonth: "partial",
-    capitalizationTiming: "anniversary"
-  };
-  row.interestPayment = { frequency: "at_maturity", frequencyDescription: "" };
-  const selected = expandDepositVariants([item], {
-    ...filters,
-    accrualBalance: "principal",
-    interestPaymentFrequency: "at_maturity"
-  });
-  expect(selected).toHaveLength(1);
-  expect(selected[0]?.offer.variantKey).toBe(row.id);
-  expect(selected[0]?.offer.interestPaymentFrequency).toBe("at_maturity");
-  expect(selected[0]?.offer.terms?.balanceBasis).toBe("standard");
-  expect(
-    expandDepositVariants([item], {
+it.each(["at_maturity", "monthly"] as const)(
+  "keeps principal accrual independent of %s payment in catalog filters",
+  (frequency) => {
+    const item = fixture();
+    const row = item.offer.editorValues!.rates[0]!;
+    row.accrualRules = {
+      balance: "principal",
+      dayCount: "365",
+      start: "opening",
+      openingMonth: "partial",
+      capitalizationTiming: "anniversary"
+    };
+    row.interestPayment = { frequency, frequencyDescription: "" };
+    const selected = expandDepositVariants([item], {
       ...filters,
       accrualBalance: "principal",
-      interestPaymentFrequency: "monthly"
-    })
-  ).toEqual([]);
-});
+      interestPaymentFrequency: frequency
+    });
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.offer.variantKey).toBe(row.id);
+    expect(selected[0]?.offer.interestPaymentFrequency).toBe(frequency);
+    expect(selected[0]?.offer.terms?.balanceBasis).toBe("standard");
+    expect(
+      expandDepositVariants([item], {
+        ...filters,
+        accrualBalance: "principal",
+        interestPaymentFrequency: frequency === "monthly" ? "at_maturity" : "monthly"
+      })
+    ).toEqual([]);
+  }
+);
 it("includes calendar-month payment in monthly filters and supports its exact filter", () => {
   const item = fixture();
   const v = item.offer.editorValues!;
@@ -98,8 +101,9 @@ it("includes calendar-month payment in monthly filters and supports its exact fi
   expect(exact).toHaveLength(1);
   expect(exact[0]?.offer.variantKey).toBe(row.id);
   expect(exact[0]?.offer.interestPaymentFrequency).toBe("calendar_monthly");
-  expect(expandDepositVariants([item], { ...filters, interestPaymentFrequency: "monthly" }))
-    .toHaveLength(v.rates.length);
+  expect(
+    expandDepositVariants([item], { ...filters, interestPaymentFrequency: "monthly" })
+  ).toHaveLength(v.rates.length);
 });
 function fixture(): PublicDepositOfferListItem {
   const rates: ProductRateRow[] = [90, 180, 365].flatMap((days, i) =>

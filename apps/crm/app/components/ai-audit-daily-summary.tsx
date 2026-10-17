@@ -24,19 +24,24 @@ export function AiAuditDailySummary({
       </div>
       <div className="air-stats">
         <span>
-          <strong>{summary.products}</strong> продуктов проверено
+          <strong>{number(summary.products)}</strong>
+          <span>Продуктов проверено</span>
         </span>
         <span>
-          <strong>{summary.matched}</strong> без изменений
+          <strong>{number(summary.matched)}</strong>
+          <span>Без изменений</span>
         </span>
         <span>
-          <strong>{summary.changed}</strong> с изменениями
+          <strong>{number(summary.changed)}</strong>
+          <span>С изменениями</span>
         </span>
         <span>
-          <strong>{summary.attention}</strong> требуют внимания
+          <strong>{number(summary.attention)}</strong>
+          <span>Требуют внимания</span>
         </span>
         <span>
-          <strong>{summary.applied}</strong> ставок применено
+          <strong>{number(summary.applied)}</strong>
+          <span>Ставок применено</span>
         </span>
       </div>
       <p className="air-muted">

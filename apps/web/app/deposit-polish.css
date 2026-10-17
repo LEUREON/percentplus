@@ -552,9 +552,17 @@
   align-items: center;
   gap: 4px;
 }
+/* A selected premium rate themes the summary, while each option keeps its own category. */
+.deposit-rate-choices {
+  --color-action-primary: var(--color-ref-deposit-action);
+  --color-success-surface: var(--color-ref-success-surface);
+  --preview-tint: var(--color-ref-deposit-tint);
+}
+
 .deposit-offer-card[data-premium="true"],
 .deposit-details-dialog[data-brand="premium"],
-.published-information[data-brand="premium"] {
+.published-information[data-brand="premium"],
+.deposit-rate-choice[data-brand="premium"] {
   --preview-accent: var(--color-ref-premium-action);
   --preview-accent-hover: var(--color-ref-premium-hover);
   --preview-ink: var(--color-ref-premium-action);

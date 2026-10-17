@@ -1,4 +1,7 @@
-import { calculateEffectiveDepositRate, type DepositTerms } from "@bank-scanner/contracts/deposit-rate";
+import {
+  calculateEffectiveDepositRate,
+  type DepositTerms
+} from "@bank-scanner/contracts/deposit-rate";
 
 export interface NominalIncomeInput {
   amount: number;
@@ -33,7 +36,33 @@ export function calculateNominalIncome({
 
   const yieldPercent = calculateEffectiveDepositRate({
     capitalizationAvailable: includeCapitalization ?? false,
-    interestPaymentFrequency, capitalizationInterval, nominalRate, termDays, terms
+    interestPaymentFrequency,
+    capitalizationInterval,
+    nominalRate,
+    termDays,
+    terms
   });
-  return yieldPercent === null ? 0 : Math.round(amount * yieldPercent / 100);
+  return yieldPercent === null ? 0 : Math.round((amount * yieldPercent) / 100);
+}
+
+/** Eligibility conditions do not make a fixed rate uncertain. Only an assumed rate or calendar does. */
+export function nominalIncomeIsApproximate({
+  productType,
+  includeCapitalization,
+  capitalizationInterval,
+  interestPaymentFrequency = "monthly",
+  terms
+}: Pick<
+  NominalIncomeInput,
+  "includeCapitalization" | "capitalizationInterval" | "interestPaymentFrequency" | "terms"
+> & { productType: string }): boolean {
+  return (
+    productType === "savings_account" ||
+    terms?.rateModel === "indexed" ||
+    Boolean(
+      includeCapitalization &&
+      capitalizationInterval == null &&
+      ["monthly", "calendar_monthly", "quarterly", "annually"].includes(interestPaymentFrequency)
+    )
+  );
 }

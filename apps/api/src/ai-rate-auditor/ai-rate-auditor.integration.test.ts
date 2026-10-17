@@ -163,6 +163,85 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
     });
     expect(parser.parseFromUrl).toHaveBeenCalledOnce();
   });
+  it("detaches a processed document after success or error without deleting reports", async () => {
+    for (const fail of [false, true]) {
+      vi.mocked(client.auditDepositRate).mockResolvedValue({ ...verdict, sourceName: "rates.txt" });
+      const service = makeService();
+      vi.spyOn(
+        service as unknown as { readDocument(id: string): Promise<unknown> },
+        "readDocument"
+      ).mockResolvedValue({
+        originalName: "rates.txt",
+        mimeType: "text/plain",
+        content: Buffer.from("rates")
+      });
+      vi.spyOn(parser, "parseFromBuffer").mockImplementation(async () => {
+        if (fail) throw new Error("unreadable document");
+        return {
+          text: "16.5%",
+          format: "text",
+          rawBytesSize: 5,
+          extractedLength: 5,
+          tablesFound: 0
+        };
+      });
+      await service.updateDepositConfig(id(1), {
+        offerPublicId: id(1),
+        fileId: id(99),
+        fileName: "rates.txt"
+      });
+      await service.verifySingleDeposit({ offerPublicId: id(1) });
+      const status = await service.getStatus();
+      expect(status.deposits.find((item) => item.offerPublicId === id(1))).toMatchObject({
+        fileId: null,
+        fileName: null
+      });
+      expect(status.history[0]?.items[0]?.verdict.sourceName).toBe("rates.txt");
+      expect(status.history[0]?.items[0]?.verdict.status).toBe(fail ? "error" : "matched");
+    }
+  });
+  it("does not detach a newer document selected while an earlier check is running", async () => {
+    const service = makeService();
+    vi.spyOn(
+      service as unknown as { readDocument(id: string): Promise<unknown> },
+      "readDocument"
+    ).mockResolvedValue({
+      originalName: "old.txt",
+      mimeType: "text/plain",
+      content: Buffer.from("rates")
+    });
+    vi.spyOn(parser, "parseFromBuffer").mockResolvedValue({
+      text: "16.5%",
+      format: "text",
+      rawBytesSize: 5,
+      extractedLength: 5,
+      tablesFound: 0
+    });
+    let resolveModel!: (value: AiAuditVerdict) => void;
+    vi.mocked(client.auditDepositRate).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveModel = resolve;
+        })
+    );
+    await service.updateDepositConfig(id(1), {
+      offerPublicId: id(1),
+      fileId: id(99),
+      fileName: "old.txt"
+    });
+    const pending = service.verifySingleDeposit({ offerPublicId: id(1) });
+    await vi.waitFor(() => expect(resolveModel).toBeDefined());
+    await service.updateDepositConfig(id(1), {
+      offerPublicId: id(1),
+      fileId: id(98),
+      fileName: "new.txt"
+    });
+    resolveModel(verdict);
+    await pending;
+    expect(
+      (await service.getStatus()).deposits.find((item) => item.offerPublicId === id(1))
+    ).toMatchObject({ fileId: id(98), fileName: "new.txt" });
+  });
   it("starts a single deposit asynchronously with persisted progress", async () => {
     const service = makeService();
     let finish!: (v: AiAuditVerdict) => void;

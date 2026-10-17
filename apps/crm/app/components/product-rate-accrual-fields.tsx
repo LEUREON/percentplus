@@ -14,13 +14,9 @@ export function ProductRateAccrualFields({
   number: number;
   payment: Pick<ProductInterestPayment, "frequency" | "frequencyDescription">;
   onPaymentChange: (
-    value: Pick<ProductInterestPayment, "frequency" | "frequencyDescription">,
-    rules?: ProductAccrualRules
+    value: Pick<ProductInterestPayment, "frequency" | "frequencyDescription">
   ) => void;
-  onChange: (
-    value: ProductAccrualRules,
-    payment?: Pick<ProductInterestPayment, "frequency" | "frequencyDescription">
-  ) => void;
+  onChange: (value: ProductAccrualRules) => void;
 }) {
   return (
     <div className="rate-accrual">
@@ -31,20 +27,15 @@ export function ProductRateAccrualFields({
             aria-label={`Остаток для начисления — строка ${number}`}
             value={value.balance}
             onChange={(e) =>
-              onChange(
-                {
-                  ...value,
-                  balance: e.target.value as ProductAccrualRules["balance"]
-                },
-                e.target.value === "principal"
-                  ? { frequency: "at_maturity", frequencyDescription: payment.frequencyDescription }
-                  : undefined
-              )
+              onChange({
+                ...value,
+                balance: e.target.value as ProductAccrualRules["balance"]
+              })
             }
           >
             <option value="daily">Ежедневный остаток</option>
             <option value="minimum_monthly">Минимальный остаток за месяц</option>
-            <option value="principal">В конце срока</option>
+            <option value="principal">На сумму вклада</option>
           </select>
         </label>
         <div className="rate-payment-schedule">
@@ -54,15 +45,10 @@ export function ProductRateAccrualFields({
               aria-label={`Когда выплачиваются проценты — строка ${number}`}
               value={payment.frequency}
               onChange={(event) =>
-                onPaymentChange(
-                  {
-                    frequency: event.target.value as ProductInterestPayment["frequency"],
-                    frequencyDescription: payment.frequencyDescription
-                  },
-                  value.balance === "principal" && event.target.value !== "at_maturity"
-                    ? { ...value, balance: "daily" }
-                    : undefined
-                )
+                onPaymentChange({
+                  frequency: event.target.value as ProductInterestPayment["frequency"],
+                  frequencyDescription: payment.frequencyDescription
+                })
               }
             >
               <option value="">Выберите периодичность</option>

@@ -5,6 +5,10 @@ import type {
   TestConnectionResponse
 } from "@bank-scanner/contracts/ai-rate-auditor";
 import { apiRequest } from "../lib/api";
+import {
+  AI_AUDITOR_LIMITS,
+  AI_LONG_DOCUMENT_SETTINGS
+} from "@bank-scanner/contracts/ai-rate-auditor";
 type Props = {
   initial: AiAuditorSettings;
   csrfToken: string;
@@ -278,23 +282,34 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
           </div>
           <details>
             <summary>Дополнительные настройки</summary>
+            <p>
+              <button type="button" onClick={() => patch(AI_LONG_DOCUMENT_SETTINGS)}>
+                Большие документы · PDF от 50 страниц
+              </button>
+            </p>
+            <p>
+              Установит ответ до 65 536 токенов, текст до 1 млн символов и ожидание 15 минут. Чтобы
+              применить, сохраните настройки. PDF должен содержать распознанный текст; размер файла
+              — до 25 МБ.
+            </p>
             <div className="air-fields">
               <label>
                 Лимит ответа
                 <input
                   type="number"
                   min={256}
-                  max={32768}
+                  max={AI_AUDITOR_LIMITS.maxOutputTokens}
                   value={form.maxOutputTokens ?? 8192}
                   onChange={(e) => patch({ maxOutputTokens: Number(e.target.value) })}
                 />
+                <small>До 65 536 токенов. Доступный предел также зависит от модели и шлюза.</small>
               </label>
               <label>
                 Лимит текста
                 <input
                   type="number"
                   min={1000}
-                  max={500000}
+                  max={AI_AUDITOR_LIMITS.maxInputChars}
                   value={form.maxInputChars ?? 120000}
                   onChange={(e) => patch({ maxInputChars: Number(e.target.value) })}
                 />
@@ -314,12 +329,13 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
                 <input
                   type="number"
                   min={30}
-                  max={600}
+                  max={AI_AUDITOR_LIMITS.maxModelTimeoutSeconds}
                   value={form.modelTimeoutSeconds ?? 180}
                   onChange={(e) => patch({ modelTimeoutSeconds: Number(e.target.value) })}
                 />
                 <small>
-                  Общее время запроса и повторов: 30–600 с. После таймаута ставки сохраняются.
+                  Общее время запроса и повторов: 30–1200 с (до 20 минут). После таймаута ставки
+                  сохраняются.
                 </small>
               </label>
               <label>

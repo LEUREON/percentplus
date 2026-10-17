@@ -71,6 +71,16 @@ function firstAvailableSection(user: CrmAuthenticatedUser): WorkspaceSection {
   return "settings";
 }
 
+function sectionFromLocation(user: CrmAuthenticatedUser): WorkspaceSection {
+  const section = window.location.hash.slice(1);
+  const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews", "ai_analysis"];
+  if (
+    validSections.includes(section) &&
+    (!["products", "reviews", "ai_analysis"].includes(section) || user.permissions.includes("catalog.read"))
+  ) return section as WorkspaceSection;
+  return firstAvailableSection(user);
+}
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -737,10 +747,13 @@ export function CrmApplication() {
   }, [currentUser, reviewsRevision]);
 
   useEffect(() => {
-    if (!initializing && activeSection) {
-      window.history.replaceState(null, "", "#" + activeSection);
+    if (!initializing && currentUser && activeSection) {
+      const url = new URL(window.location.href);
+      url.hash = activeSection;
+      if (activeSection !== "products") url.searchParams.delete("card");
+      window.history.replaceState(null, "", url);
     }
-  }, [activeSection, initializing]);
+  }, [activeSection, initializing, currentUser]);
 
   useEffect(() => {
     if (!currentUser?.permissions.includes("consultations.read")) return;
@@ -809,17 +822,7 @@ export function CrmApplication() {
         if (!mounted) return;
         setCsrfToken(storedCsrf);
         setCurrentUser(response.user);
-        let section = firstAvailableSection(response.user);
-        const hash = window.location.hash.replace("#", "") as WorkspaceSection;
-        const validSections = ["banks", "consultations", "products", "files", "settings", "users", "audit", "reviews", "ai_analysis"];
-        if (
-          hash &&
-          validSections.includes(hash) &&
-          (hash !== "reviews" || response.user.permissions.includes("catalog.read")) &&
-          (hash !== "ai_analysis" || response.user.permissions.includes("catalog.read"))
-        ) {
-          section = hash;
-        }
+        const section = sectionFromLocation(response.user);
         setActiveSection(section);
         if (section === "users") {
           void loadEmployees();
@@ -845,6 +848,21 @@ export function CrmApplication() {
     };
   }, [loadEmployees]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+    const navigate = () => {
+      const section = sectionFromLocation(currentUser);
+      setActiveSection(section);
+      if (section === "users") void loadEmployees();
+    };
+    window.addEventListener("popstate", navigate);
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      window.removeEventListener("popstate", navigate);
+      window.removeEventListener("hashchange", navigate);
+    };
+  }, [currentUser, loadEmployees]);
+
   async function login(email: string, password: string) {
     const response = await apiRequest<CrmLoginResponse>("/crm/auth/login", {
       body: JSON.stringify({ email, password }),
@@ -853,7 +871,7 @@ export function CrmApplication() {
     setSessionStorageItem(csrfStorageKey, response.csrfToken);
     setCsrfToken(response.csrfToken);
     setCurrentUser(response.user);
-    const section = firstAvailableSection(response.user);
+    const section = sectionFromLocation(response.user);
     setActiveSection(section);
     if (section === "users") await loadEmployees();
   }

@@ -6,7 +6,7 @@ import type {
   ProductEarlyClosureValue
 } from "@bank-scanner/contracts/product-editor";
 import { MoneyInput } from "@bank-scanner/ui/money-input";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { CrmBank, CrmDepositProduct } from "@bank-scanner/contracts/crm-catalog";
 import { ProductBankPicker } from "./product-bank-picker";
 import { ProductRatesTable } from "./product-rates-table";
@@ -25,6 +25,7 @@ function changeAmount(raw: string, onChange: (value: number | null) => void) {
 }
 
 export function DepositProductForm({
+  aiFill,
   banks,
   currencyCode,
   onCurrencyChange,
@@ -55,6 +56,7 @@ export function DepositProductForm({
   earlyClosure,
   onEarlyClosureChange
 }: {
+  aiFill?: ReactNode;
   banks: CrmBank[];
   currencyCode: string;
   onCurrencyChange: (value: string) => void;
@@ -138,6 +140,7 @@ export function DepositProductForm({
               disabled={disabled}
             />
           </label>
+          {aiFill && <div className="product-ai-fill-slot">{aiFill}</div>}
           <fieldset className="deposit-product-type" disabled={disabled}>
             <legend>Способ открытия</legend>
             <div className="deposit-product-type-options deposit-opening-options">

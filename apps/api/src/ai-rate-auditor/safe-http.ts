@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { Agent, fetch } from "undici";
 import ipaddr from "ipaddr.js";
 import { networkError, type NetworkPhase } from "./audit-request-error.js";
-import { httpUrl } from "./ai-rate-auditor.input.js";
+import { httpUrl, sourceHttpUrl } from "./ai-rate-auditor.input.js";
 import { trustedCertificates } from "./trusted-certificates.js";
 
 export function isPublicAddress(address: string): boolean {
@@ -22,13 +22,16 @@ export async function safeHttp(
     body?: string;
     timeoutMs?: number;
     maxBytes?: number;
+    signal?: AbortSignal;
   } = {}
 ): Promise<{ status: number; headers: Headers; buffer: Buffer; url?: string }> {
-  let url = httpUrl(urlString);
+  let url = options.method === "POST" ? httpUrl(urlString) : sourceHttpUrl(urlString);
   const timeoutMs = options.timeoutMs ?? 40000;
   const startedAt = Date.now();
   const controller = new AbortController();
-  const signal = controller.signal;
+  const signal = options.signal
+    ? AbortSignal.any([controller.signal, options.signal])
+    : controller.signal;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let phase: NetworkPhase = "dns";
   try {
@@ -60,7 +63,7 @@ export async function safeHttp(
         headersTimeout: timeoutMs,
         bodyTimeout: timeoutMs,
         connect: {
-          ca: trustedCertificates(),
+          ca: trustedCertificates(host),
           lookup: (_hostname, _options, callback) => {
             // Node can request all addresses for family auto-selection.
             if (_options.all) callback(null, addresses);
@@ -84,7 +87,7 @@ export async function safeHttp(
             throw new Error("Шлюз перенаправляет запрос: укажите конечный HTTPS URL");
           const location = response.headers.get("location");
           if (!location || redirects === 4) throw new Error("Слишком много перенаправлений");
-          url = httpUrl(new URL(location, url).href);
+          url = sourceHttpUrl(new URL(location, url).href);
           continue;
         }
         if (Number(response.headers.get("content-length") ?? 0) > maxBytes) {
@@ -112,6 +115,7 @@ export async function safeHttp(
     }
     throw new Error("Не удалось получить документ");
   } catch (error) {
+    options.signal?.throwIfAborted();
     throw networkError(error, phase, timeoutMs, Date.now() - startedAt, signal.aborted) ?? error;
   } finally {
     clearTimeout(timer);

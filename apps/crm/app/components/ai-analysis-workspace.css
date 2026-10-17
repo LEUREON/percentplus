@@ -1,11 +1,11 @@
 .air-workspace {
-  padding: 28px 32px;
+  padding: 16px 24px 28px;
   min-width: 0;
-  background: #f7f9f8;
-  color: #202b25;
-  font:
-    14px/1.5 Arial,
-    sans-serif;
+  background: var(--app-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -13,7 +13,7 @@
 .air-workspace h2,
 .air-dialog h2 {
   margin: 0;
-  font-size: 25px;
+  font-size: 22px;
   line-height: 1.3;
   font-weight: 650;
 }
@@ -35,9 +35,10 @@
 .air-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 20px;
+  align-items: flex-start;
+  gap: 18px 24px;
   flex-wrap: wrap;
+  padding-bottom: 4px;
 }
 .air-actions {
   display: flex;
@@ -52,9 +53,10 @@
   border-radius: 7px;
   background: white;
   color: #314b3c;
-  font:
-    600 13px/20px Arial,
-    sans-serif;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
   cursor: pointer;
   white-space: normal;
 }
@@ -65,8 +67,8 @@
 }
 .air-workspace button.air-primary,
 .air-dialog button.air-primary {
-  background: #18753c;
-  border-color: #18753c;
+  background: var(--accent);
+  border-color: var(--accent);
   color: white;
 }
 .air-workspace button:disabled,
@@ -88,46 +90,57 @@
   border-radius: 7px;
   background: white;
   color: #25392d;
-  font:
-    14px/20px Arial,
-    sans-serif;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
   box-sizing: border-box;
 }
 .air-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px 32px;
-  padding: 16px 20px;
-  background: white;
-  border: 1px solid #e1e7e3;
-  border-radius: 10px;
-  color: #66736b;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 20px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--muted);
 }
 .air-stats strong {
-  font-size: 23px;
-  color: #203c2b;
-  margin-right: 5px;
+  display: block;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 .air-tabs {
   display: flex;
-  gap: 8px;
-  border-bottom: 1px solid #dce4df;
-  padding-bottom: 10px;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
 .air-tabs button {
+  position: relative;
+  padding: 12px 0 15px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  border-color: transparent;
+  color: var(--muted);
 }
 .air-tabs button[aria-current] {
-  background: #e6f2e9;
-  color: #166234;
-  border-color: #c6dfce;
+  background: transparent;
+  color: var(--accent-dark);
+  box-shadow: inset 0 -2px var(--accent);
 }
 .air-toolbar {
   display: flex;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
 }
 .air-toolbar input {
   flex: 1;
@@ -150,18 +163,23 @@
 .air-bank > summary {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 15px 20px;
-  background: #f0f5f2;
+  gap: 14px;
+  padding: 12px 18px;
+  background: #f8faf9;
   cursor: pointer;
   list-style: none;
 }
 .air-bank > summary::before {
-  content: "▸";
-  color: #6f8677;
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid #6f8677;
+  border-bottom: 1.5px solid #6f8677;
+  transform: rotate(-45deg);
+  flex-shrink: 0;
 }
 .air-bank[open] > summary::before {
-  content: "▾";
+  transform: rotate(45deg);
 }
 .air-bank > summary strong {
   font-size: 16px;
@@ -176,17 +194,19 @@
   border-top: 1px solid #e7ece9;
 }
 .air-product-heading {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 150px 330px;
   align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 14px;
 }
 .air-product-heading > div:first-child {
-  flex: 1;
-  min-width: 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .air-product-heading small {
-  color: #718078;
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
 }
 .air-status {
   display: inline-flex;
@@ -390,16 +410,18 @@
   font-size: 12px;
 }
 .air-dialog {
-  width: min(660px, calc(100vw - 32px));
-  max-height: 88vh;
+  width: min(760px, calc(100vw - 32px));
+  max-height: 90vh;
+  max-height: 90dvh;
   padding: 0;
-  border: 1px solid #d6e1d9;
-  border-radius: 14px;
-  color: #25392d;
-  font:
-    14px/1.5 Arial,
-    sans-serif;
-  box-shadow: 0 20px 80px #18372430;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: 0 24px 80px #12251b30;
 }
 .air-dialog::backdrop {
   background: #14251c66;
@@ -792,5 +814,299 @@
   }
   .air-auto-reports .air-toolbar input {
     flex-basis: 100%;
+  }
+}
+
+/* Shared CRM rhythm for analysis, source forms and report dialogs. */
+.air-header > div:first-child {
+  flex: 1 1 380px;
+}
+.air-header p {
+  max-width: 620px;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 8px 0 0;
+}
+.air-header > .air-actions {
+  padding-top: 2px;
+}
+.air-workspace button,
+.air-dialog button {
+  min-height: 38px;
+  border-radius: 8px;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.air-workspace button.air-primary:hover:not(:disabled),
+.air-dialog button.air-primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+.air-workspace .air-tabs button {
+  border-radius: 0;
+}
+.air-workspace .air-tabs button:hover {
+  background: transparent;
+  color: var(--accent-dark);
+}
+.air-stats > span {
+  padding: 0 22px;
+  min-width: 0;
+}
+.air-stats > span + span {
+  border-left: 1px solid var(--border);
+}
+.air-stats > span > span {
+  display: block;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.air-stats > span:nth-child(2) strong,
+.air-stats > span:nth-child(5) strong {
+  color: var(--accent-dark);
+}
+.air-stats > span:nth-child(3) strong,
+.air-stats > span:nth-child(4) strong {
+  color: #9a681a;
+}
+.air-day-heading strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.air-day-summary > .air-muted {
+  max-width: 1000px;
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.air-manual-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 250px) minmax(150px, 190px);
+}
+.air-manual-toolbar > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+}
+.air-manual-toolbar > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.air-bank > summary::-webkit-details-marker {
+  display: none;
+}
+.air-bank > summary strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+.air-bank > summary span {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: white;
+  white-space: nowrap;
+}
+.air-product {
+  padding: 18px;
+}
+.air-product h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.air-product-heading > .air-status {
+  justify-self: start;
+}
+.air-product-heading > .air-actions {
+  justify-content: flex-end;
+}
+.air-product > .air-muted,
+.air-product-summary {
+  margin: 10px 0 0 !important;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.air-empty {
+  padding: 44px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.air-footer {
+  padding-top: 4px;
+  line-height: 1.7;
+}
+.air-dialog form {
+  padding: 28px;
+}
+.air-dialog header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.air-dialog h2 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.air-dialog h3 {
+  font-size: 14px;
+  margin-top: 28px;
+}
+.air-dialog label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #35463b;
+}
+.air-dialog p {
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.air-dialog :is(input, select, textarea) {
+  border-color: #cdd9d1;
+  border-radius: 8px;
+  font-weight: 400;
+}
+.air-dialog :is(input:not([type="checkbox"]), select) {
+  min-height: 42px;
+}
+.air-dialog input[type="checkbox"] {
+  padding: 0;
+}
+.air-dialog input[type="file"] {
+  font-size: 12px;
+}
+.air-dialog input[type="file"]::file-selector-button {
+  padding: 5px 10px;
+  margin-right: 10px;
+  background: #edf5ef;
+  border: 0;
+  border-radius: 5px;
+  color: #285b38;
+  font: inherit;
+  cursor: pointer;
+}
+.air-dialog a {
+  color: var(--accent-dark);
+  text-underline-offset: 3px;
+}
+.air-dialog .air-check {
+  font-weight: 500;
+  line-height: 1.6;
+}
+.air-dialog .air-mode-cards article {
+  background: #f8faf9;
+  padding: 16px;
+}
+.air-dialog .air-mode-cards strong {
+  font-size: 13px;
+}
+.air-history article:hover {
+  background: #fafcfb;
+}
+@media (min-width: 1250px) {
+  .air-manual-toolbar {
+    grid-template-columns: minmax(180px, 1fr) minmax(180px, 230px) minmax(160px, 180px) auto;
+  }
+  .air-manual-toolbar > button {
+    grid-column: auto;
+  }
+}
+@media (max-width: 1100px) {
+  .air-product-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .air-product-heading > .air-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .air-stats > span {
+    padding: 0 14px;
+  }
+}
+@media (max-width: 700px) {
+  .air-workspace {
+    padding: 14px;
+  }
+  .air-header > div:first-child {
+    flex-basis: 100%;
+  }
+  .air-header > .air-actions {
+    width: 100%;
+  }
+  .air-header > .air-actions > .air-primary {
+    flex-basis: 100%;
+  }
+  .air-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+  .air-stats > span {
+    width: auto;
+    padding: 16px;
+    border: 0;
+  }
+  .air-stats > span + span {
+    border-left: 0;
+  }
+  .air-stats > span:nth-child(even) {
+    border-left: 1px solid var(--border);
+  }
+  .air-stats > span:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+  .air-stats > span:last-child {
+    grid-column: 1 / -1;
+  }
+  .air-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 22px;
+  }
+  .air-tabs button {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .air-manual-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .air-manual-toolbar > button {
+    justify-self: stretch;
+  }
+  .air-product-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .air-product-heading > .air-actions {
+    width: 100%;
+  }
+  .air-product-heading > .air-actions button {
+    flex: 1 1 auto;
+  }
+  .air-bank > summary {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .air-bank > summary strong {
+    flex: 1;
+  }
+  .air-bank > summary span {
+    margin-left: 0;
+  }
+  .air-bank > summary button {
+    width: 100%;
+  }
+  .air-dialog form {
+    padding: 18px;
+  }
+  .air-dialog header {
+    flex-wrap: wrap;
+  }
+  .air-dialog .air-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .air-dialog .air-mode-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

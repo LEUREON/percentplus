@@ -1,3 +1,4 @@
+export { normalizeDraftParameters } from "./product-editor-parameters.js";
 export type ProductRateKind =
   "base" | "new_customer" | "pensioner" | "salary" | "premium" | "conditional" | "custom";
 export interface ProductRatePeriod {
@@ -173,6 +174,35 @@ export interface CrmProductDraft {
   status: "draft" | "archived" | "deleted";
   values: ProductEditorValues;
   updatedAt: string;
+}
+
+export interface AiProductDraftRequest {
+  values: ProductEditorValues;
+  sourceUrl: string;
+  instructions: string;
+  useExamples: boolean;
+  sourceText?: string;
+  attachment?: { name: string; mimeType: string; base64: string };
+}
+export interface AiProductDraftEvidence {
+  section: string;
+  sourceId: string;
+  quote: string;
+}
+export interface AiProductDraftResponse {
+  values: ProductEditorValues;
+  warnings: string[];
+  evidence: AiProductDraftEvidence[];
+  sources: Array<{ id: string; title: string; url: string; kind: "url" | "file" }>;
+  styleExamples: Array<{ bankName: string; productName: string }>;
+  usage?: { inputTokens: number; outputTokens: number; weightedTokens: number };
+}
+export interface AiProductDraftJob {
+  jobId: string;
+  status: "sources" | "model" | "completed" | "failed" | "cancelled";
+  result?: AiProductDraftResponse;
+  error?: string;
+  errorCode?: string;
 }
 
 // A calendar-month account schedule also counts monthly rate periods by calendar boundaries.

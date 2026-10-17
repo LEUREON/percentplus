@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  Query,
   Req,
   Patch,
   Post,
@@ -144,6 +145,20 @@ export class AiRateAuditorController {
     return {
       activeRun: await this.service.getActiveRunProgress()
     };
+  }
+
+  @Get("documents")
+  @RequirePermissions("catalog.read")
+  listDocuments(@Query("q") query?: string) {
+    return this.service.listDocuments(query);
+  }
+
+  @Delete("documents/:publicId")
+  @UseGuards(CsrfGuard)
+  @RequirePermissions("catalog.offer.write")
+  async deleteDocument(@Param("publicId") id: string) {
+    await this.service.deleteDocument(id);
+    return { success: true };
   }
 
   @Post("documents")

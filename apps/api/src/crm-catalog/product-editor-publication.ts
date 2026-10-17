@@ -1,6 +1,10 @@
 import { BadRequestException } from "@nestjs/common";
 import type { ProductEditorValues, ProductRateRow } from "@bank-scanner/contracts/product-editor";
-import { calendarPaymentRow, productActionUrl, productRateKind } from "@bank-scanner/contracts/product-editor";
+import {
+  calendarPaymentRow,
+  productActionUrl,
+  productRateKind
+} from "@bank-scanner/contracts/product-editor";
 import {
   headlineRate,
   minimumOpeningAmount,
@@ -8,7 +12,6 @@ import {
   rowTitle,
   editorCalculation,
   rateInterestPayment,
-  rateAccrualRules,
   earlyClosureText
 } from "@bank-scanner/contracts/product-editor-public";
 export function publicationData(v: ProductEditorValues) {
@@ -67,8 +70,6 @@ export function publicationData(v: ProductEditorValues) {
   const bands = v.rates.map((r, i) => {
     const prefix = `Ставка ${i + 1}: `;
     const payment = rateInterestPayment(v, r);
-    if (rateAccrualRules(v, r).balance === "principal" && payment.frequency !== "at_maturity")
-      errors.push(prefix + "для варианта «В конце срока» выберите выплату в конце срока.");
     if (
       !payment.frequency ||
       (payment.frequency === "custom" && !payment.frequencyDescription.trim())

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { CrmAuthenticatedUser } from "@bank-scanner/contracts/auth";
 import type {
   CrmBank,
@@ -21,10 +21,13 @@ import type {
   DepositCardPresentation
 } from "@bank-scanner/contracts/catalog";
 
-import { apiRequest } from "../lib/api";
+import { apiRequest, ApiRequestError } from "../lib/api";
+import { safeRandomUUID } from "../lib/safe-uuid";
+import { isProductCardId, productCardUrl } from "../lib/product-card-url";
 import { CrmSelect } from "./crm-select";
 import "./catalog-product-list.css";
 interface EditorContext {
+  newDraftPublicId?: string;
   draft?: CrmProductDraft;
   offer: CrmDepositOffer | null;
   publishedVersion: CrmDepositOfferVersion | null;
@@ -238,6 +241,8 @@ export function CatalogProductsWorkspace({
   const [currentTab, setCurrentTab] = useState<"active" | "archived" | "deleted">("active");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "draft">("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "deposit" | "savings_account">("all");
+  const editorRouteId = useRef<string | null>(null);
+  const openingRequest = useRef(0);
   const [editor, setEditor] = useState<EditorContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -355,74 +360,143 @@ export function CatalogProductsWorkspace({
     };
   }, []);
 
-  function showEditor(context: EditorContext) {
-    setEditor(context);
+  function updateCardUrl(publicId: string | null, mode: "push" | "replace") {
+    const url = productCardUrl(window.location.href, publicId);
+    if (url.href !== window.location.href) {
+      window.history[mode === "push" ? "pushState" : "replaceState"](null, "", url);
+    }
+  }
+
+  function closeEditor() {
+    ++openingRequest.current;
+    editorRouteId.current = null;
+    setOpeningId(null);
+    setEditor(null);
+    updateCardUrl(null, "push");
+    void loadCatalog();
+  }
+
+  function showEditor(context: EditorContext, mode: "push" | "replace" = "push", routeId?: string) {
+    const publicId = routeId ?? context.draft?.publicId ?? context.product?.publicId ??
+      context.newDraftPublicId ?? safeRandomUUID();
+    ++openingRequest.current;
+    editorRouteId.current = publicId;
+    setOpeningId(null);
+    setError(null);
+    setEditor(context.draft || context.product ? context : { ...context, newDraftPublicId: publicId });
+    updateCardUrl(publicId, mode);
     window.requestAnimationFrame(() => window.scrollTo({ behavior: "smooth", top: 0 }));
   }
 
-  async function editProduct(product: CatalogProduct, selectedOfferId?: string) {
-    if (product.editorDraft) {
-      setOpeningId(product.publicId);
-      try {
-        const draft = await apiRequest<CrmProductDraft>(
-          `/crm/product-editor-drafts/${product.publicId}`
-        );
-        showEditor({
-          draft,
-          product: draft.productPublicId ? { ...product, publicId: draft.productPublicId } : null,
-          offer: null,
-          publishedVersion: null,
-          templateProduct: null,
-          version: null
-        });
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "Не удалось открыть карточку.");
-      } finally {
-        setOpeningId(null);
-      }
-      return;
-    }
+  async function editProduct(
+    product: CatalogProduct,
+    mode: "push" | "replace" = "push",
+    routeId = product.publicId
+  ) {
+    const request = ++openingRequest.current;
     setOpeningId(product.publicId);
     setError(null);
     try {
-      const offer =
-        offers.find(
-          (item) =>
-            item.product.publicId === product.publicId &&
-            (selectedOfferId === undefined || item.publicId === selectedOfferId)
-        ) ?? null;
-      if (offer === null) {
+      if (product.editorDraft) {
+        const draft = await apiRequest<CrmProductDraft>(
+          `/crm/product-editor-drafts/${product.publicId}`
+        );
+        if (request !== openingRequest.current) return;
         showEditor({
-          offer: null,
-          product,
-          publishedVersion: null,
-          templateProduct: null,
-          version: null
-        });
+          draft,
+          product: draft.productPublicId ? { ...product, publicId: draft.productPublicId } : null,
+          offer: null, publishedVersion: null, templateProduct: null, version: null
+        }, mode, routeId);
         return;
       }
-      const versions = await apiRequest<CrmListResponse<CrmDepositOfferVersion>>(
+      const offer = offers.find((item) => item.product.publicId === product.publicId) ?? null;
+      const versions = offer ? await apiRequest<CrmListResponse<CrmDepositOfferVersion>>(
         `/crm/deposit-offers/${offer.publicId}/versions`
-      );
-      const editable = versions.items.find((version) =>
-        ["draft", "rejected"].includes(version.publicationStatus)
-      );
-      const published = versions.items.find(
-        (version) => version.versionNumber === offer.currentPublishedVersionNumber
-      );
+      ) : null;
+      if (request !== openingRequest.current) return;
+      const editable = versions?.items.find((version) => ["draft", "rejected"].includes(version.publicationStatus));
+      const published = versions?.items.find((version) => version.versionNumber === offer?.currentPublishedVersionNumber);
       showEditor({
-        offer,
-        product,
-        publishedVersion: published ?? null,
-        templateProduct: null,
-        version: editable ?? published ?? versions.items[0] ?? null
-      });
+        offer, product, publishedVersion: published ?? null, templateProduct: null,
+        version: editable ?? published ?? versions?.items[0] ?? null
+      }, mode, routeId);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Не удалось открыть вклад.");
+      if (request === openingRequest.current) {
+        setError(reason instanceof Error ? reason.message : "Не удалось открыть карточку.");
+      }
     } finally {
-      setOpeningId(null);
+      if (request === openingRequest.current) setOpeningId(null);
     }
   }
+
+  const openCardFromLocation = useEffectEvent(() => {
+    if (loading || window.location.hash !== "#products") return;
+    const publicId = new URL(window.location.href).searchParams.get("card");
+    if (publicId === editorRouteId.current) return;
+    const request = ++openingRequest.current;
+    editorRouteId.current = null;
+    setEditor(null);
+    setOpeningId(null);
+    setError(null);
+    if (!publicId) return;
+    if (!isProductCardId(publicId)) {
+      setError("Некорректная ссылка на карточку: проверьте её ID.");
+      return;
+    }
+    const product = products.find((item) =>
+      item.publicId === publicId || item.editorDraft?.productPublicId === publicId
+    );
+    if (product) {
+      void editProduct(product, "replace", publicId);
+      return;
+    }
+    setOpeningId(publicId);
+    // A just-created draft may not be in the loaded catalog yet.
+    void apiRequest<CrmProductDraft>(`/crm/product-editor-drafts/${publicId}`)
+      .then((draft) => {
+        if (request !== openingRequest.current) return;
+        showEditor({ draft, product: null, offer: null, publishedVersion: null,
+          templateProduct: null, version: null }, "replace", publicId);
+      })
+      .catch((reason: unknown) => {
+        if (request !== openingRequest.current) return;
+        if (reason instanceof ApiRequestError && reason.status === 404) {
+          // Unsaved new cards can be restored only from this user's local backup.
+          try {
+            const backup = JSON.parse(localStorage.getItem(
+              `procentplus:product-editor:${currentUser.publicId}:${publicId}`
+            ) ?? "null");
+            if (backup?.publicId === publicId && backup.values?.schemaVersion === 1) {
+              showEditor({ newDraftPublicId: publicId, product: null, offer: null,
+                publishedVersion: null, templateProduct: null, version: null }, "replace", publicId);
+              return;
+            }
+          } catch { /* A corrupt backup must not open a different card. */ }
+          setError("Карточка не найдена. Возможно, она удалена или ещё не сохранена автором.");
+        } else setError(reason instanceof Error ? reason.message : "Не удалось открыть карточку.");
+      })
+      .finally(() => {
+        if (request === openingRequest.current) setOpeningId(null);
+      });
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) openCardFromLocation(); });
+    return () => { cancelled = true; };
+  }, [loading]);
+
+  useEffect(() => {
+    const navigate = () => openCardFromLocation();
+    const requests = openingRequest;
+    window.addEventListener("popstate", navigate);
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      ++requests.current;
+      window.removeEventListener("popstate", navigate);
+      window.removeEventListener("hashchange", navigate);
+    };
+  }, []);
 
   // ── Derived state ──────────────────────────────────────────────────────────
 
@@ -548,16 +622,14 @@ export function CatalogProductsWorkspace({
             product={editor.product}
             version={editor.version}
             draft={editor.draft ?? null}
+            newDraftPublicId={editor.newDraftPublicId}
             csrfToken={csrfToken}
             userId={currentUser.publicId}
             canWrite={canWrite}
             canPublish={currentUser.permissions.includes("catalog.version.publish")}
-            key={editor.draft?.publicId ?? editor.product?.publicId ?? "new-product"}
+            key={editor.draft?.publicId ?? editor.product?.publicId ?? editor.newDraftPublicId}
             onNotice={setNotice}
-            onCancel={() => {
-              setEditor(null);
-              void loadCatalog();
-            }}
+            onCancel={closeEditor}
           />
         </div>
         {notice && <ProductToast message={notice} onDismiss={dismissNotice} />}

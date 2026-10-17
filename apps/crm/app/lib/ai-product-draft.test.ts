@@ -1,0 +1,50 @@
+import { expect, it } from "vitest";
+import { initialProductEditorValues } from "./product-editor-values";
+import { mergeAiProductDraft } from "./ai-product-draft";
+it("applies only selected sections and preserves hand-entered identity, links and other sections", () => {
+  const current = initialProductEditorValues();
+  current.name = "Мой продукт";
+  current.bankPublicId = "my-bank";
+  current.minAmountOnline = 5000;
+  current.actionLinks[0]!.url = "https://my-bank.example";
+  const generated = structuredClone(current);
+  generated.name = "Wrong";
+  generated.bankPublicId = "wrong";
+  generated.minAmountOnline = 100000;
+  generated.rates[0]!.ratePercent = 15;
+  generated.actionLinks[0]!.url = "https://wrong.example";
+  const result = mergeAiProductDraft(current, generated, ["rates"]);
+  expect(result.rates[0]!.ratePercent).toBe(15);
+  expect(result.minAmountOnline).toBe(5000);
+  expect(result.name).toBe(current.name);
+  expect(result.bankPublicId).toBe(current.bankPublicId);
+  expect(result.actionLinks).toEqual(current.actionLinks);
+  expect(current.rates[0]!.ratePercent).toBeNull();
+});
+
+it("applies detected currency and product type together with rates", () => {
+  const current = initialProductEditorValues();
+  current.currencyCode = "RUB";
+  current.productType = "savings_account";
+  const generated = structuredClone(current);
+  generated.currencyCode = "CNY";
+  generated.productType = "deposit";
+  generated.rates[0]!.ratePercent = 2.5;
+  const result = mergeAiProductDraft(current, generated, ["rates"]);
+  expect(result.currencyCode).toBe("CNY");
+  expect(result.productType).toBe("deposit");
+  expect(result.rates[0]!.ratePercent).toBe(2.5);
+  const withoutRates = mergeAiProductDraft(current, generated, ["basics", "payment"]);
+  expect(withoutRates.currencyCode).toBe("RUB");
+  expect(withoutRates.productType).toBe("savings_account");
+  expect(withoutRates.rates).toEqual(current.rates);
+  expect(current.currencyCode).toBe("RUB");
+  expect(current.productType).toBe("savings_account");
+});
+it("can detect a savings account instead of a deposit", () => {
+  const current = initialProductEditorValues();
+  current.productType = "deposit";
+  const generated = structuredClone(current);
+  generated.productType = "savings_account";
+  expect(mergeAiProductDraft(current, generated, ["rates"]).productType).toBe("savings_account");
+});

@@ -12,6 +12,7 @@ import { trustedProxyAddresses } from "./trusted-proxy.js";
 
 import { isAllowedOrigin } from "./auth/origin-utils.js";
 import { OFFERS_IMPORT_BODY_LIMIT } from "./crm-offers/offers-transfer.js";
+import { AI_DOCUMENT_BODY_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
 
 async function bootstrap(): Promise<void> {
   const adapter = new FastifyAdapter({
@@ -19,7 +20,8 @@ async function bootstrap(): Promise<void> {
     trustProxy: trustedProxyAddresses(process.env.API_TRUSTED_PROXY_IPS)
   });
   adapter.getInstance().addHook("onRoute", (route) => {
-    if (route.url.endsWith("/crm/ai-rate-auditor/documents")) route.bodyLimit = 14_100_000;
+    if (route.url.endsWith("/crm/ai-rate-auditor/documents")) route.bodyLimit = AI_DOCUMENT_BODY_LIMIT;
+    if (route.url.endsWith("/crm/ai-product-drafts")) route.bodyLimit = AI_DOCUMENT_BODY_LIMIT;
     if (route.url.endsWith("/crm/offers-sync/import")) route.bodyLimit = OFFERS_IMPORT_BODY_LIMIT;
   });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {

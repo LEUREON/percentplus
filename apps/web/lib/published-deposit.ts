@@ -1,7 +1,8 @@
+import { currentOpeningDate } from "@bank-scanner/contracts/product-editor-periods";
 import { normalizeProductEditorValues } from "@bank-scanner/contracts/product-editor";
 import type { PublicDepositOfferListItem } from "@bank-scanner/contracts/catalog";
 import {
-  editorCalculation,
+  editorEstimate as editorCalculation,
   headlineRate,
   matchingEditorRows
 } from "@bank-scanner/contracts/product-editor-public";
@@ -24,7 +25,7 @@ export function publishedCalculation(item: PublicDepositOfferListItem, amount: n
         ? row.termFromDays
         : (row?.calculationDays ?? row?.termFromDays)) ??
       30);
-  const result = row ? editorCalculation(values, row, days) : null;
+  const result = row ? editorCalculation(values, row, days, currentOpeningDate(), amount) : null;
   return {
     row,
     days: result?.days ?? days,

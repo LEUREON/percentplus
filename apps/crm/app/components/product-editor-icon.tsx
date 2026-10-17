@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
 const icons: Record<string, ReactNode> = {
+  sparkles: (
+    <>
+      <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" />
+      <path d="M20 2v4m-2-2h4M4 18v4m-2-2h4" />
+    </>
+  ),
   up: <path d="M12 19V5m-6 6 6-6 6 6" />,
   down: <path d="M12 5v14m-6-6 6 6 6-6" />,
   warning: (

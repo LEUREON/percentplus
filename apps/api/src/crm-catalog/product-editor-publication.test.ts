@@ -68,10 +68,18 @@ describe("editor publication and public calculation", () => {
     };
     const published = publicationData(v);
     expect(published.version.interestPaymentFrequency).toBe("monthly");
-    expect(published.version.extraConditions.editorValues.rates[0]!.interestPayment)
-      .toEqual(v.rates[0]!.interestPayment);
+    expect(published.version.extraConditions.editorValues.rates[0]!.interestPayment).toEqual(
+      v.rates[0]!.interestPayment
+    );
   });
-  it("calculates the deposit principal preset and requires maturity payment", () => {
+  it.each([
+    "at_maturity",
+    "monthly",
+    "calendar_monthly",
+    "quarterly",
+    "annually",
+    "daily"
+  ] as const)("keeps principal accrual independent of %s payment", (frequency) => {
     const v = values();
     v.rates[0]!.accrualRules = {
       balance: "principal",
@@ -80,13 +88,16 @@ describe("editor publication and public calculation", () => {
       start: "opening",
       capitalizationTiming: "anniversary"
     };
-    v.rates[0]!.interestPayment = { frequency: "at_maturity", frequencyDescription: "" };
+    v.rates[0]!.interestPayment = { frequency, frequencyDescription: "" };
     expect(
       publicationData(v).version.extraConditions.editorValues.rates[0]?.accrualRules?.balance
     ).toBe("principal");
     expect(editorCalculation(v, v.rates[0]!, 180).value).toBeCloseTo((12 * 180) / 365, 9);
-    v.rates[0]!.interestPayment!.frequency = "monthly";
-    expect(() => publicationData(v)).toThrow("для варианта «В конце срока»");
+    expect(
+      publicationData(v).version.extraConditions.editorValues.rates[0]?.interestPayment?.frequency
+    ).toBe(frequency);
+    v.rates[0]!.interestPayment!.frequency = "";
+    expect(() => publicationData(v)).toThrow("укажите периодичность выплаты процентов");
   });
   it("requires a payment schedule on each variant and accepts it without a common frequency", () => {
     const v = values();

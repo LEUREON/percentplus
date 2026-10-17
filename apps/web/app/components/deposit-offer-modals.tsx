@@ -20,7 +20,7 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 
 import { formatCurrency } from "../../lib/currency";
-import { calculateNominalIncome } from "../../lib/deposit-income";
+import { calculateNominalIncome, nominalIncomeIsApproximate } from "../../lib/deposit-income";
 import {
   calculateEffectiveDepositRate,
   depositTermsSummary
@@ -619,8 +619,17 @@ function DepositDetailsDialog({
       item.offer.capitalizationAvailable && item.offer.includeCapitalizationInRate,
     effectiveRate: effectiveRate
   });
+  const approximateIncome = nominalIncomeIsApproximate({
+    productType: item.product.productType,
+    includeCapitalization: offer.capitalizationAvailable && offer.includeCapitalizationInRate,
+    capitalizationInterval: offer.capitalizationInterval,
+    interestPaymentFrequency: offer.interestPaymentFrequency,
+    terms: offer.terms
+  });
   const incomeLabel =
-    effectiveRate === null ? "Уточняется у банка" : formatCurrency(income, item.offer.currencyCode);
+    effectiveRate === null
+      ? "Невозможно рассчитать"
+      : `${approximateIncome ? "≈ " : ""}${formatCurrency(income, item.offer.currencyCode)}`;
   const termNotes = offer.terms ? depositTermsSummary(offer.terms) : [];
   const modalConfiguration: ResolvedDepositModalConfiguration = {
     amount,
@@ -847,6 +856,7 @@ function DepositDetailsDialog({
                     </span>
                   }
                 >
+                  {approximateIncome ? "≈ " : ""}
                   {RATE_FORMATTER.format(effectiveRate)}%
                 </SummaryItem>
               )}
@@ -1053,7 +1063,7 @@ function DepositDetailsDialog({
                     <strong>
                       {effectiveRate === null
                         ? "Уточняется у банка"
-                        : formatCurrency(amount + income, item.offer.currencyCode)}
+                        : `${approximateIncome ? "≈ " : ""}${formatCurrency(amount + income, item.offer.currencyCode)}`}
                     </strong>
                     <small>Сумма вклада и начисленный доход</small>
                   </div>

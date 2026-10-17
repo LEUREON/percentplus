@@ -37,8 +37,9 @@ import {
   productActionUrl,
   type ProductEditorValues
 } from "@bank-scanner/contracts/product-editor";
+import { currentOpeningDate } from "@bank-scanner/contracts/product-editor-periods";
 import {
-  editorCalculation,
+  editorEstimate as editorCalculation,
   rateAccrualRules,
   rateInterestPayment,
   headlineRate,
@@ -559,7 +560,15 @@ export class CatalogService {
               ? r.termFromDays
               : (r?.calculationDays ?? r?.termFromDays)) ??
             30;
-          const value = r ? editorCalculation(values, r, days).value : null;
+          const value = r
+            ? editorCalculation(
+                values,
+                r,
+                days,
+                currentOpeningDate(),
+                Number(query.amount ?? 500000)
+              ).value
+            : null;
           income = value === null ? 0 : Math.round((Number(query.amount ?? 500000) * value) / 100);
         }
         return { item, income };
@@ -1226,7 +1235,15 @@ export class CatalogService {
               : (editorRow.calculationDays ?? editorRow.termFromDays)) ?? 30)
         : matchedTermDays;
     const editorResult =
-      editorValues && editorRow ? editorCalculation(editorValues, editorRow, editorDays) : null;
+      editorValues && editorRow
+        ? editorCalculation(
+            editorValues,
+            editorRow,
+            editorDays,
+            currentOpeningDate(),
+            Number(query?.amount ?? 500000)
+          )
+        : null;
     const yieldValue = editorResult?.value ?? null;
     const matchedRate = editorRow
       ? { ...sourceRate, effectiveRate: yieldValue === null ? null : yieldValue.toFixed(4) }

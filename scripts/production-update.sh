@@ -11,10 +11,20 @@ git_safe diff --quiet HEAD -- . || {
   echo "Tracked files have local changes. Review them before updating; nothing stopped." >&2
   exit 1
 }
-git_safe diff --quiet 4590e96 -- packages/database/migrations || {
-  echo "Migration files differ from the reviewed release 4590e96. Review upgrade and rollback compatibility first." >&2
+# Freeze the reviewed 0000–0054 history and validate the additive 0055 grant and journal.
+git_safe diff --quiet bd6cd6d -- packages/database/migrations \
+  ':(exclude)packages/database/migrations/0055_ai_auditor_document_deletion.sql' \
+  ':(exclude)packages/database/migrations/meta/_journal.json' || {
+  echo "Historical migrations differ from reviewed release bd6cd6d. Nothing stopped." >&2
   exit 1
 }
+if ! printf '%s\n' \
+  '2660711e946e4cfb71f623180dee64c1cd65371de1ed0e75ab5d21b4e6fac918  packages/database/migrations/0055_ai_auditor_document_deletion.sql' \
+  'bb1b3ef65951778b33db47f7bbc41b4d63a40e75c25a8e531753b25de4495a3c  packages/database/migrations/meta/_journal.json' \
+  | sha256sum --check --status; then
+  echo "Migration 0055 or the migration journal differs from the reviewed release. Nothing stopped." >&2
+  exit 1
+fi
 RELEASE_TAG=$(git_safe rev-parse HEAD)
 export RELEASE_TAG
 prod() { docker compose --env-file "$root/.env.production" -f "$root/compose.production.yaml" "$@"; }
@@ -26,10 +36,10 @@ test "$(prod exec -T proxy printenv PUBLIC_LAUNCH_ENABLED)" = true || {
   echo "This updater requires an already launched site; launch settings are not changed." >&2
   exit 1
 }
-# These migrations were rehearsed from 0038 through 0051. Refuse unknown baselines.
+# Reviewed baselines through 0055; the new migration only adds DELETE permission on AI documents.
 latest=$(prod exec -T postgres sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT max(created_at) FROM migrations.__drizzle_migrations"')
 case "$latest" in
-  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878|1791135200000|1791154265486) ;;
+  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878|1791135200000|1791150447362|1791151053652|1791154265486|1792254600000) ;;
   *) echo "Unreviewed migration baseline: $latest. Nothing stopped." >&2; exit 1 ;;
 esac
 backup_directory=$(mktemp -d "$root/backups/update-XXXXXXXX")

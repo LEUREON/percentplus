@@ -10,6 +10,11 @@ import { safeHttp } from "./safe-http.js";
 import { AuditRequestError } from "./audit-request-error.js";
 import { RATE_AUDIT_SYSTEM_PROMPT } from "./rate-audit-prompt.js";
 import { RATE_AUDIT_RESPONSE_SCHEMA } from "./rate-audit-response.js";
+import { PRODUCT_DRAFT_RESPONSE_SCHEMA } from "./product-draft-schema.js";
+import {
+  CONDITION_REVIEW_RESPONSE_SCHEMA,
+  CONDITION_REVIEW_SYSTEM_PROMPT
+} from "./product-draft-conditions.js";
 import { buildRateAuditTargets, rateUpdateReason } from "./rate-only-policy.js";
 vi.mock("./safe-http.js", () => ({ safeHttp: vi.fn() }));
 const modelAnswer = {
@@ -136,22 +141,64 @@ describe("gateway", () => {
   });
   it("sends resolved calendar accrual context in one economical model request", async () => {
     const editorValues = {
-      productType: "savings_account", currencyCode: "RUB", conditions: { enabled: false, items: [] },
-      interestPayment: { frequency: "monthly", frequencyDescription: "", destination: "capitalize",
-        destinationDescription: "" },
-      rates: [{ id: "base", rateKind: "base", durationMode: "periods", variantName: "Базовая",
-        accrualRules: { balance: "daily", dayCount: "365", start: "opening", openingMonth: "partial",
-          capitalizationTiming: "month_end" },
-        interestPayment: { frequency: "calendar_monthly", frequencyDescription: "Первый рабочий день" },
-        includeCapitalization: true, capitalizationFrequency: "monthly", conditions: [],
-        periods: [{ id: "welcome", unit: "months", duration: 2, ratePercent: 16.5,
-          countStartMonth: true, bankCanChange: true }] }]
+      productType: "savings_account",
+      currencyCode: "RUB",
+      conditions: { enabled: false, items: [] },
+      interestPayment: {
+        frequency: "monthly",
+        frequencyDescription: "",
+        destination: "capitalize",
+        destinationDescription: ""
+      },
+      rates: [
+        {
+          id: "base",
+          rateKind: "base",
+          durationMode: "periods",
+          variantName: "Базовая",
+          accrualRules: {
+            balance: "daily",
+            dayCount: "365",
+            start: "opening",
+            openingMonth: "partial",
+            capitalizationTiming: "month_end"
+          },
+          interestPayment: {
+            frequency: "calendar_monthly",
+            frequencyDescription: "Первый рабочий день"
+          },
+          includeCapitalization: true,
+          capitalizationFrequency: "monthly",
+          conditions: [],
+          periods: [
+            {
+              id: "welcome",
+              unit: "months",
+              duration: 2,
+              ratePercent: 16.5,
+              countStartMonth: true,
+              bankCanChange: true
+            }
+          ]
+        }
+      ]
     } as unknown as ProductEditorValues;
     const auditTargets = buildRateAuditTargets([], { editorValues });
-    vi.mocked(safeHttp).mockResolvedValue(native(JSON.stringify({ ...comparisonAnswer,
-      comparisons: [{ ...comparisonAnswer.comparisons[0]!, targetId: "period:base:welcome" }] })));
-    await client.auditDepositRate({ ...config, checkConditions: false, compactRateReport: true },
-      { ...context, editorValues, auditTargets }, doc, "rates", "url");
+    vi.mocked(safeHttp).mockResolvedValue(
+      native(
+        JSON.stringify({
+          ...comparisonAnswer,
+          comparisons: [{ ...comparisonAnswer.comparisons[0]!, targetId: "period:base:welcome" }]
+        })
+      )
+    );
+    await client.auditDepositRate(
+      { ...config, checkConditions: false, compactRateReport: true },
+      { ...context, editorValues, auditTargets },
+      doc,
+      "rates",
+      "url"
+    );
     expect(safeHttp).toHaveBeenCalledTimes(1);
     const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
     const text = body.contents[0].parts[0].text as string;
@@ -735,5 +782,69 @@ describe("conditions in the existing rate request", () => {
     expect(result.conditionReview).toMatchObject({ total: 1, unverified: 1 });
     expect(result.comparisons?.every((row) => row.status === "unverified")).toBe(true);
     expect(vi.mocked(safeHttp)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("product draft generation transport", () => {
+  it("forwards large-document budgets without silently clamping them", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"values":{},"warnings":[],"evidence":[]}'));
+    await new GeminiClientService().generateProductDraft(
+      { ...config, maxOutputTokens: 65536, modelTimeoutSeconds: 900, maxInputChars: 1000000 },
+      "system",
+      "context"
+    );
+    const options = vi.mocked(safeHttp).mock.calls[0]![1]!;
+    expect(JSON.parse(options.body!).generationConfig.maxOutputTokens).toBe(65536);
+    expect(options.timeoutMs).toBeGreaterThan(890000);
+    expect(options.maxBytes).toBe(4000000);
+  });
+  it("uses a separate small schema and prompt for condition review", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"groups":[]}'));
+    await new GeminiClientService().reviewProductDraftConditions(config, '{"groups":[]}');
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    expect(body.generationConfig.responseSchema).toEqual(CONDITION_REVIEW_RESPONSE_SCHEMA);
+    expect(body.systemInstruction.parts[0].text).toBe(CONDITION_REVIEW_SYSTEM_PROMPT);
+    expect(vi.mocked(safeHttp)).toHaveBeenCalledTimes(1);
+  });
+  it("uses the product draft schema rather than the unrelated rate-audit schema", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"values":{},"warnings":[],"evidence":[]}'));
+    const result = await new GeminiClientService().generateProductDraft(
+      config,
+      "Draft instructions",
+      "Full source context"
+    );
+    expect(result.text).toContain('"values"');
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    expect(body.generationConfig.responseMimeType).toBe("application/json");
+    expect(body.generationConfig.responseSchema).toEqual(PRODUCT_DRAFT_RESPONSE_SCHEMA);
+    expect(body.generationConfig.responseSchema.required).toEqual([
+      "values",
+      "warnings",
+      "evidence"
+    ]);
+    const proofSchema = body.generationConfig.responseSchema.properties.evidence.items.properties;
+    expect(proofSchema.quote).toMatchObject({ minLength: "8", maxLength: "2000" });
+    expect(proofSchema.sourceId.enum).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]);
+    expect(new RegExp(proofSchema.section.pattern).test("rates:rate-1")).toBe(true);
+    expect(new RegExp(proofSchema.section.pattern).test("invented_section")).toBe(false);
+    expect(
+      body.generationConfig.responseSchema.properties.values.properties.rates.items.required
+    ).toContain("ratePercent");
+    expect(body.systemInstruction.parts[0].text).toBe("Draft instructions");
+    expect(result.usage?.outputTokens).toBe(25);
+  });
+  it("rejects truncated draft generations and never exposes raw gateway failures", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(
+      response({
+        candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"values":' }] } }]
+      })
+    );
+    await expect(
+      new GeminiClientService().generateProductDraft(config, "system", "data")
+    ).rejects.toThrow("Ответ модели обрезан");
+    vi.mocked(safeHttp).mockRejectedValue(new Error("secret-key and private upstream text"));
+    await expect(
+      new GeminiClientService().generateProductDraft(config, "system", "data")
+    ).rejects.toThrow("Не удалось получить полный черновик");
   });
 });

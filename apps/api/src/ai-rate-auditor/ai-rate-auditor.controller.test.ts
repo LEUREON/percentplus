@@ -22,6 +22,8 @@ describe("auditor access boundaries", () => {
     };
     const authenticate = vi.fn().mockResolvedValue(auth);
     const service = {
+      listDocuments: vi.fn().mockResolvedValue({ items: [] }),
+      deleteDocument: vi.fn().mockResolvedValue(undefined),
       applyRate: vi.fn().mockResolvedValue({ appliedAt: "2026-10-05", alreadyApplied: false }),
       applyChanges: vi.fn().mockResolvedValue({ appliedAt: "2026-10-05", alreadyApplied: false }),
       getStatus: vi.fn().mockResolvedValue({ settings: { apiKey: "" } }),
@@ -89,6 +91,39 @@ describe("auditor access boundaries", () => {
         ).statusCode
       ).toBe(403);
       expect(service.startSingleDeposit).not.toHaveBeenCalled();
+      const documentUrl = "/crm/ai-rate-auditor/documents/00000000-0000-4000-8000-000000000001";
+      expect(
+        (await app.inject({ method: "GET", url: "/crm/ai-rate-auditor/documents" })).statusCode
+      ).toBe(401);
+      expect(
+        (
+          await app.inject({
+            method: "GET",
+            url: "/crm/ai-rate-auditor/documents?q=test",
+            headers: { cookie: headers.cookie }
+          })
+        ).statusCode
+      ).toBe(200);
+      expect(service.listDocuments).toHaveBeenCalledWith("test");
+      expect(
+        (
+          await app.inject({
+            method: "DELETE",
+            url: documentUrl,
+            headers: { cookie: headers.cookie }
+          })
+        ).statusCode
+      ).toBe(403);
+      expect(service.deleteDocument).not.toHaveBeenCalled();
+      auth.permissions = ["catalog.read"];
+      expect((await app.inject({ method: "DELETE", url: documentUrl, headers })).statusCode).toBe(
+        403
+      );
+      auth.permissions.push("catalog.offer.write");
+      expect((await app.inject({ method: "DELETE", url: documentUrl, headers })).statusCode).toBe(
+        200
+      );
+      expect(service.deleteDocument).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000001");
       const bankRequest = (h: Record<string, string>) =>
         app.inject({
           method: "POST",

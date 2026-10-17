@@ -28,6 +28,32 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 describe("bounded source and model HTTP requests", () => {
+  it("strips anchors from GET requests and redirects while preserving query parameters", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        response(
+          302,
+          new Headers({ location: "https://other.example/rates.pdf?revision=2#page=3" })
+        )
+      )
+      .mockResolvedValueOnce(response());
+    const result = await safeHttp("https://bank.example/product?ref=card#how-to-open");
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
+      "https://bank.example/product?ref=card",
+      "https://other.example/rates.pdf?revision=2"
+    ]);
+    expect(result.url).toBe("https://other.example/rates.pdf?revision=2");
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+  it("keeps fragments forbidden for model POST endpoints and blocks credentials on GET sources", async () => {
+    await expect(
+      safeHttp("https://gateway.example/v1#section", { method: "POST" })
+    ).rejects.toThrow("без пароля и фрагмента");
+    await expect(safeHttp("https://user:pass@bank.example/source#section")).rejects.toThrow(
+      "без пароля и фрагмента"
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it("times out DNS and never starts a connection", async () => {
     vi.mocked(lookup).mockImplementation(() => new Promise(() => {}));
     const pending = expect(
@@ -169,5 +195,29 @@ describe("bounded source and model HTTP requests", () => {
     await expect(safeHttp("https://bank.example")).rejects.toMatchObject({
       details: { code: "FETCH_FAILED" }
     });
+  });
+});
+
+describe("caller cancellation", () => {
+  it("does not resolve DNS or send a request for an already cancelled operation", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(safeHttp("https://bank.example", { signal: controller.signal })).rejects.toThrow();
+    expect(lookup).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("interrupts an in-flight request, releases its connection and keeps caller abort semantics", async () => {
+    const controller = new AbortController();
+    vi.mocked(fetch).mockImplementation((_url, options) =>
+      waitForAbort(options!.signal as AbortSignal)
+    );
+    const pending = safeHttp("https://bank.example", { signal: controller.signal });
+    const check = expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await check;
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -17,7 +17,11 @@ import {
   conditionReviewNeedsAttention
 } from "../lib/ai-rate-report";
 import { RateReportDialog } from "./ai-rate-report-dialog";
-import { auditDayKey, auditDaySummary } from "@bank-scanner/contracts/ai-rate-auditor";
+import {
+  auditDayKey,
+  auditDaySummary,
+  AI_AUDITOR_LIMITS
+} from "@bank-scanner/contracts/ai-rate-auditor";
 import { AiAuditDailySummary } from "./ai-audit-daily-summary";
 import { AiAutoReports } from "./ai-auto-reports";
 import { AiRateSettings } from "./ai-rate-settings";
@@ -76,7 +80,8 @@ function ProductSource({
     setBusy(true);
     setError("");
     try {
-      if (selected.size > 10485760) throw new Error("Максимальный размер файла — 10 МБ");
+      if (selected.size > AI_AUDITOR_LIMITS.maxDocumentBytes)
+        throw new Error("Максимальный размер файла — 25 МБ");
       const dataBase64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
@@ -94,7 +99,7 @@ function ProductSource({
           })
         },
         csrfToken,
-        30000
+        120000
       );
       setFile({ id: result.publicId, name: selected.name });
     } catch (err) {
@@ -193,9 +198,9 @@ function ProductSource({
             </p>
           )}
           <p>
-            Прикреплённый документ используется вместо страницы банка. Для регулярной проверки
-            актуальных тарифов уберите документ — будет использована ссылка из кнопки или указанная
-            выше.
+            Прикреплённый документ используется вместо страницы банка и автоматически отвязывается
+            после обработки. Файл остаётся в разделе «Файлы → Документы ИИ», где его можно удалить.
+            Следующая проверка будет использовать ссылку на страницу банка.
           </p>
           <label>
             Дополнение для этого продукта (необязательно)
@@ -502,7 +507,7 @@ export function AiAnalysisWorkspace({
     <section className="air-workspace" aria-label="ИИ Анализ ставок">
       <header className="air-header">
         <div>
-          <h2>ИИ Анализ ставок</h2>
+          <h2>Проверка ставок и условий</h2>
           <p>
             Автоматически — только ставки. Вручную — ставки и все условия. Изменять можно только
             ставки.
@@ -607,7 +612,7 @@ export function AiAnalysisWorkspace({
         ))}
       </nav>
       {(tab === "report" || tab === "console") && (
-        <div className="air-toolbar">
+        <div className="air-toolbar air-manual-toolbar">
           <input
             aria-label="Поиск по банку и продукту"
             placeholder="Найти банк или продукт"
@@ -666,7 +671,7 @@ export function AiAnalysisWorkspace({
       {tab === "report" && (
         <div className="air-banks">
           {[...groups].map(([bank, products]) => (
-            <details key={bank} className="air-bank" open>
+            <details key={bank} className="air-bank">
               <summary>
                 <strong>{products[0]?.bankName ?? bank}</strong>
                 <span>{products.length} продуктов</span>
