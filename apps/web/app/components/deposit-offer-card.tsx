@@ -359,6 +359,8 @@ export function DepositOfferCard({
   return (
     <article
       className="deposit-offer-card"
+      data-offer-id={item.publicId}
+      data-variant-id={item.offer.variantKey}
       data-featured={featured ? "true" : "false"}
       data-premium={premium ? "true" : undefined}
     >

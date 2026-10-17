@@ -1,130 +1,118 @@
 "use client";
-
-import { useMemo, useState } from "react";
+import { useId } from "react";
+import type { DepositFacetCatalog } from "../../lib/deposit-facets";
 import {
-  FACET_GROUPS,
-  countDepositFacets,
-  facetLabel,
-  normalizeFacetText,
-  type DepositFacetCatalog,
-  type FacetSelection
-} from "../../lib/deposit-facets";
+  availableFilterChoices,
+  filterChoiceMode,
+  setFilterChoiceMode
+} from "../../lib/deposit-filter-choices";
 import { SystemIcon } from "./system-icon";
-
+import { useDepositFilterInsight } from "./deposit-filter-insights";
+import { depositResultCountLabel } from "../../lib/deposit-result-view";
 export function DepositFacetFilters({
   catalog,
-  selection,
-  onChange
+  selected,
+  onChange,
+  choices,
+  title,
+  description,
+  query = ""
 }: {
   catalog: DepositFacetCatalog;
-  selection: FacetSelection;
+  selected: string[];
   onChange: (ids: string[]) => void;
+  choices: string[];
+  title: string;
+  description?: string;
+  query?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const counts = useMemo(() => countDepositFacets(catalog, selection), [catalog, selection]);
-  const search = normalizeFacetText(query);
-  const options = catalog.options.filter(
-    (option) =>
-      !search ||
-      normalizeFacetText(
-        `${option.label} ${FACET_GROUPS.find((g) => g.id === option.group)?.label}`
-      ).includes(search)
+  const titleId = useId();
+  const { insight, computing, resultView } = useDepositFilterInsight();
+  const available = availableFilterChoices(catalog, selected);
+  const search = query.toLocaleLowerCase("ru").trim();
+  const options = choices.flatMap((id) =>
+    available.filter(
+      (choice) =>
+        choice.id === id &&
+        (!search ||
+          `${choice.label} ${choice.description}`.toLocaleLowerCase("ru").includes(search))
+    )
   );
-  function toggle(id: string) {
-    onChange(
-      selection.ids.includes(id)
-        ? selection.ids.filter((value) => value !== id)
-        : [...selection.ids, id]
-    );
-  }
-  return (
-    <div className="deposit-facets">
-      <label className="deposit-finder-bank-search deposit-facet-search">
-        <SystemIcon name="search" size="xs" />
-        <input
-          aria-label="Найти условие"
-          placeholder="Найти условие: выплата, пополнение…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
-      <p className="deposit-facet-hint">
-        Условия из доступных предложений. Число рядом — подходящие варианты ставок.
+  if (!options.length)
+    return search ? (
+      <p className="deposit-filter-empty" role="status">
+        Параметры не найдены. Попробуйте другое слово.
       </p>
-      {selection.ids.length > 0 && (
-        <div className="deposit-facet-selection" aria-label="Выбранные условия">
-          {selection.ids.map((id) => {
-            const label =
-              catalog.options.find((option) => option.id === id)?.label ?? facetLabel(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => toggle(id)}
-                aria-label={`Снять условие «${label}»`}
-              >
-                {label}
-                <SystemIcon name="close" size="xs" />
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {FACET_GROUPS.map((group, index) => {
-        const groupOptions = options.filter((option) => option.group === group.id);
-        if (!groupOptions.length) return null;
-        const selectedCount = selection.ids.filter((id) => id.startsWith(`${group.id}:`)).length;
-        return (
-          <details
-            className="deposit-facet-group"
-            key={group.id}
-            open={index < 3 || !!search || selectedCount > 0}
-          >
-            <summary>
-              <span>
-                {group.label}
-                {selectedCount > 0 && <b>{selectedCount}</b>}
+    ) : null;
+  return (
+    <fieldset className="deposit-filter-group" aria-labelledby={titleId}>
+      <legend id={titleId}>{title}</legend>
+      {description && <p className="deposit-filter-group__description">{description}</p>}
+      <div className="deposit-filter-options">
+        {options.map((choice) => {
+          const mode = filterChoiceMode(choice, selected),
+            profile = choice.ids[0]?.startsWith("client:") || choice.id === "nonResident";
+          const count = insight?.choiceCounts[choice.id]?.[mode === "no" ? "no" : "yes"];
+          const copy = (
+            <span className="deposit-filter-option__copy">
+              <span>{choice.label}</span>
+              <small>{choice.description}</small>
+            </span>
+          );
+          const total = (
+            <small
+              className="deposit-filter-option__count"
+              title={
+                count === undefined
+                  ? "Считаем предложения"
+                  : `${count} ${depositResultCountLabel(count, resultView)} с этим условием и остальными выбранными параметрами`
+              }
+            >
+              {computing ? "…" : (count ?? "—")}
+            </small>
+          );
+          return profile && mode !== "no" ? (
+            <label className="deposit-filter-option" key={choice.id}>
+              <input
+                type="checkbox"
+                aria-label={choice.label}
+                checked={mode === "yes"}
+                onChange={() =>
+                  onChange(setFilterChoiceMode(choice, selected, mode === "yes" ? "any" : "yes"))
+                }
+              />
+              <span className="deposit-filter-option__check" aria-hidden="true">
+                {mode === "yes" && <SystemIcon name="check" size="xs" />}
               </span>
-              <SystemIcon name="chevronDown" size="xs" />
-            </summary>
-            <p className="deposit-facet-hint">
-              {group.mode === "any"
-                ? "Подойдёт любой из выбранных вариантов"
-                : "Должны выполняться все выбранные условия"}
-            </p>
-            <div className="deposit-finder-option-grid">
-              {groupOptions.map((option) => {
-                const selected = selection.ids.includes(option.id);
-                const count = counts.get(option.id) ?? 0;
-                return (
+              {copy}
+              {total}
+            </label>
+          ) : (
+            <div className="deposit-filter-option deposit-filter-option--segmented" key={choice.id}>
+              {copy}
+              <div className="deposit-filter-tristate" role="group" aria-label={choice.label}>
+                {(
+                  [
+                    ["any", "Неважно"],
+                    ["yes", "Да"],
+                    ["no", "Нет"]
+                  ] as const
+                ).map(([value, label]) => (
                   <button
-                    key={option.id}
-                    className="deposit-facet-option"
+                    key={value}
                     type="button"
-                    aria-pressed={selected}
-                    disabled={!selected && count === 0}
-                    data-selected={selected}
-                    onClick={() => toggle(option.id)}
+                    aria-pressed={mode === value}
+                    onClick={() => onChange(setFilterChoiceMode(choice, selected, value))}
                   >
-                    <span className="deposit-finder-check" aria-hidden="true">
-                      {selected && <SystemIcon name="check" size="xs" />}
-                    </span>
-                    <span>{option.label}</span>
-                    <small aria-label={`${count} вариантов`}>{count}</small>
+                    {label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+              {total}
             </div>
-          </details>
-        );
-      })}
-      {!options.length && (
-        <p className="deposit-facet-hint" role="status">
-          {search
-            ? "Условия не найдены. Попробуйте другое название."
-            : "Для выбранной суммы и срока дополнительных условий пока нет."}
-        </p>
-      )}
-    </div>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

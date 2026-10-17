@@ -4,6 +4,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition, useRef } from "react";
 
 import { SystemIcon } from "./system-icon";
+import { clearDepositModalParameters } from "../../lib/deposit-filter-navigation";
+import {
+  readDepositNavigation,
+  stageDepositNavigation,
+  commitDepositNavigation,
+  DEPOSIT_NAVIGATION_COMMIT
+} from "../../lib/deposit-navigation-state";
 
 export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
   const router = useRouter();
@@ -14,8 +21,19 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
   const searchParamsQ = searchParams.get("q") ?? "";
   const lastPushedQ = useRef(defaultValue);
 
+  function changeQuery(value: string) {
+    setQuery(value);
+    const params = readDepositNavigation();
+    if (value.trim()) params.set("q", value.trim());
+    else params.delete("q");
+    params.delete("p");
+    params.delete("cursor");
+    stageDepositNavigation(params);
+  }
+
   useEffect(() => {
     if (searchParamsQ !== lastPushedQ.current) {
+      if ((readDepositNavigation().get("q") ?? "") !== searchParamsQ) return;
       setQuery(searchParamsQ);
       lastPushedQ.current = searchParamsQ;
     }
@@ -27,7 +45,7 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
 
     const handler = setTimeout(() => {
       lastPushedQ.current = trimmedQuery;
-      const params = new URLSearchParams(searchParams.toString());
+      const params = clearDepositModalParameters(readDepositNavigation());
       if (trimmedQuery) {
         params.set("q", trimmedQuery);
       } else {
@@ -36,12 +54,18 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
 
       params.delete("p");
 
+      commitDepositNavigation(params);
       startTransition(() => {
         router.push(`?${params.toString()}#banks`, { scroll: false });
       });
     }, 300);
 
-    return () => clearTimeout(handler);
+    const cancel = () => clearTimeout(handler);
+    window.addEventListener(DEPOSIT_NAVIGATION_COMMIT, cancel);
+    return () => {
+      cancel();
+      window.removeEventListener(DEPOSIT_NAVIGATION_COMMIT, cancel);
+    };
   }, [query, router, searchParams]);
 
   return (
@@ -50,7 +74,7 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
       <input
         aria-label="Поиск по банкам и вкладам"
         id="search-input"
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => changeQuery(event.target.value)}
         placeholder="Банк или вклад"
         type="search"
         value={query}
@@ -62,7 +86,7 @@ export function CatalogSearch({ defaultValue }: { defaultValue: string }) {
           role="status"
         />
       ) : query.length > 0 ? (
-        <button aria-label="Очистить поиск" onClick={() => setQuery("")} type="button">
+        <button aria-label="Очистить поиск" onClick={() => changeQuery("")} type="button">
           <SystemIcon name="close" size="xs" />
         </button>
       ) : null}

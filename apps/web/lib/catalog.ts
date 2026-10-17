@@ -94,7 +94,8 @@ export async function getDeposits(
       if (!response.ok) return null;
       const page = (await response.json()) as CursorPage<PublicDepositOfferListItem>;
       items.push(...page.items);
-      if (!page.pageInfo.hasNextPage || !page.pageInfo.nextCursor) break;
+      if (!page.pageInfo.hasNextPage) break;
+      if (!page.pageInfo.nextCursor) return null;
       if (visited.has(page.pageInfo.nextCursor)) return null;
       visited.add(page.pageInfo.nextCursor);
       query.set("cursor", page.pageInfo.nextCursor);
@@ -128,10 +129,19 @@ export async function getBanks(query?: string): Promise<PublicBankDirectoryItem[
   try {
     const params = new URLSearchParams({ limit: "100" });
     if (query !== undefined && query.trim().length > 0) params.set("query", query.trim());
-    const response = await fetch(`${apiBaseUrl}/banks?${params}`, { cache: "no-store" });
-    if (!response.ok) return [];
-    const page = (await response.json()) as CursorPage<PublicBankDirectoryItem>;
-    return page.items;
+    const items: PublicBankDirectoryItem[] = [];
+    const visited = new Set<string>();
+    do {
+      const response = await fetch(`${apiBaseUrl}/banks?${params}`, { cache: "no-store" });
+      if (!response.ok) return [];
+      const page = (await response.json()) as CursorPage<PublicBankDirectoryItem>;
+      items.push(...page.items);
+      if (!page.pageInfo.hasNextPage) break;
+      if (!page.pageInfo.nextCursor || visited.has(page.pageInfo.nextCursor)) return [];
+      visited.add(page.pageInfo.nextCursor);
+      params.set("cursor", page.pageInfo.nextCursor);
+    } while (true);
+    return items;
   } catch {
     return [];
   }

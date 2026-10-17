@@ -8,6 +8,11 @@ import {
   minimumOpeningAmount
 } from "@bank-scanner/contracts/product-editor-public";
 import { rateCanChange } from "@bank-scanner/contracts/product-editor-periods";
+import {
+  productRateKind,
+  type ProductEditorValues,
+  type ProductRateRow
+} from "@bank-scanner/contracts/product-editor";
 import type { DepositFilters } from "./catalog";
 
 export const FACET_GROUPS = [
@@ -28,6 +33,7 @@ export interface DepositFacet {
 }
 export interface DepositFacetEntry {
   key: string;
+  productId: string;
   bank: string;
   rate: number;
   channels: string[];
@@ -92,16 +98,68 @@ export function variantFacetKey(item: PublicDepositOfferListItem): string {
   return `${item.publicId}:${item.offer.variantKey ?? "offer"}`;
 }
 
+const clientStatuses = new Set([
+  "client:base",
+  "client:new_customer",
+  "client:premium",
+  "client:salary",
+  "client:pensioner"
+]);
+
+/** A known schedule can be guaranteed while still changing its rate over time. */
+function constantRate(
+  values: ProductEditorValues,
+  row: ProductRateRow,
+  visited = new Set<string>()
+): number | null {
+  if (visited.has(row.id) || rateCanChange(row, values.productType === "deposit")) return null;
+  const mode = rateDurationMode(row);
+  if (mode === "custom" || mode === "cbr") return null;
+  if (mode === "all")
+    return row.ratePercent !== null && Number.isFinite(row.ratePercent) ? row.ratePercent : null;
+  const periods = row.periods ?? [];
+  const rates = periods.map((period) => {
+    if (period.bankCanChange || period.rateSource === "base") return null;
+    if (period.rateSource === "row") {
+      const source = values.rates.find((candidate) => candidate.id === period.sourceRowId);
+      return source ? constantRate(values, source, new Set([...visited, row.id])) : null;
+    }
+    return period.ratePercent !== null && Number.isFinite(period.ratePercent)
+      ? period.ratePercent
+      : null;
+  });
+  return rates.length > 0 && rates.every((rate) => rate !== null && rate === rates[0])
+    ? rates[0]!
+    : null;
+}
+
 /** Derive only explicit product/variant properties. Section headings are presentation, not eligibility. */
 export function buildDepositFacets(
   items: PublicDepositOfferListItem[],
   amount: number
 ): DepositFacetCatalog {
   const options = new Map<string, DepositFacet>();
+  const lookups = new WeakMap<
+    ProductEditorValues,
+    { rows: Map<string, ProductRateRow>; online: Set<string>; branch: Set<string> }
+  >();
   const entries = items.map((item): DepositFacetEntry => {
     const offer = item.offer;
     const values = offer.editorValues;
-    const row = values?.rates.find((r) => r.id === offer.variantKey);
+    let lookup = values ? lookups.get(values) : undefined;
+    if (values && !lookup) {
+      lookup = {
+        rows: new Map(values.rates.map((row) => [row.id, row])),
+        online: new Set(
+          matchingEditorRows(values, amount, undefined, "online").map((row) => row.id)
+        ),
+        branch: new Set(
+          matchingEditorRows(values, amount, undefined, "branch").map((row) => row.id)
+        )
+      };
+      lookups.set(values, lookup);
+    }
+    const row = offer.variantKey ? lookup?.rows.get(offer.variantKey) : undefined;
     const ids = new Set<string>();
     function add(id: string, label = labels[id]) {
       if (!label) return;
@@ -112,12 +170,15 @@ export function buildDepositFacets(
     if (offer.partialWithdrawalAvailable) add("management:partialWithdrawal");
     if (offer.capitalizationAvailable) add("management:capitalization");
     if (offer.autoRenewalAvailable) add("management:autoRenewal");
-    add(`client:${offer.variantRateKind}`);
+    const kind = row ? productRateKind(row) : offer.variantRateKind;
+    // A new/salary/premium client can also use ordinary offers. Conditional and
+    // custom rates retain their extra requirements on the card, not a fictitious status.
+    add(`client:${kind === "conditional" || kind === "custom" ? "base" : kind}`);
     if ((values?.residentOnly ?? offer.residentOnly) === false) add("access:nonResident");
     if (row && values) {
       add(`balance:${rateAccrualRules(values, row).balance}`);
       add(`payment:${rateInterestPayment(values, row).frequency}`);
-      add(`rate:${rateCanChange(row, values.productType === "deposit") ? "variable" : "fixed"}`);
+      add(`rate:${constantRate(values, row) !== null ? "fixed" : "variable"}`);
       const mode = rateDurationMode(row);
       if (mode === "cbr") add("rate:cbr");
       if (mode === "intro" || mode === "periods") add("rate:periods");
@@ -138,9 +199,7 @@ export function buildDepositFacets(
     let channels: string[];
     if (row && values) {
       channels = ["online", "branch"].filter((channel) =>
-        matchingEditorRows(values, amount, undefined, channel as "online" | "branch").some(
-          (r) => r.id === row.id
-        )
+        lookup![channel as "online" | "branch"].has(row.id)
       );
       const effective = effectiveOpeningChannel(values, row);
       if (effective !== "any") channels = channels.filter((channel) => channel === effective);
@@ -159,6 +218,7 @@ export function buildDepositFacets(
     }
     return {
       key: variantFacetKey(item),
+      productId: item.publicId,
       bank: item.bank.slug,
       rate: Number(offer.matchedRate),
       channels,
@@ -197,38 +257,68 @@ export function selectedDepositFacets(filters: DepositFilters, extra: string[] =
   return [...ids];
 }
 
-export function matchesFacetSelection(
-  entry: DepositFacetEntry,
+export interface FacetClause {
+  ids: string[];
+  exclude: boolean;
+}
+
+export function facetSelectionClauses(ids: string[]): FacetClause[] | null {
+  const groups = new Map(FACET_GROUPS.map((group) => [group.id as string, group]));
+  const positive = new Map<string, string[]>();
+  const clauses: FacetClause[] = [];
+  for (const rawId of new Set(ids)) {
+    const excluded = rawId.startsWith("not:");
+    const id = excluded ? rawId.slice(4) : rawId;
+    const groupId = id.split(":")[0]!;
+    const group = groups.get(groupId);
+    if (
+      !group ||
+      (groupId !== "condition" && !Object.hasOwn(labels, id)) ||
+      (groupId === "client" && !clientStatuses.has(id))
+    )
+      return null;
+    if (excluded || group.mode === "all") clauses.push({ ids: [id], exclude: excluded });
+    else positive.set(groupId, [...(positive.get(groupId) ?? []), id]);
+  }
+  for (const [group, values] of positive) {
+    clauses.push({
+      ids: group === "client" ? [...new Set([...values, "client:base"])] : values,
+      exclude: false
+    });
+  }
+  return clauses;
+}
+
+export function compileFacetSelection(
   selection: FacetSelection
-): boolean {
+): (entry: DepositFacetEntry) => boolean {
+  const clauses = facetSelectionClauses(selection.ids);
   if (
+    !clauses ||
     !Number.isFinite(selection.minRate) ||
     !Number.isFinite(selection.maxRate) ||
     selection.minRate < 0 ||
     selection.maxRate > 100 ||
     selection.minRate > selection.maxRate
   )
-    return false;
-  if (selection.banks.length && !selection.banks.includes(entry.bank)) return false;
-  if (
-    selection.opening &&
-    !entry.channels.includes(selection.opening === "mobile" ? "online" : selection.opening)
-  )
-    return false;
-  if (entry.rate < selection.minRate || entry.rate > selection.maxRate) return false;
-  const remaining = new Set(selection.ids);
-  for (const group of FACET_GROUPS) {
-    const ids = selection.ids.filter((id) => id.startsWith(`${group.id}:`));
-    ids.forEach((id) => remaining.delete(id));
-    if (!ids.length) continue;
-    if (
-      group.mode === "any"
-        ? !ids.some((id) => entry.facets.includes(id))
-        : !ids.every((id) => entry.facets.includes(id))
-    )
-      return false;
-  }
-  return remaining.size === 0;
+    return () => false;
+  const banks = new Set(selection.banks);
+  const opening = selection.opening === "mobile" ? "online" : selection.opening;
+  return (entry) =>
+    (!banks.size || banks.has(entry.bank)) &&
+    (!opening || entry.channels.includes(opening)) &&
+    entry.rate >= selection.minRate &&
+    entry.rate <= selection.maxRate &&
+    clauses.every(
+      (clause) => clause.exclude !== clause.ids.some((id) => entry.facets.includes(id))
+    );
+}
+
+export function matchesFacetSelection(
+  entry: DepositFacetEntry,
+  selection: FacetSelection
+): boolean {
+  return compileFacetSelection(selection)(entry);
 }
 
 export function countDepositFacets(
@@ -253,13 +343,12 @@ export function countDepositFacets(
 export function filterDepositFacets(
   items: PublicDepositOfferListItem[],
   catalog: DepositFacetCatalog,
-  selection: FacetSelection
+  selection: FacetSelection,
+  matchedKeys?: Set<string>
 ): PublicDepositOfferListItem[] {
-  const keys = new Set(
-    catalog.entries
-      .filter((entry) => matchesFacetSelection(entry, selection))
-      .map((entry) => entry.key)
-  );
+  const keys =
+    matchedKeys ??
+    new Set(catalog.entries.filter(compileFacetSelection(selection)).map((entry) => entry.key));
   const primary = new Set<string>();
   return items
     .filter((item) => keys.has(variantFacetKey(item)))
@@ -284,4 +373,26 @@ export function filterDepositFacets(
         offer: { ...item.offer, primaryVariant, minAmount, editorChannel: channel }
       };
     });
+}
+
+export function countDepositProducts(
+  catalog: DepositFacetCatalog,
+  selection: FacetSelection
+): number {
+  return new Set(
+    catalog.entries.filter(compileFacetSelection(selection)).map((entry) => entry.productId)
+  ).size;
+}
+
+/** Do not ship thousands of bank prose strings for a fixed public filter vocabulary. */
+export function compactDepositFacets(
+  catalog: DepositFacetCatalog,
+  selectedIds: string[]
+): DepositFacetCatalog {
+  const selected = new Set(selectedIds.map((id) => id.replace(/^not:/, "")));
+  const retain = (id: string) => !id.startsWith("condition:") || selected.has(id);
+  return {
+    options: catalog.options.filter((option) => retain(option.id)),
+    entries: catalog.entries.map((entry) => ({ ...entry, facets: entry.facets.filter(retain) }))
+  };
 }

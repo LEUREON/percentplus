@@ -4,6 +4,7 @@ import type { ProductEditorValues, ProductRateRow } from "@bank-scanner/contract
 import {
   buildDepositFacets,
   countDepositFacets,
+  countDepositProducts,
   filterDepositFacets,
   matchesFacetSelection,
   selectedDepositFacets,
@@ -102,6 +103,127 @@ function fixture() {
 }
 
 describe("automatic catalog facets", () => {
+  it("keeps ordinary and conditional fixed deposits available to a new client without adding unrelated special statuses", () => {
+    const kinds = [
+      "base",
+      "conditional",
+      "custom",
+      "new_customer",
+      "salary",
+      "premium",
+      "pensioner"
+    ] as const;
+    const items = kinds.map((kind) => {
+      const item = structuredClone(fixture()[0]!);
+      item.publicId = kind;
+      item.product.productType = "deposit";
+      const values = item.offer.editorValues!;
+      values.productType = "deposit";
+      values.rates[0]!.rateKind = kind;
+      values.rates[0]!.rateFixed = true;
+      item.offer.variantRateKind = kind;
+      return item;
+    });
+    const catalog = buildDepositFacets(items, 500000);
+    const products = (ids: string[]) =>
+      filterDepositFacets(items, catalog, { ...selection, ids }).map((item) => item.publicId);
+    expect(products(["rate:fixed", "client:new_customer"])).toEqual([
+      "base",
+      "conditional",
+      "custom",
+      "new_customer"
+    ]);
+    expect(products(["rate:fixed", "client:salary"])).toEqual([
+      "base",
+      "conditional",
+      "custom",
+      "salary"
+    ]);
+    expect(products(["client:premium", "client:pensioner"])).toEqual([
+      "base",
+      "conditional",
+      "custom",
+      "premium",
+      "pensioner"
+    ]);
+    expect(products(["client:base"])).toEqual(["base", "conditional", "custom"]);
+    expect(products(["client:unknown"])).toEqual([]);
+    expect(products(["client:new_customer", "management:capitalization"])).toEqual([]);
+    expect(
+      filterDepositFacets(items, catalog, {
+        ...selection,
+        ids: ["client:new_customer"],
+        minRate: 11
+      })
+    ).toEqual([]);
+    expect(
+      filterDepositFacets(items, catalog, {
+        ...selection,
+        ids: ["client:new_customer"],
+        opening: "branch",
+        banks: ["missing"]
+      })
+    ).toEqual([]);
+  });
+
+  it("does not confuse a guaranteed changing schedule with one constant rate", () => {
+    const item = fixture()[0]!;
+    const values = item.offer.editorValues!;
+    values.productType = "deposit";
+    const row = values.rates[0]!;
+    row.rateFixed = true;
+    row.durationMode = "periods";
+    row.periods = [
+      {
+        id: "intro",
+        unit: "days",
+        duration: 30,
+        ratePercent: 10,
+        countStartMonth: false,
+        bankCanChange: false
+      },
+      {
+        id: "following",
+        unit: "remainder",
+        duration: null,
+        ratePercent: 8,
+        countStartMonth: false,
+        bankCanChange: false
+      }
+    ];
+    const facets = () => buildDepositFacets([item], 500000).entries[0]!.facets;
+    expect(facets()).not.toContain("rate:fixed");
+    row.periods[1]!.ratePercent = 10;
+    expect(facets()).toContain("rate:fixed");
+    row.periods[1]!.rateSource = "row";
+    row.periods[1]!.sourceRowId = "minimum";
+    values.rates[1]!.ratePercent = 10;
+    values.rates[1]!.rateFixed = true;
+    expect(facets()).toContain("rate:fixed");
+    values.rates[1]!.rateFixed = false;
+    expect(facets()).not.toContain("rate:fixed");
+    row.periods[1]!.sourceRowId = row.id;
+    expect(facets()).not.toContain("rate:fixed");
+    row.durationMode = "cbr";
+    expect(facets()).not.toContain("rate:fixed");
+    row.durationMode = "custom";
+    expect(facets()).not.toContain("rate:fixed");
+  });
+
+  it("reads the saved row category consistently with cards, including old audience labels", () => {
+    const item = fixture()[0]!;
+    const row = item.offer.editorValues!.rates[0]!;
+    row.tableVersion = 1;
+    row.variantName = "Новым клиентам";
+    item.offer.variantRateKind = "base";
+    const catalog = buildDepositFacets([item], 500000);
+    expect(catalog.entries[0]!.facets).toContain("client:new_customer");
+    expect(catalog.entries[0]!.facets).not.toContain("client:base");
+    expect(filterDepositFacets([item], catalog, { ...selection, ids: ["client:salary"] })).toEqual(
+      []
+    );
+  });
+
   it("assigns row properties to one category and does not turn headings or disabled conditions into requirements", () => {
     const catalog = buildDepositFacets(fixture(), 500000);
     expect(new Set(catalog.options.map((o) => o.id)).size).toBe(catalog.options.length);
@@ -162,6 +284,29 @@ describe("automatic catalog facets", () => {
     expect(
       filterDepositFacets(items, full, { ...selection, opening: "branch" })[0]!.offer.minAmount
     ).toBe("300000");
+  });
+  it("counts products once even when several rate variants match, with the same intersection rules", () => {
+    const items = fixture();
+    const another = structuredClone(items[0]!);
+    another.publicId = "another-offer";
+    another.bank.slug = "another-bank";
+    const catalog = buildDepositFacets([...items, another], 500000);
+    expect(catalog.entries).toHaveLength(3);
+    expect(countDepositProducts(catalog, selection)).toBe(2);
+    expect(countDepositProducts(catalog, { ...selection, banks: ["bank"] })).toBe(1);
+    expect(countDepositProducts(catalog, { ...selection, minRate: 12 })).toBe(1);
+    expect(
+      countDepositProducts(catalog, {
+        ...selection,
+        ids: ["balance:daily", "payment:calendar_monthly"]
+      })
+    ).toBe(0);
+    expect(
+      countDepositProducts(catalog, {
+        ...selection,
+        ids: ["payment:monthly", "payment:calendar_monthly"]
+      })
+    ).toBe(1);
   });
   it("keeps existing URL filters including monthly schedules and deduplicates selections", () => {
     const filters = {

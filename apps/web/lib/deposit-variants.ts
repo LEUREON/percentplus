@@ -190,6 +190,11 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
       ];
     });
   });
+  return sortDepositVariants(variants, filters);
+}
+
+export function sortDepositVariants(items: Item[], filters: DepositFilters): Item[] {
+  const variants = items.slice();
   const income = (item: Item) =>
     item.offer.editorValues
       ? ((Number(filters.amount) || 500000) * Number(item.offer.effectiveRate ?? 0)) / 100

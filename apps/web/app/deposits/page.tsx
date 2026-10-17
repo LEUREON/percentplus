@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { DepositCatalogLink as Link } from "../components/deposit-catalog-link";
 import type { Metadata } from "next";
 import type {
   DepositEarlyTerminationRule,
@@ -20,14 +20,27 @@ import { SystemIcon } from "../components/system-icon";
 import { getBanks, getDeposit, getDepositCurrencies, getDeposits } from "../../lib/catalog";
 import {
   buildDepositFacets,
+  compactDepositFacets,
   selectedDepositFacets,
-  filterDepositFacets,
-  facetLabel
+  filterDepositFacets
 } from "../../lib/deposit-facets";
-import { matchesBankSearch } from "../../lib/bank-aliases";
-import { depositCardKey, productModalTarget } from "../../lib/deposit-variants";
+import { DepositFilterIndex } from "../../lib/deposit-filter-index";
+import { groupDepositProducts } from "../../lib/deposit-product-groups";
+import {
+  selectionUrl,
+  clearDepositModalParameters,
+  DEPOSIT_MODAL_PARAMETERS
+} from "../../lib/deposit-filter-navigation";
+import { selectedFilterChoices } from "../../lib/deposit-filter-choices";
+import { matchesBankSearch, normalizeBankSearch } from "../../lib/bank-aliases";
+import {
+  depositCardKey,
+  productModalTarget,
+  sortDepositVariants
+} from "../../lib/deposit-variants";
+import { readDepositAmount, depositBankSlugs } from "../../lib/deposit-filter-input";
 import { getPublicSiteSettings, pageMetadata } from "../../lib/site-settings";
-import { formatCurrency } from "../../lib/currency";
+import { depositResultView, depositResultCountLabel } from "../../lib/deposit-result-view";
 
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Promise<Metadata> {
@@ -123,18 +136,21 @@ function removeFilterHref(
   params: Record<string, string | string[] | undefined>,
   keys: string[],
   bankSlug?: string,
-  facetId?: string
+  facetIds: string[] = []
 ): string {
   const query = new URLSearchParams();
-  const removedKeys = new Set(["cursor", "p", ...keys]);
+  const removedKeys = new Set(["cursor", "p", ...DEPOSIT_MODAL_PARAMETERS, ...keys]);
 
   for (const [key, rawValue] of Object.entries(params)) {
     if (removedKeys.has(key)) continue;
-    for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
+    const source = (Array.isArray(rawValue) ? rawValue : [rawValue]).filter(
+      (value): value is string => value !== undefined
+    );
+    for (const value of key === "bank" ? depositBankSlugs(source) : source) {
       if (
         value !== undefined &&
         (key !== "bank" || value !== bankSlug) &&
-        (key !== "filter" || value !== facetId)
+        (key !== "filter" || !facetIds.includes(value))
       )
         query.append(key, value);
     }
@@ -162,6 +178,10 @@ interface ActiveFilter {
 
 export default async function DepositsPage({ searchParams }: HomePageProps) {
   const params = await searchParams;
+  const rawAmount = first(params.amount, "500000");
+  const parsedAmount = readDepositAmount(rawAmount);
+  const resultView = depositResultView(first(params.view, ""));
+  const showAllRates = resultView === "rates";
   const filterStateKey = searchParametersKey(params);
   const requestedCurrency = first(params.currency, "RUB").toUpperCase();
   const [availableCurrencyCodes, allBanks, siteSettings] = await Promise.all([
@@ -171,7 +191,12 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
   ]);
   const currencyCodes =
     availableCurrencyCodes.length > 0
-      ? availableCurrencyCodes
+      ? [
+          ...new Set([
+            ...availableCurrencyCodes,
+            ...(/^[A-Z]{3}$/.test(requestedCurrency) ? [requestedCurrency] : [])
+          ])
+        ]
       : [/^[A-Z]{3}$/.test(requestedCurrency) ? requestedCurrency : "RUB"];
   const fallbackCurrency = currencyCodes.includes("RUB") ? "RUB" : currencyCodes[0]!;
   const selectedCurrency = currencyCodes.includes(requestedCurrency)
@@ -183,9 +208,9 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     params.accrualBalance === "principal"
       ? params.accrualBalance
       : "") as "" | "daily" | "minimum_monthly" | "principal",
-    amount: first(params.amount, "500000"),
+    amount: parsedAmount === null ? rawAmount : String(parsedAmount),
     autoRenewal: enabled(params.autoRenewal),
-    bankSlugs: values(params.bank),
+    bankSlugs: depositBankSlugs(values(params.bank)),
     capitalization: enabled(params.capitalization),
     currency: selectedCurrency,
     earlyTerminationRule: earlyTerminationRule(params.earlyTerminationRule),
@@ -208,36 +233,44 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
   const modalId = first(params.modal, first(params.deposit, ""));
   const modalVariant = first(params.variant, "");
   const [baseDeposits, modalOffer] = await Promise.all([
-    getDeposits({
-      ...filters,
-      bankSlugs: [],
-      openingChannel: "",
-      rateFrom: "",
-      rateTo: "",
-      accrualBalance: "",
-      interestPaymentFrequency: "",
-      earlyTerminationRule: "",
-      autoRenewal: false,
-      capitalization: false,
-      replenishment: false,
-      partialWithdrawal: false,
-      nonResident: false,
-      premium: false,
-      salary: false,
-      pension: false
-    }),
+    parsedAmount === null
+      ? Promise.resolve({ items: [], pageInfo: { hasNextPage: false, nextCursor: null } })
+      : getDeposits({
+          ...filters,
+          bankSlugs: [],
+          openingChannel: "",
+          rateFrom: "",
+          rateTo: "",
+          accrualBalance: "",
+          interestPaymentFrequency: "",
+          earlyTerminationRule: "",
+          autoRenewal: false,
+          capitalization: false,
+          replenishment: false,
+          partialWithdrawal: false,
+          nonResident: false,
+          premium: false,
+          salary: false,
+          pension: false
+        }),
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(modalId)
       ? getDeposit(modalId)
       : Promise.resolve(null)
   ]);
-  const q = first(params.q, "");
+  const q = first(params.q, "").trim();
+  const normalizedQuery = normalizeBankSearch(q);
+  const bankDirectory = new Map(allBanks.map((bank) => [bank.slug, bank]));
+  const matchingBanks = new Set(
+    q ? allBanks.filter((bank) => matchesBankSearch(bank, q)).map((bank) => bank.slug) : []
+  );
   const baselineItems = (baseDeposits?.items ?? []).filter(
     (item) =>
       !q ||
-      item.product.name.toLocaleLowerCase("ru-RU").includes(q.toLocaleLowerCase("ru-RU")) ||
-      matchesBankSearch(item.bank, q)
+      normalizeBankSearch(item.product.name).includes(normalizedQuery) ||
+      matchingBanks.has(item.bank.slug) ||
+      (!bankDirectory.has(item.bank.slug) && matchesBankSearch(item.bank, q))
   );
-  const facetCatalog = buildDepositFacets(baselineItems, Number(filters.amount) || 500000);
+  const facetCatalog = buildDepositFacets(baselineItems, parsedAmount ?? 0);
   const selectedFacetIds = selectedDepositFacets(filters, values(params.filter));
   const selection = {
     ids: selectedFacetIds,
@@ -246,10 +279,19 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     minRate: filters.rateFrom ? Number(filters.rateFrom) : 0,
     maxRate: filters.rateTo ? Number(filters.rateTo) : 100
   };
+  const filterIndex = new DepositFilterIndex(facetCatalog, resultView);
+  const matchingKeys = filterIndex.keys(selection);
+  const recoveries = matchingKeys.size ? [] : filterIndex.recoveries(selection);
   const deposits =
     baseDeposits === null
       ? null
-      : { ...baseDeposits, items: filterDepositFacets(baselineItems, facetCatalog, selection) };
+      : {
+          ...baseDeposits,
+          items: sortDepositVariants(
+            filterDepositFacets(baselineItems, facetCatalog, selection, matchingKeys),
+            filters
+          )
+        };
   const availableBanks = new Set(facetCatalog.entries.map((entry) => entry.bank));
   const banks = allBanks.filter(
     (bank) => availableBanks.has(bank.slug) || filters.bankSlugs.includes(bank.slug)
@@ -301,10 +343,10 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
     currencyOptions.map(({ label, value }) => [value, label])
   );
   const activeFilters = [
-    ...[...new Set(values(params.filter))].map((id) => ({
-      href: removeFilterHref(params, [], undefined, id),
-      id: `facet-${id}`,
-      label: facetCatalog.options.find((option) => option.id === id)?.label ?? facetLabel(id)
+    ...selectedFilterChoices(values(params.filter), facetCatalog).map((choice) => ({
+      href: removeFilterHref(params, [], undefined, choice.ids),
+      id: `facet-${choice.id}`,
+      label: choice.label
     })),
     filters.accrualBalance
       ? {
@@ -452,12 +494,24 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
   ].filter((item): item is ActiveFilter => item !== null);
   const displayItems = deposits?.items ?? [];
 
-  const totalPages = Math.max(1, Math.ceil(displayItems.length / 20));
+  const groupedProducts = groupDepositProducts(displayItems);
+  const resultItems = showAllRates ? displayItems : groupedProducts.map((group) => group.best);
+  const currentQuery = clearDepositModalParameters(
+    new URLSearchParams(searchParametersKey(params).replace(/^default-filters$/, ""))
+  ).toString();
+  const viewHref = (rates: boolean) => {
+    const query = new URLSearchParams(currentQuery);
+    query.delete("p");
+    if (rates) query.delete("view");
+    else query.set("view", "products");
+    return `/deposits?${query}#banks`;
+  };
+  const totalPages = Math.max(1, Math.ceil(resultItems.length / 20));
   const requestedPage = Number(first(params.p, "1"));
   const currentPage =
     Number.isInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, totalPages) : 1;
   const startIndex = (currentPage - 1) * 20;
-  const pageItems = displayItems.slice(startIndex, startIndex + 20);
+  const pageItems = resultItems.slice(startIndex, startIndex + 20);
   const linkedModal = modalOffer
     ? productModalTarget(modalOffer, {
         ...(modalVariant ? { variantId: modalVariant } : {}),
@@ -504,18 +558,15 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
       />
       <SiteHeader />
       <main className="catalog-page deposits-page">
-        <section
-          aria-labelledby="deposit-finder-title"
-          className="deposit-category-hero"
-          id="catalog"
-        >
+        <h1 className="visually-hidden">Вклады и накопительные счета</h1>
+        <section aria-label="Подбор вклада" className="deposit-category-hero" id="catalog">
           <div className="catalog-container">
             <BankUiDepositFinder
               amount={filters.amount}
               banks={bankOptions}
               currencies={currencyOptions}
               currency={filters.currency}
-              facetCatalog={facetCatalog}
+              facetCatalog={compactDepositFacets(facetCatalog, selectedFacetIds)}
               initialFacetIds={selectedFacetIds}
               initialOpeningMode={filters.openingChannel}
               initialProduct={filters.productType}
@@ -526,7 +577,8 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
               initialTermFromDays={filters.termFromDays}
               initialTermToDays={filters.termToDays}
               key={filterStateKey}
-              resultCount={deposits === null ? null : displayItems.length}
+              resultCount={deposits === null ? null : resultItems.length}
+              resultView={resultView}
             />
             <ConfiguredAdSlot placementId="catalog_top" />
           </div>
@@ -537,10 +589,6 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
               <div className="catalog-results-toolbar">
                 <div className="catalog-results-toolbar__summary">
                   <h2>Подходящие предложения</h2>
-                  <p className="catalog-calculation-context">
-                    Расчёт на {formatCurrency(amount || 500_000, filters.currency)} · доход до
-                    налога
-                  </p>
                   {activeFilters.length === 0 ? null : (
                     <div aria-label="Активные фильтры" className="catalog-filter-chips">
                       {activeFilters.map((filter) => (
@@ -549,6 +597,7 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                           className="catalog-filter-chip"
                           data-premium={filter.id === "premium" ? "true" : undefined}
                           href={filter.href}
+                          baseQuery={currentQuery}
                           key={filter.id}
                         >
                           {filter.label}
@@ -563,6 +612,24 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                 </div>
                 <div className="catalog-results-toolbar__controls">
                   <CatalogSearch defaultValue={q} />
+                  <div className="catalog-result-view" role="group" aria-label="Вид результатов">
+                    <Link
+                      href={viewHref(true)}
+                      baseQuery={currentQuery}
+                      replaceKeys={["view", "p", "cursor"]}
+                      aria-current={showAllRates ? "true" : undefined}
+                    >
+                      Все ставки
+                    </Link>
+                    <Link
+                      href={viewHref(false)}
+                      baseQuery={currentQuery}
+                      replaceKeys={["view", "p", "cursor"]}
+                      aria-current={!showAllRates ? "true" : undefined}
+                    >
+                      По продуктам
+                    </Link>
+                  </div>
                   <div className="catalog-results-toolbar__sort">
                     <SiteSelect
                       align="end"
@@ -578,7 +645,11 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                 </div>
               </div>
 
-              {deposits === null ? (
+              {parsedAmount === null ? (
+                <div className="catalog-empty" role="status">
+                  Укажите корректную сумму размещения от 0,01 до 100 000 000.
+                </div>
+              ) : deposits === null ? (
                 <div className="catalog-empty" role="status">
                   API каталога временно недоступен. Обновите страницу позже.
                 </div>
@@ -586,6 +657,23 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                 <div className="catalog-empty" role="status">
                   <strong>По этим параметрам ничего не найдено</strong>
                   <p>Измените сумму, срок или снимите один из фильтров.</p>
+                  {recoveries.length > 0 && (
+                    <div className="deposit-filter-recovery">
+                      <strong>Можно изменить один параметр</strong>
+                      <div>
+                        {recoveries.map((recovery) => (
+                          <Link
+                            key={recovery.label}
+                            href={selectionUrl(currentQuery, recovery.selection)}
+                            baseQuery={currentQuery}
+                          >
+                            {recovery.label} · {recovery.count}{" "}
+                            {depositResultCountLabel(recovery.count, resultView)}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <Link href="/deposits#catalog">Сбросить фильтры</Link>
                 </div>
               ) : (

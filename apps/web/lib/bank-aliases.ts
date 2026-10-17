@@ -36,6 +36,18 @@ export const BANK_SEARCH_ALIASES: Record<string, string[]> = {
   "yandex-bank": ["яндекс", "яндекс банк", "яндексбанк", "yandex", "yandex-bank", "yandexbank"]
 };
 
+const canonicalBankSlugs: Record<string, string> = { gpb: "gazprombank", alfa: "alfa-bank" };
+
+export function normalizeBankSearch(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е")
+    .replace(/[‐‑–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function matchesBankSearch(
   bank: {
     legalName?: string | null;
@@ -45,14 +57,19 @@ export function matchesBankSearch(
   },
   query: string
 ): boolean {
-  const q = query.trim().toLowerCase();
+  const q = normalizeBankSearch(query);
   if (!q) return true;
 
-  if (bank.name.toLowerCase().includes(q)) return true;
-  if (bank.shortName && bank.shortName.toLowerCase().includes(q)) return true;
-  if (bank.legalName && bank.legalName.toLowerCase().includes(q)) return true;
-  if (bank.slug.toLowerCase().includes(q)) return true;
+  if (
+    [bank.name, bank.shortName, bank.legalName, bank.slug].some(
+      (value) => value && normalizeBankSearch(value).includes(q)
+    )
+  )
+    return true;
 
-  const aliases = BANK_SEARCH_ALIASES[bank.slug] ?? [];
-  return aliases.some((alias) => alias.includes(q) || q.includes(alias));
+  const aliases =
+    BANK_SEARCH_ALIASES[bank.slug] ??
+    BANK_SEARCH_ALIASES[canonicalBankSlugs[bank.slug] ?? ""] ??
+    [];
+  return aliases.some((alias) => normalizeBankSearch(alias).includes(q));
 }

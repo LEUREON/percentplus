@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { DepositCatalogLink as Link } from "./deposit-catalog-link";
+import { paginationWindow } from "../../lib/deposit-product-groups";
+import { DEPOSIT_MODAL_PARAMETERS } from "../../lib/deposit-filter-navigation";
 
 export function PaginationControls({
   currentPage,
@@ -13,14 +15,23 @@ export function PaginationControls({
 
   return (
     <nav aria-label="Страницы каталога" className="catalog-pagination-numbers">
-      {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+      {paginationWindow(currentPage, totalPages).map((page, index) => {
+        if (page === "gap")
+          return (
+            <span className="catalog-pagination-gap" key={`gap-${index}`}>
+              …
+            </span>
+          );
         const query = new URLSearchParams();
         for (const [key, rawValue] of Object.entries(params)) {
-          if (key === "cursor" || key === "p") continue;
+          if (DEPOSIT_MODAL_PARAMETERS.includes(key)) continue;
           for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
             if (value !== undefined) query.append(key, value);
           }
         }
+        const baseQuery = query.toString();
+        query.delete("cursor");
+        query.delete("p");
         if (page > 1) {
           query.set("p", page.toString());
         }
@@ -35,6 +46,8 @@ export function PaginationControls({
             data-current={isCurrent}
             key={page}
             href={href}
+            baseQuery={baseQuery}
+            replaceKeys={["p", "cursor"]}
           >
             {page}
           </Link>
