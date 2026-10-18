@@ -4,6 +4,33 @@ import { productDraftFixture } from "./fixtures/product-draft.js";
 import { draftStyleExample } from "./product-draft-prompt.js";
 
 describe("generated product draft validation", () => {
+  it.each([undefined, null, "1", 2, "2026"])(
+    "uses the editor schema version instead of generated technical metadata %s",
+    (version) => {
+      const { original, doc, answer } = productDraftFixture();
+      const rates = structuredClone(answer.values.rates);
+      Object.assign(answer.values, { schemaVersion: version });
+      const result = parseProductDraft(JSON.stringify(answer), original, doc);
+      expect(result.values.schemaVersion).toBe(1);
+      expect(result.values.rates.map((row) => row.ratePercent)).toEqual(
+        rates.map((row) => row.ratePercent)
+      );
+      expect(result.evidence).toEqual(answer.evidence);
+      expect(original.schemaVersion).toBe(1);
+    }
+  );
+  it("still rejects invalid financial values after restoring the editor schema version", () => {
+    const { original, doc, answer } = productDraftFixture();
+    Object.assign(answer.values, { schemaVersion: "1" });
+    Object.assign(answer.values.rates[0]!, { ratePercent: "11,75" });
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc)).toThrow(
+      "поле «Годовая ставка»"
+    );
+    answer.values.rates[0]!.ratePercent = 99;
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc)).toThrow(
+      "не подтверждены"
+    );
+  });
   const pageQuoteFixture = () => {
     const fixture = productDraftFixture();
     const prefix =

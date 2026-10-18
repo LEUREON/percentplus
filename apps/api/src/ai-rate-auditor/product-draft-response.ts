@@ -98,7 +98,9 @@ export function parseProductDraft(
   }
   const raw = record(decoded);
   const candidate = record(raw.values);
-  // The model is never authoritative for identity, user URLs or computed manual returns.
+  // The editor owns technical format versions, identity, URLs and computed manual returns.
+  // Financial fields still go through the authoritative validator and source evidence below.
+  candidate.schemaVersion = original.schemaVersion;
   candidate.bankPublicId = original.bankPublicId;
   candidate.name = original.name;
   candidate.actionLinks = original.actionLinks;

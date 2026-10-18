@@ -64,6 +64,17 @@ async function finish(service: ProductDraftAiService, jobId: string) {
   throw new Error("Job did not finish");
 }
 beforeEach(() => vi.clearAllMocks());
+it("completes a draft with malformed generated schema metadata without repeating the model request", async () => {
+  const { service, input, answer, model } = setup();
+  Object.assign(answer.values, { schemaVersion: "1" });
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(answer) });
+  const { jobId } = await service.start(input, request);
+  const job = await finish(service, jobId);
+  expect(job.status).toBe("completed");
+  expect(job.result!.values.schemaVersion).toBe(1);
+  expect(job.result!.values.rates[0]!.ratePercent).toBe(answer.values.rates[0]!.ratePercent);
+  expect(model.generateProductDraft).toHaveBeenCalledOnce();
+});
 it("loads an anchored bank URL without its fragment and preserves the original card link", async () => {
   const { service, input, parser } = setup();
   const sourceUrl =
