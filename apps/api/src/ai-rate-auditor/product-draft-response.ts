@@ -10,6 +10,18 @@ import type { ParsedDocumentResult } from "./document-parser.service.js";
 const fail = (message: string): never => {
   throw new BadRequestException(message);
 };
+const restorableSections: Record<
+  string,
+  { label: string; keys: Array<keyof ProductEditorValues> }
+> = {
+  payment: {
+    label: "Начисление и выплата процентов",
+    keys: ["interestPayment", "accrualRules"]
+  },
+  operations: { label: "Пополнение, снятие и продление", keys: ["operations"] },
+  closure: { label: "Досрочное закрытие", keys: ["earlyClosure"] },
+  conditions: { label: "Общие условия", keys: ["conditions"] }
+};
 const normalize = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
 const quoteTypography = (text: string) =>
   text
@@ -84,7 +96,7 @@ export function parseProductDraft(
   text: string,
   original: ProductEditorValues,
   doc: ParsedDocumentResult,
-  options: { clearUnverifiedRates?: boolean } = {}
+  options: { clearUnverifiedRates?: boolean; restoreUnverifiedSections?: boolean } = {}
 ) {
   let decoded: unknown;
   try {
@@ -163,6 +175,7 @@ export function parseProductDraft(
       if (!sections.has(`${section}.${field}`)) sections.set(`${section}.${field}`, section);
   }
   const verifiedRateNumbers = new Map<string, number[]>();
+  const rejectedSections = new Set<string>();
   const evidence: AiProductDraftEvidence[] = raw.evidence.flatMap((rawItem, index) => {
     const item = record(rawItem);
     const section =
@@ -181,10 +194,18 @@ export function parseProductDraft(
         ? pdfPageQuote(source, item.quote)
         : null;
     const verifiedQuote = regularQuote ?? restoredQuote;
-    if (!source || verifiedQuote === null)
+    if (!source || verifiedQuote === null) {
+      if (source && options.restoreUnverifiedSections && restorableSections[section]) {
+        rejectedSections.add(section);
+        warnings.push(
+          `Подтверждение №${index + 1}: цитата раздела «${restorableSections[section]!.label}» не найдена в источнике ${sourceId} и не принята.`
+        );
+        return [];
+      }
       return detail(
         `Цитата модели не найдена в указанном источнике ${sourceId} (раздел ${section}).`
       );
+    }
     if (restoredQuote)
       warnings.push(
         `Цитата из ${sourceId} пересекает границу страниц PDF. Восстановлен полный фрагмент со сноской; проверьте её ограничения.`
@@ -222,6 +243,19 @@ export function parseProductDraft(
   });
   if (evidence.length > 1000)
     return fail("Слишком много подтверждений параметров. Карточка не изменена.");
+  if (options.restoreUnverifiedSections) {
+    for (const [section, { label, keys }] of Object.entries(restorableSections)) {
+      if (!rejectedSections.has(section) && evidence.some((proof) => proof.section === section))
+        continue;
+      for (const key of keys) Object.assign(values, { [key]: structuredClone(original[key]) });
+      // A valid second quote cannot validate all claims made using a rejected quote.
+      for (let index = evidence.length - 1; index >= 0; index--)
+        if (evidence[index]!.section === section) evidence.splice(index, 1);
+      warnings.push(
+        `Раздел «${label}» не подтверждён: изменения ИИ не приняты, сохранены исходные настройки карточки. Проверьте раздел вручную; исходные значения не являются подтверждением условий нового источника.`
+      );
+    }
+  }
   for (const row of values.rates) {
     const proofs = evidence.filter((item) => item.section === `rates:${row.id}`);
     if (!proofs.length)
@@ -293,11 +327,14 @@ export function parseProductDraft(
   for (const [section, label] of [
     ["basics", "Основные параметры"],
     ["payment", "Выплата и начисление процентов"],
-    ["operations", "Пополнение, снятие, продление и резидентство"],
+    ["operations", "Пополнение, снятие и продление"],
     ["closure", "Досрочное закрытие"],
     ["conditions", "Общие условия"]
-  ]) {
-    if (!evidence.some((item) => item.section === section))
+  ] as const) {
+    if (
+      !evidence.some((item) => item.section === section) &&
+      !(options.restoreUnverifiedSections && restorableSections[section])
+    )
       warnings.push(
         `${label}: отдельное подтверждение из источника отсутствует; проверьте раздел вручную, включая значения по умолчанию.`
       );

@@ -64,6 +64,34 @@ async function finish(service: ProductDraftAiService, jobId: string) {
   throw new Error("Job did not finish");
 }
 beforeEach(() => vi.clearAllMocks());
+it("completes a paid draft once when an operations quote is unverifiable, preserving the original operations", async () => {
+  const { service, input, answer, model, database } = setup();
+  const before = structuredClone(input.values);
+  answer.values.operations.withdrawal.enabled = true;
+  answer.evidence.push({
+    section: "operations",
+    sourceId: "S1",
+    quote: "Снятие разрешено в любой момент без ограничений."
+  });
+  model.generateProductDraft.mockResolvedValue({
+    text: JSON.stringify(answer),
+    usage: { inputTokens: 10, outputTokens: 20, weightedTokens: 90 }
+  });
+  const { jobId } = await service.start(input, request);
+  const job = await finish(service, jobId);
+  expect(job.status).toBe("completed");
+  expect(job.result!.values.operations).toEqual(before.operations);
+  expect(job.result!.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))).toEqual(
+    answer.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))
+  );
+  expect(job.result!.evidence.some((proof) => proof.section === "operations")).toBe(false);
+  expect(job.result!.warnings.join(" ")).toContain("изменения ИИ не приняты");
+  expect(model.generateProductDraft).toHaveBeenCalledOnce();
+  expect(model.reviewProductDraftConditions).not.toHaveBeenCalled();
+  expect(database.update).not.toHaveBeenCalled();
+  expect(database.transaction).not.toHaveBeenCalled();
+  expect(input.values).toEqual(before);
+});
 it("completes a draft with malformed generated schema metadata without repeating the model request", async () => {
   const { service, input, answer, model } = setup();
   Object.assign(answer.values, { schemaVersion: "1" });

@@ -4,6 +4,119 @@ import { productDraftFixture } from "./fixtures/product-draft.js";
 import { draftStyleExample } from "./product-draft-prompt.js";
 
 describe("generated product draft validation", () => {
+  const partialDraft = { clearUnverifiedRates: true, restoreUnverifiedSections: true };
+  it("keeps verified rates when the sixth operations quote is invented, restoring the entire operations section", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const before = structuredClone(original);
+    answer.values.operations.replenishment.enabled = true;
+    answer.values.operations.withdrawal.enabled = true;
+    answer.values.operations.withdrawal.conditions = "Выдуманное условие снятия";
+    answer.evidence.push({ section: "operations", sourceId: "S1", quote: "Пополнение доступно." });
+    answer.evidence.push({
+      section: "operations",
+      sourceId: "S1",
+      quote: "Пополнение и снятие всегда доступны без ограничений."
+    });
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc)).toThrow(
+      "Подтверждение №6"
+    );
+    const result = parseProductDraft(JSON.stringify(answer), original, doc, partialDraft);
+    expect(result.values.operations).toEqual(before.operations);
+    expect(result.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))).toEqual(
+      answer.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))
+    );
+    expect(result.evidence.every((proof) => proof.section !== "operations")).toBe(true);
+    expect(result.warnings.join(" ")).toContain("Подтверждение №6");
+    expect(result.warnings.join(" ")).toContain("сохранены исходные настройки карточки");
+    expect(original).toEqual(before);
+    result.values.operations.withdrawal.conditions = "Ручное редактирование результата";
+    expect(original.operations.withdrawal.conditions).toBe(before.operations.withdrawal.conditions);
+  });
+  it.each([
+    ["payment", ["interestPayment", "accrualRules"]],
+    ["closure", ["earlyClosure"]],
+    ["conditions", ["conditions"]]
+  ] as const)(
+    "restores only the unverified %s section while retaining other verified changes",
+    (section, keys) => {
+      const { original, doc, answer } = productDraftFixture();
+      answer.values.interestPayment.frequency = "annually";
+      answer.values.accrualRules = {
+        ...answer.values.rates[0]!.accrualRules!,
+        balance: "principal"
+      };
+      answer.values.earlyClosure.rate = 1;
+      answer.values.conditions = {
+        enabled: true,
+        items: [{ id: "invented", title: "Условие", description: "Не из источника" }]
+      };
+      answer.values.operations.replenishment.enabled = true;
+      answer.evidence.push({
+        section: "operations",
+        sourceId: "S1",
+        quote: "Пополнение доступно."
+      });
+      answer.evidence.push({
+        section,
+        sourceId: "S1",
+        quote: "Условие, которого нет в источнике банка."
+      });
+      const result = parseProductDraft(JSON.stringify(answer), original, doc, partialDraft);
+      for (const key of keys) expect(result.values[key]).toEqual(original[key]);
+      expect(result.values.operations.replenishment.enabled).toBe(true);
+      expect(result.evidence.some((proof) => proof.section === "operations")).toBe(true);
+      expect(result.evidence.some((proof) => proof.section === section)).toBe(false);
+    }
+  );
+  it("restores changed sections without any evidence instead of treating absent proof as approval", () => {
+    const { original, doc, answer } = productDraftFixture();
+    answer.values.operations.replenishment.enabled = true;
+    answer.values.interestPayment.frequency = "annually";
+    answer.values.earlyClosure.rate = 1;
+    answer.values.conditions = {
+      enabled: true,
+      items: [{ id: "new", title: "Новое", description: "Без доказательств" }]
+    };
+    const result = parseProductDraft(JSON.stringify(answer), original, doc, partialDraft);
+    for (const key of [
+      "operations",
+      "interestPayment",
+      "accrualRules",
+      "earlyClosure",
+      "conditions"
+    ] as const)
+      expect(result.values[key]).toEqual(original[key]);
+    expect(result.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))).toEqual(
+      answer.values.rates.map(({ id, ratePercent }) => ({ id, ratePercent }))
+    );
+  });
+  it("never substitutes another source or tolerates bad rate and identity quotes in partial drafts", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const quote = "Дополнительное условие пополнения только из другого документа.";
+    doc.documents = [
+      { id: "S1", document: { ...doc } },
+      { id: "S2", document: { ...doc, text: quote } }
+    ];
+    answer.values.operations.replenishment.enabled = true;
+    answer.evidence.push({ section: "operations", sourceId: "S1", quote });
+    const result = parseProductDraft(JSON.stringify(answer), original, doc, partialDraft);
+    expect(result.values.operations).toEqual(original.operations);
+    expect(result.evidence.some((proof) => proof.quote === quote)).toBe(false);
+    answer.evidence.at(-1)!.sourceId = "S8";
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc, partialDraft)).toThrow(
+      "Цитата модели не найдена"
+    );
+    answer.evidence.pop();
+    answer.evidence.push({ section: "basics", sourceId: "S1", quote });
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc, partialDraft)).toThrow(
+      "Цитата модели не найдена"
+    );
+    answer.evidence.pop();
+    answer.evidence[0]!.quote = quote;
+    expect(() => parseProductDraft(JSON.stringify(answer), original, doc, partialDraft)).toThrow(
+      "Цитата модели не найдена"
+    );
+  });
   it("accepts source-backed opening minima and rate ranges with kopecks", () => {
     const { original, doc, answer } = productDraftFixture();
     const quote = "Минимальная сумма вклада 0,01 рубля. Максимальная сумма вклада 50 000 рублей.";

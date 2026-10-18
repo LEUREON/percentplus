@@ -449,7 +449,8 @@ export class ProductDraftAiService {
     );
     signal.throwIfAborted();
     const parsed = parseProductDraft(generated.text, input.values, doc, {
-      clearUnverifiedRates: true
+      clearUnverifiedRates: true,
+      restoreUnverifiedSections: true
     });
     normalizeDraftParameters(parsed.values);
     const review = prepareDraftConditionReview(parsed.values);
