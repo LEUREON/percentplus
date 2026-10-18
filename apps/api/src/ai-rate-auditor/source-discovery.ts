@@ -12,11 +12,25 @@ export function sourceLinkScore(link: { url: string; title: string }, productNam
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length >= 3 && !["счет", "вклад", "банк"].includes(w));
   const normalized = (value: string) =>
-    value.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    value
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
   const productTitle = normalized(productName);
   const explicitlyRelated =
     (productTitle.length > 3 && normalized(title).includes(productTitle)) ||
     (/premium|премиум/iu.test(productName) && /premium|премиум/iu.test(title));
+  // Regulatory indexes often mention deposit rates but link to hundreds of corporate
+  // risk reports. A PDF extension or shared bank name is not product relevance.
+  const institutionalReference =
+    /\/(?:ir|investors?|shareholders?|aktsioneram-i-investoram|disclosure|regulatory)(?:\/|$)/iu.test(
+      new URL(link.url).pathname
+    ) ||
+    /раскрыти[ея].{0,25}информаци|принимаем.{0,15}риск|управлени.{0,30}рискам.{0,30}капитал|(?:финансов|бухгалтерск).{0,35}отчетност|годов.{0,10}отчет|(?:^|[^\p{L}])(?:IFRS|МСФО|РСБУ)(?:$|[^\p{L}])/iu.test(
+      title
+    );
+  if (institutionalReference && !explicitlyRelated) return -100;
   return (
     (/\.(pdf|docx?|xlsx?|odt|ods|csv)(?:[?#]|$)/i.test(link.url) ? 20 : 0) +
     words.reduce((score, word) => score + (title.includes(word) ? 25 : 0), 0) +

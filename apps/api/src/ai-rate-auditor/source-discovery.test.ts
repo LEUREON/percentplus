@@ -5,21 +5,94 @@ import { safeHttp } from "./safe-http.js";
 vi.mock("./safe-http.js", () => ({ safeHttp: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 describe("official page discovery", () => {
+  it("keeps account conditions and skips regulatory indexes and unrelated risk reports", async () => {
+    const productName = "Накопительный ВТБ-Счет";
+    const conditions = {
+      url: "https://bank.example/personal/account/conditions.pdf",
+      title: "Условия по накопительному счету"
+    };
+    const disclosure = {
+      url: "https://bank.example/ir/disclosure/regulation/",
+      title: "Информация о процентных ставках по договорам банковского вклада с физическими лицами"
+    };
+    const risk = {
+      url: "https://bank.example/reports/2021.pdf",
+      title:
+        "Информация о принимаемых рисках, процедурах их оценки, управления рисками и капиталом Группы ВТБ за 2021 год"
+    };
+    expect(sourceLinkScore(disclosure, productName)).toBeLessThanOrEqual(0);
+    expect(sourceLinkScore(risk, productName)).toBeLessThanOrEqual(0);
+    for (const title of [
+      "Отчетность МСФО за 2021 год",
+      "РСБУ за 2021 год",
+      "Годовой отчет Банка ВТБ"
+    ])
+      expect(
+        sourceLinkScore({ url: "https://bank.example/report.pdf", title }, productName)
+      ).toBeLessThanOrEqual(0);
+    expect(sourceLinkScore(conditions, productName)).toBeGreaterThan(0);
+    expect(
+      sourceLinkScore(
+        {
+          url: "https://bank.example/ir/current-rates.pdf",
+          title: `Процентные ставки продукта «${productName}»`
+        },
+        productName
+      )
+    ).toBeGreaterThan(0);
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Полные условия: базовая ставка 8%, повышенная 14,2%, срок и ограничения",
+      format: url.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100,
+      extractedLength: 70,
+      tablesFound: 0,
+      links: url.endsWith(".pdf") ? [] : [conditions, disclosure, risk]
+    }));
+    const doc = await parser.parseSources(
+      "https://bank.example/personal/account/",
+      "",
+      productName
+    );
+    expect(doc.documents).toHaveLength(2);
+    expect(doc.incomplete).toBe(false);
+    expect(parser.parseFromUrl).toHaveBeenCalledTimes(2);
+    expect(doc.text).toContain("8%, повышенная 14,2%, срок и ограничения");
+    expect(
+      doc.warnings?.filter((warning) => warning.includes("справочный документ пропущен"))
+    ).toHaveLength(2);
+    const explicit = await parser.parseSources(
+      "https://bank.example/personal/account/",
+      disclosure.url,
+      productName
+    );
+    expect(explicit.sources?.some((source) => source.url === disclosure.url)).toBe(true);
+  });
   it("does not mistake a shared bank acronym for the product name in package tariffs", async () => {
-    const pack = { url: "https://bank.example/premium.pdf",
-      title: "Тариф Банка ГПБ (АО) на предоставление физическим лицам Пакета услуг «Газпромбанк. Премиум» (действует с 01.10.2026)" };
-    const rates = { url: "https://bank.example/rates.pdf",
-      title: "Процентные ставки по накопительным счетам" };
-    const passport = { url: "https://bank.example/passport.pdf",
-      title: "Паспорт продукта «Банковский текущий счет «ГПБ-счет»»" };
+    const pack = {
+      url: "https://bank.example/premium.pdf",
+      title:
+        "Тариф Банка ГПБ (АО) на предоставление физическим лицам Пакета услуг «Газпромбанк. Премиум» (действует с 01.10.2026)"
+    };
+    const rates = {
+      url: "https://bank.example/rates.pdf",
+      title: "Процентные ставки по накопительным счетам"
+    };
+    const passport = {
+      url: "https://bank.example/passport.pdf",
+      title: "Паспорт продукта «Банковский текущий счет «ГПБ-счет»»"
+    };
     expect(sourceLinkScore(pack, "ГПБ-счет")).toBeLessThanOrEqual(0);
     expect(sourceLinkScore(rates, "ГПБ-счет")).toBeGreaterThan(0);
     expect(sourceLinkScore(passport, "ГПБ-счет")).toBeGreaterThan(0);
     expect(sourceLinkScore(pack, "Премиум")).toBeGreaterThan(0);
     const parser = new DocumentParserService();
     vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
-      text: "Ставка 13% годовых по ГПБ-счету", format: url.endsWith(".pdf") ? "pdf" : "html",
-      rawBytesSize: 100, extractedLength: 29, tablesFound: 0,
+      text: "Ставка 13% годовых по ГПБ-счету",
+      format: url.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100,
+      extractedLength: 29,
+      tablesFound: 0,
       links: url.endsWith(".pdf") ? [] : [pack, rates, passport]
     }));
     const result = await parser.parseSources("https://bank.example/account", "", "ГПБ-счет");
@@ -27,7 +100,11 @@ describe("official page discovery", () => {
     expect(result.incomplete).toBe(false);
     expect(result.sources?.some((source) => source.url === pack.url)).toBe(false);
     expect(result.warnings?.some((warning) => warning.includes(pack.title))).toBe(true);
-    const explicit = await parser.parseSources("https://bank.example/account", pack.url, "ГПБ-счет");
+    const explicit = await parser.parseSources(
+      "https://bank.example/account",
+      pack.url,
+      "ГПБ-счет"
+    );
     expect(explicit.sources?.some((source) => source.url === pack.url)).toBe(true);
   });
   it("skips unrelated general service PDFs but keeps product tariffs and explicit sources", async () => {
