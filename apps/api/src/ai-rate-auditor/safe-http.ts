@@ -63,7 +63,7 @@ export async function safeHttp(
         headersTimeout: timeoutMs,
         bodyTimeout: timeoutMs,
         connect: {
-          ca: trustedCertificates(host),
+          ca: trustedCertificates(options.method === "POST" ? "model" : "source"),
           lookup: (_hostname, _options, callback) => {
             // Node can request all addresses for family auto-selection.
             if (_options.all) callback(null, addresses);

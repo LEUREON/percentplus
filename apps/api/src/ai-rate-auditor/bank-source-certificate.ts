@@ -1,4 +1,4 @@
-// Public CA certificate, not a private key. Used only for explicitly scoped bank hosts.
+// Public CA certificate, not a private key. Added to source downloads, not model requests.
 // Source: https://gu-st.ru/content/Other/doc/russian_trusted_root_ca.cer
 // Verified 2026-10-17 against the official download and the existing OS trust store.
 // SHA-256: D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31

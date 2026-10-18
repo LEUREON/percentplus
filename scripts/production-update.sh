@@ -90,6 +90,7 @@ for service in tools api web crm; do
 done
 prod run --rm --no-deps -T tools pnpm --filter @bank-scanner/database db:migrate
 prod up -d --no-deps --no-build --wait --wait-timeout 180 api web crm
+prod exec -T api node dist/ai-rate-auditor/verify-source-certificates.js
 # Check actual review queries, not just a shallow process health endpoint.
 bank_path=$(prod exec -T api node -e '
   (async () => {

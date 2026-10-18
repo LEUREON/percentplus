@@ -28,6 +28,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=api-build --chown=node:node /api-runtime/ ./
 USER node
+RUN node dist/ai-rate-auditor/verify-source-certificates.js
 EXPOSE 4000
 CMD ["node", "dist/main.js"]
 
