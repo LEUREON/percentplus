@@ -15,8 +15,17 @@ describe("trusted TLS certificates", () => {
     expect(trustedCertificates()).toBe(first);
     expect(getCACertificates).toHaveBeenCalledTimes(2);
   });
-  it("adds the verified bank root only to Alfa and its subdomains", () => {
-    for (const host of ["alfabank.ru", "www.alfabank.ru", "ALFABANK.RU.", "alfabank.ru."]) {
+  it("adds the verified bank root only to Alfa, VTB and their subdomains", () => {
+    for (const host of [
+      "alfabank.ru",
+      "www.alfabank.ru",
+      "ALFABANK.RU.",
+      "alfabank.ru.",
+      "vtb.ru",
+      "www.vtb.ru",
+      "VTB.RU.",
+      "documents.vtb.ru"
+    ]) {
       expect(trustedCertificates(host)).toContain(russianTrustedRootCertificate);
     }
     for (const host of [
@@ -24,11 +33,15 @@ describe("trusted TLS certificates", () => {
       "example.com",
       "api.openai.com",
       "notalfabank.ru",
-      "alfabank.ru.example.com"
+      "alfabank.ru.example.com",
+      "notvtb.ru",
+      "vtb.ru.example.com",
+      "vtb.ru-example.com"
     ]) {
       expect(trustedCertificates(host)).not.toContain(russianTrustedRootCertificate);
     }
     expect(trustedCertificates("www.alfabank.ru")).toBe(trustedCertificates("alfabank.ru"));
+    expect(trustedCertificates("www.vtb.ru")).toBe(trustedCertificates("vtb.ru"));
   });
   it("pins the official CA certificate, not a leaf or an unverified intermediate", () => {
     const cert = new X509Certificate(russianTrustedRootCertificate);
