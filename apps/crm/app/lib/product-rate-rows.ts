@@ -123,6 +123,19 @@ export function parseWholeAmount(raw: string): number | null | undefined {
   return Number.isSafeInteger(value) ? value : undefined;
 }
 
+export function parseMoneyAmount(raw: string): number | null | undefined {
+  if (raw === "") return null;
+  if (!/^\d+(?:[.,]\d{0,2})?$/.test(raw)) return undefined;
+  const normalized = raw.replace(",", ".");
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value > Number.MAX_SAFE_INTEGER) return undefined;
+  const [whole = "", fraction = ""] = normalized.split(".");
+  const cents = fraction.replace(/0+$/, "");
+  const canonical = whole.replace(/^0+(?=\d)/, "") + (cents ? `.${cents}` : "");
+  // Reject amounts that JavaScript cannot represent without changing the entered cents.
+  return String(value) === canonical ? value : undefined;
+}
+
 export function parseRatePercent(raw: string): number | null | undefined {
   if (raw === "") return null;
   if (!/^\d+(?:[.,]\d{0,4})?$/.test(raw)) return undefined;

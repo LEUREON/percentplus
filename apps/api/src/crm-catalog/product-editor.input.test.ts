@@ -33,6 +33,120 @@ const incomplete = {
   earlyClosure: { kind: "recalculate", rate: 0.01, rateInput: "0,01", descriptions: {} }
 };
 describe("editor draft input", () => {
+  it.each([null, 0, 0.01, 0.29, 50000.5, 50000.99, Number.MAX_SAFE_INTEGER])(
+    "preserves money %s in opening minima, rate ranges, tiers and calculation amounts",
+    (amount) => {
+      const values = transferValues("11111111-1111-4111-8111-111111111111");
+      values.minAmountOnline = amount;
+      values.minAmountBranch = amount;
+      const row = values.rates[0]!;
+      row.amountFrom = amount;
+      row.amountTo = amount;
+      row.checkAmount = amount;
+      row.tiers = [
+        {
+          id: "tier",
+          amountFrom: amount,
+          amountTo: amount,
+          termFromDays: 1,
+          termToDays: 365,
+          ratePercent: 12,
+          openingChannel: "any"
+        }
+      ];
+      const parsed = parseEditorValues(values);
+      expect(parsed.minAmountOnline).toBe(amount);
+      expect(parsed.minAmountBranch).toBe(amount);
+      expect(parsed.rates[0]).toMatchObject({
+        amountFrom: amount,
+        amountTo: amount,
+        checkAmount: amount,
+        tiers: row.tiers
+      });
+    }
+  );
+  it.each([
+    undefined,
+    "0.01",
+    "0,01",
+    -0.01,
+    0.001,
+    50000.999,
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER + 1
+  ])("rejects invalid money %s without coercing or rounding it", (amount) => {
+    const values = transferValues("11111111-1111-4111-8111-111111111111");
+    for (const key of ["minAmountOnline", "minAmountBranch"])
+      expect(() => parseEditorValues({ ...values, [key]: amount })).toThrow();
+    for (const key of ["amountFrom", "amountTo", "checkAmount"]) {
+      // checkAmount is optional, but an explicit invalid value is not.
+      if (key === "checkAmount" && amount === undefined) continue;
+      expect(() =>
+        parseEditorValues({
+          ...values,
+          rates: [{ ...values.rates[0], [key]: amount }]
+        })
+      ).toThrow();
+    }
+    for (const key of ["amountFrom", "amountTo"])
+      expect(() =>
+        parseEditorValues({
+          ...values,
+          rates: [
+            {
+              ...values.rates[0],
+              tiers: [
+                {
+                  id: "tier",
+                  amountFrom: 0,
+                  amountTo: 50000,
+                  termFromDays: 1,
+                  termToDays: 365,
+                  ratePercent: 12,
+                  openingChannel: "any",
+                  [key]: amount
+                }
+              ]
+            }
+          ]
+        })
+      ).toThrow();
+  });
+  it("continues to require whole days while accepting amounts in kopecks", () => {
+    const values = transferValues("11111111-1111-4111-8111-111111111111");
+    values.minAmountOnline = 0.01;
+    for (const key of ["termFromDays", "termToDays", "calculationDays"])
+      expect(() =>
+        parseEditorValues({
+          ...values,
+          rates: [{ ...values.rates[0], [key]: 1.5 }]
+        })
+      ).toThrow();
+    for (const key of ["termFromDays", "termToDays"])
+      expect(() =>
+        parseEditorValues({
+          ...values,
+          rates: [
+            {
+              ...values.rates[0],
+              tiers: [
+                {
+                  id: "tier",
+                  amountFrom: 0.01,
+                  amountTo: 50000,
+                  termFromDays: 1,
+                  termToDays: 365,
+                  ratePercent: 12,
+                  openingChannel: "any",
+                  [key]: 1.5
+                }
+              ]
+            }
+          ]
+        })
+      ).toThrow();
+  });
   it("allows incomplete numeric drafts without inventing a bank or name", () => {
     expect(parseEditorValues(incomplete)).toEqual(
       normalizeProductEditorValues(incomplete as unknown as ProductEditorValues)

@@ -28,6 +28,11 @@ function number(v: unknown, max = Number.MAX_SAFE_INTEGER, integer = false): voi
   )
     fail();
 }
+function amount(v: unknown): void {
+  number(v);
+  // Check decimal notation, avoiding floating-point errors such as 0.29 * 100.
+  if (v !== null && !/^\d+(?:\.\d{1,2})?$/.test(String(v))) fail();
+}
 function signedNumber(v: unknown, min = -100, max = 100): void {
   if (v !== null && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) fail();
 }
@@ -76,8 +81,8 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
   text(v.name, 500);
   choice(v.productType, ["deposit", "savings_account"]);
   choice(v.openingChannel, ["any", "online", "branch"]);
-  number(v.minAmountOnline, undefined, true);
-  number(v.minAmountBranch, undefined, true);
+  amount(v.minAmountOnline);
+  amount(v.minAmountBranch);
   if (!Array.isArray(v.rates) || v.rates.length > 200) fail();
   const kinds = ["base", "new_customer", "salary", "pensioner", "premium", "conditional", "custom"];
   const ids = new Set<string>();
@@ -118,8 +123,10 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
       }
     }
     choice(r.termMode, ["exact", "range"]);
-    for (const field of ["termFromDays", "termToDays", "amountFrom", "amountTo", "calculationDays"])
+    for (const field of ["termFromDays", "termToDays", "calculationDays"])
       number(r[field], undefined, true);
+    amount(r.amountFrom);
+    amount(r.amountTo);
     number(r.ratePercent, 100);
     for (const key of ["amountEnabled", "termEnabled", "channelEnabled", "rateFixed"])
       if (r[key] !== undefined) bool(r[key]);
@@ -129,7 +136,7 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     if (r.boundsMode !== undefined) choice(r.boundsMode, ["inherit", "custom"]);
     for (const key of ["openingChannel", "checkChannel"])
       if (r[key] !== undefined) choice(r[key], ["any", "online", "branch"]);
-    if (r.checkAmount !== undefined) number(r.checkAmount, undefined, true);
+    if (r.checkAmount !== undefined) amount(r.checkAmount);
     if (r.customRateDescription !== undefined) text(r.customRateDescription);
     if (r.tiers !== undefined) {
       if (!Array.isArray(r.tiers) || r.tiers.length > 100) fail();
@@ -139,8 +146,9 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
         text(tier.id, 100);
         if (!tier.id || tierIds.has(String(tier.id))) fail();
         tierIds.add(String(tier.id));
-        for (const key of ["amountFrom", "amountTo", "termFromDays", "termToDays"])
-          number(tier[key], undefined, true);
+        amount(tier.amountFrom);
+        amount(tier.amountTo);
+        for (const key of ["termFromDays", "termToDays"]) number(tier[key], undefined, true);
         number(tier.ratePercent, 100);
         choice(tier.openingChannel, ["any", "online", "branch"]);
       }

@@ -25,6 +25,7 @@ const integer: DraftResponseSchema = {
   minimum: 0,
   maximum: Number.MAX_SAFE_INTEGER
 };
+const amount: DraftResponseSchema = { ...integer, type: "NUMBER" };
 const choice = (...values: string[]): DraftResponseSchema => ({ type: "STRING", enum: values });
 const list = (items: DraftResponseSchema, max: number): DraftResponseSchema => ({
   type: "ARRAY",
@@ -76,8 +77,8 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
     currencyCode: bounded(3),
     openingChannel: channel,
     residentOnly: flag,
-    minAmountOnline: integer,
-    minAmountBranch: integer,
+    minAmountOnline: amount,
+    minAmountBranch: amount,
     rates: list(
       object({
         id,
@@ -96,8 +97,8 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
         termMode: choice("exact", "range"),
         termFromDays: integer,
         termToDays: integer,
-        amountFrom: integer,
-        amountTo: integer,
+        amountFrom: amount,
+        amountTo: amount,
         ratePercent: number,
         rateFixed: flag,
         rateMode: choice("single", "periods"),

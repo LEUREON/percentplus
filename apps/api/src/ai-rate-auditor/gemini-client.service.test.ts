@@ -830,6 +830,22 @@ describe("product draft generation transport", () => {
     expect(
       body.generationConfig.responseSchema.properties.values.properties.rates.items.required
     ).toContain("ratePercent");
+    const fields = body.generationConfig.responseSchema.properties.values.properties;
+    const rowFields = fields.rates.items.properties;
+    for (const amount of [
+      fields.minAmountOnline,
+      fields.minAmountBranch,
+      rowFields.amountFrom,
+      rowFields.amountTo
+    ])
+      expect(amount).toMatchObject({
+        type: "NUMBER",
+        nullable: true,
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER
+      });
+    for (const days of [rowFields.termFromDays, rowFields.termToDays, rowFields.calculationDays])
+      expect(days.type).toBe("INTEGER");
     expect(body.systemInstruction.parts[0].text).toBe("Draft instructions");
     expect(result.usage?.outputTokens).toBe(25);
   });

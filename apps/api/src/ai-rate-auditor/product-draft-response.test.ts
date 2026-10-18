@@ -4,6 +4,24 @@ import { productDraftFixture } from "./fixtures/product-draft.js";
 import { draftStyleExample } from "./product-draft-prompt.js";
 
 describe("generated product draft validation", () => {
+  it("accepts source-backed opening minima and rate ranges with kopecks", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const quote = "Минимальная сумма вклада 0,01 рубля. Максимальная сумма вклада 50 000 рублей.";
+    doc.text += `\n${quote}`;
+    answer.values.minAmountOnline = 0.01;
+    answer.values.minAmountBranch = null;
+    answer.values.openingChannel = "online";
+    answer.values.rates[0]!.amountFrom = 0.01;
+    answer.values.rates[0]!.amountTo = 50000;
+    answer.evidence.push({ section: "basics", sourceId: "S1", quote });
+    answer.evidence.push({ section: `rates:${answer.values.rates[0]!.id}`, sourceId: "S1", quote });
+    const result = parseProductDraft(JSON.stringify(answer), original, doc);
+    expect(result.values.minAmountOnline).toBe(0.01);
+    expect(result.values.minAmountBranch).toBeNull();
+    expect(result.values.rates[0]).toMatchObject({ amountFrom: 0.01, amountTo: 50000 });
+    expect(result.evidence).toContainEqual({ section: "basics", sourceId: "S1", quote });
+    expect(original.minAmountOnline).toBe(10000);
+  });
   it.each([undefined, null, "1", 2, "2026"])(
     "uses the editor schema version instead of generated technical metadata %s",
     (version) => {

@@ -7,6 +7,7 @@ import {
   effectiveOpeningChannel
 } from "@bank-scanner/contracts/product-editor-public";
 import { publicationData } from "./product-editor-publication.js";
+import { parseEditorValues } from "./product-editor.input.js";
 const operation = { enabled: false, text: "Доступно", hasConditions: false, conditions: "" };
 const rate = (): ProductRateRow => ({
   id: "base",
@@ -60,6 +61,24 @@ const values = (): ProductEditorValues => ({
   ]
 });
 describe("editor publication and public calculation", () => {
+  it("publishes exact kopeck minima and uses them at the public amount boundaries", () => {
+    const input = values();
+    input.bankPublicId = "11111111-1111-4111-8111-111111111111";
+    input.minAmountOnline = 0.01;
+    input.minAmountBranch = 0.29;
+    input.rates[0]!.amountFrom = 0.01;
+    input.rates[0]!.amountTo = 50000.99;
+    const parsed = parseEditorValues(input);
+    const published = publicationData(parsed);
+    expect(published.version).toMatchObject({ minAmount: "0.01", minAmountOffline: "0.29" });
+    expect(published.bands[0]).toMatchObject({ amountFrom: "0.01", amountTo: "50000.99" });
+    expect(matchingEditorRows(parsed, 0.01, 180, "online")).toHaveLength(1);
+    expect(matchingEditorRows(parsed, 0, 180, "online")).toHaveLength(0);
+    expect(matchingEditorRows(parsed, 0.28, 180, "branch")).toHaveLength(0);
+    expect(matchingEditorRows(parsed, 0.29, 180, "branch")).toHaveLength(1);
+    expect(matchingEditorRows(parsed, 50000.99, 180)).toHaveLength(1);
+    expect(matchingEditorRows(parsed, 50001, 180)).toHaveLength(0);
+  });
   it("preserves calendar-month payment while projecting a supported legacy frequency", () => {
     const v = values();
     v.rates[0]!.interestPayment = {

@@ -5,7 +5,6 @@ import type {
   ProductOperation,
   ProductEarlyClosureValue
 } from "@bank-scanner/contracts/product-editor";
-import { MoneyInput } from "@bank-scanner/ui/money-input";
 import { useId, type ReactNode } from "react";
 import type { CrmBank, CrmDepositProduct } from "@bank-scanner/contracts/crm-catalog";
 import { ProductBankPicker } from "./product-bank-picker";
@@ -14,15 +13,10 @@ import { ProductEarlyClosure } from "./product-early-closure";
 import { ProductCurrency, ProductInterestFields } from "./product-payment-fields";
 import { ProductActionLinks } from "./product-action-links";
 import { ProductOperations } from "./product-operations";
-import { parseWholeAmount } from "../lib/product-rate-rows";
+import { AmountInput } from "./product-rate-inputs";
 import "./deposit-product-form.css";
 
 export type ProductOpeningChannel = "any" | "online" | "branch";
-
-function changeAmount(raw: string, onChange: (value: number | null) => void) {
-  const amount = parseWholeAmount(raw);
-  if (amount !== undefined) onChange(amount);
-}
 
 export function DepositProductForm({
   aiFill,
@@ -169,9 +163,10 @@ export function DepositProductForm({
             {openingChannel !== "branch" && (
               <label className="deposit-field">
                 <span>Минимальная сумма онлайн{currencyCode ? `, ${currencyCode}` : ""}</span>
-                <MoneyInput
-                  value={minAmountOnline ?? ""}
-                  onValueChange={(raw) => changeAmount(raw, onMinAmountOnlineChange)}
+                <AmountInput
+                  label="Минимальная сумма онлайн"
+                  value={minAmountOnline}
+                  onChange={onMinAmountOnlineChange}
                   placeholder="Например, 10 000"
                   disabled={disabled}
                 />
@@ -180,9 +175,10 @@ export function DepositProductForm({
             {openingChannel !== "online" && (
               <label className="deposit-field">
                 <span>Минимальная сумма в отделении{currencyCode ? `, ${currencyCode}` : ""}</span>
-                <MoneyInput
-                  value={minAmountBranch ?? ""}
-                  onValueChange={(raw) => changeAmount(raw, onMinAmountBranchChange)}
+                <AmountInput
+                  label="Минимальная сумма в отделении"
+                  value={minAmountBranch}
+                  onChange={onMinAmountBranchChange}
                   placeholder="Например, 50 000"
                   disabled={disabled}
                 />

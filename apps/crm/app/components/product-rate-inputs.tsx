@@ -1,7 +1,12 @@
 "use client";
 import { useState } from "react";
 import { MoneyInput } from "@bank-scanner/ui/money-input";
-import { parseCbrOffset, parseRatePercent, parseWholeAmount } from "../lib/product-rate-rows";
+import {
+  parseCbrOffset,
+  parseMoneyAmount,
+  parseRatePercent,
+  parseWholeAmount
+} from "../lib/product-rate-rows";
 export function WholeNumberInput({
   label,
   value,
@@ -34,16 +39,28 @@ export function AmountInput({
   label,
   value,
   onChange,
-  placeholder
-}: Parameters<typeof WholeNumberInput>[0]) {
+  placeholder,
+  disabled
+}: Parameters<typeof WholeNumberInput>[0] & { disabled?: boolean }) {
+  const [input, setInput] = useState({ value, text: value === null ? "" : String(value) });
+  const text = input.value === value ? input.text : value === null ? "" : String(value);
   return (
     <MoneyInput
       aria-label={label}
-      value={value}
+      allowDecimals
+      value={text}
       placeholder={placeholder}
+      disabled={disabled}
       onValueChange={(raw) => {
-        const amount = parseWholeAmount(raw);
-        if (amount !== undefined) onChange(amount);
+        const amount = parseMoneyAmount(raw);
+        if (amount === undefined) return;
+        setInput({ value: amount, text: raw });
+        onChange(amount);
+      }}
+      onBlur={() => {
+        const amount = parseMoneyAmount(text);
+        if (amount !== undefined)
+          setInput({ value: amount, text: amount === null ? "" : String(amount) });
       }}
     />
   );

@@ -3,6 +3,7 @@ import {
   emptyProductRateRow,
   parseRatePercent,
   parseWholeAmount,
+  parseMoneyAmount,
   productRateRowErrors,
   productRatePresentation,
   productRateAutomaticReturn,
@@ -11,6 +12,34 @@ import {
 } from "./product-rate-rows";
 
 describe("product rate inputs", () => {
+  it("preserves decimal money and unfinished edits without rounding entered kopecks", () => {
+    expect(parseMoneyAmount("")).toBeNull();
+    for (const [raw, expected] of [
+      ["0", 0],
+      ["0,", 0],
+      ["0,0", 0],
+      ["0,01", 0.01],
+      ["0.29", 0.29],
+      ["50000,50", 50000.5],
+      ["0050000.99", 50000.99],
+      ["999999999999.99", 999999999999.99],
+      ["9007199254740991", Number.MAX_SAFE_INTEGER]
+    ] as const)
+      expect(parseMoneyAmount(raw)).toBe(expected);
+    for (const raw of [
+      "0.001",
+      "50000,999",
+      "-1",
+      "1e6",
+      "10 000",
+      "100 ₽",
+      "NaN",
+      "Infinity",
+      "9007199254740992",
+      "9007199254740991.01"
+    ])
+      expect(parseMoneyAmount(raw)).toBeUndefined();
+  });
   it("calculates return over the actual term and does not confuse it with an annual rate", () => {
     const row = { ...emptyProductRateRow("1"), ratePercent: 14, termFromDays: 180 };
     expect(productRateAutomaticReturn(row, true)).toBeCloseTo(6.904109589, 8);
