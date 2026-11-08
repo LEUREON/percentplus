@@ -7,6 +7,7 @@ import type {
 import { apiRequest } from "../lib/api";
 import {
   AI_AUDITOR_LIMITS,
+  AI_CONNECTION_TEST_TIMEOUT_MS,
   AI_LONG_DOCUMENT_SETTINGS
 } from "@bank-scanner/contracts/ai-rate-auditor";
 type Props = {
@@ -71,7 +72,7 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
           })
         },
         csrfToken,
-        25000
+        AI_CONNECTION_TEST_TIMEOUT_MS + 10_000
       );
       setMessage(
         `${result.message}${result.error ? `: ${result.error}` : ""} · ${result.latencyMs} мс`

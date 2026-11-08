@@ -80,6 +80,18 @@ afterEach(() => {
 });
 describe("gateway", () => {
   const client = new GeminiClientService();
+  it("accepts a slow connection check without sending another request", async () => {
+    vi.useFakeTimers();
+    vi.mocked(safeHttp).mockImplementation(async (_url, options) => {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(35_000, options!.timeoutMs!)));
+      if (options!.timeoutMs! < 35_000) throw new AuditRequestError("Timeout", { code: "REQUEST_TIMEOUT" });
+      return native('{"status":"ok"}');
+    });
+    const check = client.testConnection({ ...config, baseUrl: "", model: "gpt-6-luna" });
+    await vi.advanceTimersByTimeAsync(35_000);
+    await expect(check).resolves.toMatchObject({ success: true, latencyMs: 35_000 });
+    expect(safeHttp).toHaveBeenCalledTimes(1);
+  });
   it("checks a CBR offset in the same economical request without deriving it from a nominal rate", async () => {
     const editorValues = {
       productType: "deposit",

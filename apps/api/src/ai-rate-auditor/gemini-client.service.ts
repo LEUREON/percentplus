@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
+import { AI_CONNECTION_TEST_TIMEOUT_MS } from "@bank-scanner/contracts/ai-rate-auditor";
 import type {
   AiAuditorProvider,
   AiAuditTarget,
@@ -213,7 +214,7 @@ export class GeminiClientService {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (openai || config.provider === "gemini_proxy") headers.Authorization = `Bearer ${key}`;
     if (!openai) headers["x-goog-api-key"] = key;
-    const timeoutMs = test ? 18000 : (config.modelTimeoutSeconds ?? 180) * 1000;
+    const timeoutMs = test ? AI_CONNECTION_TEST_TIMEOUT_MS : (config.modelTimeoutSeconds ?? 180) * 1000;
     const startedAt = Date.now();
     const deadline = startedAt + timeoutMs;
     const maxAttempts = test ? 1 : (config.maxTransportAttempts ?? 3);
