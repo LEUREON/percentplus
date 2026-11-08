@@ -12,7 +12,6 @@ function quotedDepositTableRate(
   comparison: AiAuditComparison,
   rate: number
 ): boolean {
-  if (comparison.kind !== "base_rate") return false;
   let context: Record<string, unknown>;
   try {
     context = JSON.parse(comparison.context);
@@ -26,8 +25,12 @@ function quotedDepositTableRate(
   ) return false;
   const lines = (text: string) => text.normalize("NFKC").split(/\r?\n/).map(normalize);
   const excerpt = lines(quote);
+  const sourceLines = lines(source);
+  if (excerpt.length === 1 && pairedDepositTableRate(excerpt[0]!, sourceLines, context, rate))
+    return true;
+  if (comparison.kind !== "base_rate") return false;
   // Use the source's original row boundaries so that a model cannot rearrange numeric cells.
-  if (!(`\n${lines(source).join("\n")}\n`).includes(`\n${excerpt.join("\n")}\n`)) return false;
+  if (!(`\n${sourceLines.join("\n")}\n`).includes(`\n${excerpt.join("\n")}\n`)) return false;
   const heading = excerpt.findIndex((line) => /^(?:годов[а-я]+\s+)?процентн[а-я]+\s+ставк[а-я]*.*%/u.test(line));
   const termsAt = excerpt.findIndex((line, index) => index > heading && /^срок вклада в днях$/.test(line));
   if (heading < 0 || termsAt <= heading || termsAt - heading > 4) return false;
@@ -49,6 +52,39 @@ function quotedDepositTableRate(
     Number(minimum!.replaceAll(" ", "")) === minimumAmount &&
     (maximum ? Number(maximum.replaceAll(" ", "")) : null) === (context.amountTo ?? null) &&
     Number(cells[column]!.replace(",", ".")) === rate;
+}
+
+function pairedDepositTableRate(
+  quote: string, lines: string[], context: Record<string, unknown>, rate: number
+): boolean {
+  if (
+    typeof context.productName !== "string" ||
+    typeof context.amountFrom !== "number" || typeof context.amountTo !== "number" ||
+    !["base", "conditional"].includes(String(context.rateKind))
+  ) return false;
+  const name = normalize(context.productName).match(/«([^»]+)»/)?.[1] ?? normalize(context.productName);
+  const index = lines.indexOf(quote);
+  if (name.length < 5 || index < 0 || lines.lastIndexOf(quote) !== index) return false;
+  const section = lines.slice(Math.max(0, index - 32), index);
+  const termHeader = section.lastIndexOf("срок вклада в днях");
+  const unitHeader = section.findLastIndex((line) => /^валюта минимальная максимальная годовая процентная ставка \(в %\)$/.test(line));
+  const productLine = section.slice(0, unitHeader).findLast((line) => /«[^»]+»/.test(line));
+  if (termHeader < 0 || unitHeader < 0 || unitHeader >= termHeader ||
+      !productLine?.includes(`«${name}»`)) return false;
+  const terms = section[termHeader + 1]?.split(" ") ?? [];
+  const labels = section.slice(termHeader + 2).filter(Boolean).join(" ");
+  const pair = /повышенная ставка базовая ставка\*?/g;
+  if (!terms.every((term) => /^\d{1,5}$/.test(term)) ||
+      new Set(terms.map(Number)).size !== terms.length ||
+      [...labels.matchAll(pair)].length !== terms.length || labels.replace(pair, "").trim()) return false;
+  const term = terms.map(Number).indexOf(context.termFromDays as number);
+  if (term < 0) return false;
+  const row = /^рубли (\d{1,3}(?: \d{3})+|\d+) (\d{1,3}(?: \d{3})+|\d+) (\d{1,3}[.,]\d{1,4}(?: \d{1,3}[.,]\d{1,4})*)$/.exec(quote);
+  if (!row || Number(row[1]!.replaceAll(" ", "")) !== context.amountFrom ||
+      Number(row[2]!.replaceAll(" ", "")) !== context.amountTo) return false;
+  const rates = row[3]!.split(" ");
+  const column = term * 2 + (context.rateKind === "base" ? 1 : 0);
+  return rates.length === terms.length * 2 && Number(rates[column]!.replace(",", ".")) === rate;
 }
 
 export function parseRateVerdict(

@@ -259,6 +259,7 @@ const numbers = (text: string) =>
   new Set(
     (
       text
+        .replace(/(?<=\s)[–—](?=\s+\d+\s+(?:вклад|сч[её]т|договор)[а-яё]*(?![\p{L}\p{N}]))/giu, " ")
         .replace(/[−–]/g, "-")
         .replace(/(?<=\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, "")
         .replace(

@@ -615,7 +615,8 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
           ])
         );
       } else {
-        await expect(executor.execute(input)).rejects.toThrow("повторная обработка");
+        await expect(executor.execute({ ...input, settings: { ...input.settings, maxAttempts: 1 } }))
+          .resolves.toMatchObject({ needsAttention: true });
         expect(await published()).toHaveLength(0);
         const unsupportedWarning = scenario === "unsupported warning dismissal";
         expect(model.auditDepositRate).toHaveBeenCalledTimes(unsupportedWarning ? 2 : 1);
@@ -693,7 +694,8 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
           : original(...args)
       );
       if (alterNeighbor) {
-        await expect(executor.execute(input)).rejects.toThrow("повторная обработка");
+        await expect(executor.execute({ ...input, settings: { ...input.settings, maxAttempts: 1 } }))
+          .resolves.toMatchObject({ needsAttention: true });
         expect(await published()).toHaveLength(0);
         expect(audit).toHaveBeenCalledOnce();
       } else {
@@ -1146,6 +1148,36 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
           .map(({ details }) => details?.key)
       ).size
     ).toBe(2);
+  });
+
+  it("rechecks and publishes a blocked card before starting the next one", async () => {
+    const first = { name: values.name, url: sourceUrl, productType: "deposit" };
+    const next = { ...first, name: "Вклад Следующий", url: "https://bank.example/deposits/next" };
+    const audit = vi.mocked(model.auditDepositRate);
+    audit.mockResolvedValueOnce({ ...verified, status: "error", comparisons: [] });
+    const generate = vi.mocked(drafts.generateForAutomation);
+    const generateDraft = generate.getMockImplementation()!;
+    generate.mockImplementation(async (...args) => {
+      const request = args[0] as { values: ProductEditorValues; sourceUrl: string; instructions: string };
+      if (request.sourceUrl === next.url)
+        expect((await published()).map(({ product }) => product.name)).toEqual([first.name]);
+      const draft = await generateDraft(...args);
+      draft.result.values.name = request.values.name;
+      draft.result.values.actionLinks[0]!.url = request.sourceUrl;
+      return draft;
+    });
+    await executor.execute({ ...input, previousEvents: [{
+      at: new Date().toISOString(), level: "info", action: "discovered", message: "Найдено два продукта",
+      details: { candidates: [first, next], pendingUrls: [] }
+    }] });
+    expect(generate.mock.calls[1]?.[0]).toMatchObject({
+      sourceUrl, instructions: expect.stringContaining("Независимая сверка ставок не завершена")
+    });
+    expect(events.filter(({ action }) => action === "product_checking" || action === "product_created")
+      .map(({ action, productName }) => [action, productName])).toEqual([
+      ["product_checking", first.name], ["product_checking", first.name],
+      ["product_created", first.name], ["product_checking", next.name], ["product_created", next.name]
+    ]);
   });
 
   it("recovers a named official card when the inventory model leaves it out", async () => {

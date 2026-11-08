@@ -59,6 +59,7 @@ export function buildAuditTargets(
         ...(sections.get(row.id) ? { editorialSection: sections.get(row.id) } : {}),
         currency: values.currencyCode,
         productType: values.productType,
+        productName: values.name,
         accrualRules: rateAccrualRules(values, row),
         interestPayment: {
           frequency: rateInterestPayment(values, row).frequency,

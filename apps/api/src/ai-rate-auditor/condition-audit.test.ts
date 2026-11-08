@@ -224,6 +224,17 @@ describe("economical read-only condition review", () => {
     ).toBe(1);
   });
 
+  it("reads a spaced dash in the bank's account limit as punctuation", () => {
+    const quote = "Максимальное количество вкладов, открытых вкладчиком – 1 вклад.";
+    const verify = (before: string) => parseConditionAudit(
+      { conditionChecks: [{ ...checked, sourceQuote: quote }] },
+      [{ ...targets[0]!, before }],
+      [{ id: "S1", text: quote, visual: false }]
+    );
+    expect(verify("Максимальное количество на одного клиента — 1 вклад.").matched).toBe(1);
+    expect(verify("Максимальное количество на одного клиента — 2 вклада.").unverified).toBe(1);
+  });
+
   it("blocks publication of affected rates on uncertain or different conditions, without creating edits", () => {
     const answer = {
       complete: true,

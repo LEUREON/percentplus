@@ -316,20 +316,44 @@ export class CatalogAutomationExecutor {
     }
     const pending = (key: string) =>
       !completed.has(key) && (failures.get(key) ?? 0) < input.settings.maxAttempts;
-    const recordFailure = async (key: string) => {
-      errors++;
+    const recordFailure = async (key: string, retryNow = false) => {
+      if (!retryNow) errors++;
       const count = (failures.get(key) ?? 0) + 1;
       failures.set(key, count);
       await this.event(
         input,
         "warning",
         "product_attempt_failed",
-        count >= input.settings.maxAttempts
+        retryNow
+          ? "Карточка будет перепроверена сейчас, перед следующим продуктом."
+          : count >= input.settings.maxAttempts
           ? "Лимит повторов карточки достигнут. Обработка остальных продуктов продолжается."
           : "Карточка ожидает повторной проверки после остальных продуктов.",
         undefined,
         { key, count }
       );
+    };
+    const verifyWithRetry = async (
+      key: string,
+      productInput: AutomationExecutionInput,
+      verify: (attempt: AutomationExecutionInput) => Promise<boolean | null>
+    ) => {
+      const startedAt = Date.now();
+      const history = [...(productInput.previousEvents ?? [])];
+      const previousLength = history.length;
+      const first = await verify({
+        ...productInput,
+        onProgress: async (event) => {
+          await productInput.onProgress(event);
+          history.push(event);
+        }
+      });
+      if (first !== null || productInput.signal.aborted ||
+          Date.now() - startedAt >= PRODUCT_TIMEOUT_MS - 60_000 ||
+          (failures.get(key) ?? 0) + 1 >= input.settings.maxAttempts ||
+          !history.slice(previousLength).some((event) => event.action === "proposal_needs_review")) return first;
+      await recordFailure(key, true);
+      return verify({ ...productInput, attempt: productInput.attempt + 1, previousEvents: history });
     };
     const checkpoint = async (key: string) => {
       await this.event(
@@ -402,7 +426,9 @@ export class CatalogAutomationExecutor {
           continue;
         }
         try {
-          const created = await this.generateAndPublish(candidate, productInput);
+          const created = await verifyWithRetry(key, productInput, (attempt) =>
+            this.generateAndPublish(candidate, attempt)
+          );
           if (created !== null) {
             if (created) changed++;
             await checkpoint(key);
@@ -455,16 +481,18 @@ export class CatalogAutomationExecutor {
             continue;
           }
           if (input.settings.updateConditions && input.settings.updateRates) {
-            const updated = await this.generateAndPublish(
-              {
-                name: product.name,
-                url: product.url,
-                productType: product.values.productType,
-                ...this.scopedCurrency(product)
-              },
-              productInput,
-              product,
-              primaryDocument
+            const updated = await verifyWithRetry(product.productPublicId, productInput, (attempt) =>
+              this.generateAndPublish(
+                {
+                  name: product.name,
+                  url: product.url,
+                  productType: product.values.productType,
+                  ...this.scopedCurrency(product)
+                },
+                attempt,
+                product,
+                primaryDocument
+              )
             );
             if (updated !== null) {
               if (updated) changed++;
