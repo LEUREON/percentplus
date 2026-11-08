@@ -31,6 +31,8 @@ export function canonicalProductUrl(raw: string): string {
   if (url.protocol !== "https:" || url.username || url.password || url.port)
     throw new Error("Нужен официальный HTTPS-источник");
   if (isSberPublicUrl(url) && isSberDepositPath(url.pathname)) url.hostname = "digital.sber.ru";
+  if (["psbank.ru", "www.psbank.ru"].includes(url.hostname))
+    url.pathname = url.pathname.replace(/^\/personal\/personal\/(?=saving(?:saccount)?(?:\/|$))/, "/personal/");
   url.hash = "";
   for (const name of [...url.searchParams.keys()])
     if (/^(utm_|yclid|gclid)/i.test(name)) url.searchParams.delete(name);

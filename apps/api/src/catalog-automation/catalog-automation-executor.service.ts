@@ -191,6 +191,38 @@ const isBudgetError = (error: unknown) =>
   error instanceof Error && /Достигнут дневной лимит/.test(error.message);
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Ошибка обработки продукта";
+const BANK_BATCH_MS = 90_000;
+const CATALOG_SEARCH_TIMEOUT_MS = 120_000;
+const PRODUCT_TIMEOUT_MS = 240_000;
+
+function timedExecution(
+  input: AutomationExecutionInput,
+  timeoutMs: number,
+  attempt = input.attempt
+): AutomationExecutionInput {
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(timeoutMs)]);
+  const assertTransactionActive = input.assertTransactionActive;
+  return {
+    ...input,
+    attempt,
+    signal,
+    assertActive: async () => {
+      signal.throwIfAborted();
+      await input.assertActive();
+    },
+    reserveModelCall: async (...args) => {
+      signal.throwIfAborted();
+      await input.reserveModelCall(...args);
+    },
+    ...(assertTransactionActive ? {
+      assertTransactionActive: async (tx: EditorTransaction) => {
+        signal.throwIfAborted();
+        await assertTransactionActive(tx);
+        signal.throwIfAborted();
+      }
+    } : {})
+  };
+}
 type Candidate = {
   name: string;
   url: string;
@@ -199,6 +231,7 @@ type Candidate = {
   tariffCurrency?: CreditEuropeCurrency;
 };
 function scopedCandidates(candidate: Candidate): Candidate[] {
+  candidate = { ...candidate, url: canonicalProductUrl(candidate.url) };
   if (candidate.tariffCurrency || !isCreditEuropeOptimalPage(candidate.url)) return [candidate];
   return (Object.entries(creditEuropeNames) as Array<[CreditEuropeCurrency, string]>).map(
     ([tariffCurrency, name]) => ({
@@ -267,6 +300,7 @@ export class CatalogAutomationExecutor {
     let changed = 0;
     let errors = 0;
     let hasMore = false;
+    const batchDeadline = Date.now() + BANK_BATCH_MS;
     const completed = new Set(
       (input.previousEvents ?? [])
         .filter((event) => event.action === "product_completed")
@@ -325,22 +359,35 @@ export class CatalogAutomationExecutor {
         .at(-1);
       let morePages =
         Array.isArray(frontier?.details?.pendingUrls) && frontier.details.pendingUrls.length > 0;
-      if (!candidates.length && (!previousDiscoveries.length || morePages)) {
-        const discovered = await this.discover(official, input);
-        candidates = discovered.candidates.filter((candidate) => pending(candidateKey(candidate)));
+      if ((!previousDiscoveries.length || morePages) &&
+          !candidates.some((candidate) => !failures.has(candidateKey(candidate)))) {
+        const search = timedExecution(input, CATALOG_SEARCH_TIMEOUT_MS);
+        const discovered = await this.discover(official, search).catch((error: unknown) => {
+          input.signal.throwIfAborted();
+          if (search.signal.aborted)
+            throw new Error("Истекло время поиска в каталоге банка. Система повторит поиск.");
+          throw error;
+        });
+        candidates = [...new Map(
+          [...candidates, ...discovered.candidates]
+            .filter((candidate) => pending(candidateKey(candidate)))
+            .map((candidate) => [candidateKey(candidate), candidate])
+        ).values()];
         morePages = discovered.hasMore;
       }
       candidates.sort(
         (first, second) =>
           (failures.get(candidateKey(first)) ?? 0) - (failures.get(candidateKey(second)) ?? 0)
       );
-      for (const candidate of candidates.slice(0, input.settings.maxProductsPerBank)) {
+      hasMore = morePages || candidates.length > input.settings.maxProductsPerBank;
+      for (const [index, candidate] of candidates.slice(0, input.settings.maxProductsPerBank).entries()) {
+        if (index > 0 && Date.now() >= batchDeadline) {
+          hasMore = true;
+          break;
+        }
         await input.assertActive();
         const key = candidateKey(candidate);
-        const productInput = {
-          ...input,
-          attempt: Math.max(input.attempt, (failures.get(key) ?? 0) + 1)
-        };
+        const productInput = timedExecution(input, PRODUCT_TIMEOUT_MS, Math.max(input.attempt, (failures.get(key) ?? 0) + 1));
         if (
           products.some(
             (item) =>
@@ -363,11 +410,12 @@ export class CatalogAutomationExecutor {
         } catch (error) {
           input.signal.throwIfAborted();
           if (isBudgetError(error)) throw error;
-          await this.event(input, "warning", "product_failed", errorMessage(error), candidate, diagnosticError(error));
+          await this.event(input, "warning", "product_failed", productInput.signal.aborted
+            ? "Истекло время проверки карточки. Система продолжит с другими продуктами."
+            : errorMessage(error), candidate, diagnosticError(error));
           await recordFailure(key);
         }
       }
-      hasMore = morePages || candidates.length > input.settings.maxProductsPerBank;
     }
     if (input.kind === "refresh") {
       const remaining = products
@@ -377,21 +425,22 @@ export class CatalogAutomationExecutor {
             (failures.get(first.productPublicId) ?? 0) - (failures.get(second.productPublicId) ?? 0)
         );
       hasMore = remaining.length > input.settings.maxProductsPerBank;
-      for (const product of remaining.slice(0, input.settings.maxProductsPerBank)) {
+      for (const [index, product] of remaining.slice(0, input.settings.maxProductsPerBank).entries()) {
+        if (index > 0 && Date.now() >= batchDeadline) {
+          hasMore = true;
+          break;
+        }
         await input.assertActive();
-        const productInput = {
-          ...input,
-          attempt: Math.max(input.attempt, (failures.get(product.productPublicId) ?? 0) + 1)
-        };
+        const productInput = timedExecution(input, PRODUCT_TIMEOUT_MS, Math.max(input.attempt, (failures.get(product.productPublicId) ?? 0) + 1));
         try {
           if (!product.url) throw new Error("В карточке отсутствует официальный источник");
           if (!sameBankHost(product.url, official))
             throw new Error("Ссылка карточки ведёт за пределы официального сайта банка");
           const primaryDocument = input.settings.archiveProducts
             ? await this.parser
-                .parseFromUrl(product.url, undefined, input.signal)
+                .parseFromUrl(product.url, undefined, productInput.signal)
                 .catch(async (error: unknown) => {
-                  input.signal.throwIfAborted();
+                  productInput.signal.throwIfAborted();
                   if (!input.settings.updateRates) throw error;
                   await this.event(input, "warning", "source_retry", errorMessage(error), product);
                   return undefined;
@@ -452,7 +501,9 @@ export class CatalogAutomationExecutor {
         } catch (error) {
           input.signal.throwIfAborted();
           if (isBudgetError(error)) throw error;
-          await this.event(input, "warning", "product_failed", errorMessage(error), product, diagnosticError(error));
+          await this.event(input, "warning", "product_failed", productInput.signal.aborted
+            ? "Истекло время проверки карточки. Система продолжит с другими продуктами."
+            : errorMessage(error), product, diagnosticError(error));
           await recordFailure(product.productPublicId);
         }
       }
@@ -562,11 +613,13 @@ export class CatalogAutomationExecutor {
     const savedQueue = frontiers.at(-1)?.details?.pendingUrls;
     const sberCatalog = isSberPublicUrl(new URL(official));
     const queue: string[] = Array.isArray(savedQueue)
-      ? (savedQueue as string[])
+      ? [...new Set((savedQueue as string[]).map(canonicalProductUrl))]
       : [sberCatalog ? SBER_CATALOG_URL : official];
     const loaded = new Set<string>(
       frontiers.flatMap((event) =>
-        Array.isArray(event.details?.loadedUrls) ? (event.details.loadedUrls as string[]) : []
+        Array.isArray(event.details?.loadedUrls)
+          ? (event.details.loadedUrls as string[]).map(canonicalProductUrl)
+          : []
       )
     );
     const seen = new Set<string>(loaded);
@@ -1627,12 +1680,15 @@ matched=true только если заполненные поля раздел�
 Если передан draftWarnings, верни отдельно warningChecks для каждого index. matched=true только если цитата из действующего источника доказывает, что в текущей карточке вопрос полностью решён или сообщение описывает уже корректно учтённый факт. При конфликте источников или отсутствии доказательства укажи false. Не снимай замечание, если цитата подтверждает только часть применимого правила.
 Для документов с attachedOriginal=true приложены оригиналы в порядке documents. Сверь их с текстом, включая числа, отрицания, ограничения и сноски на ocrPages. Ошибка OCR или неразборчивый оригинал означает matched=false. Верни один полный JSON-объект без текста до и после него.`;
     const readChecks = async (
-      modelConfig: Parameters<GeminiClientService["generateAutomationResponse"]>[0]
+      modelConfig: Parameters<GeminiClientService["generateAutomationResponse"]>[0],
+      onlySections?: typeof sections
     ) => {
       try {
         const response = await this.model.generateAutomationResponse(
           modelConfig,
-          instructions,
+          onlySections
+            ? `${instructions}\nПовторная сверка цитат. Вместо пяти checks верни ровно по одному для следующих разделов: ${onlySections.join(", ")}. Для matched=true выбери дословное подтверждение по proofId, если оно применимо. Не пересказывай цитаты и не подтверждай раздел только по наличию proofId.`
+            : instructions,
           prompt,
           CARD_FACT_SCHEMA,
           input.signal,
@@ -1642,7 +1698,7 @@ matched=true только если заполненные поля раздел�
           checks?: Array<Record<string, unknown> | null>;
           warningChecks?: Array<Record<string, unknown> | null>;
         } | null;
-        return Array.isArray(answer?.checks) && answer.checks.length === sections.length
+        return Array.isArray(answer?.checks) && answer.checks.length === (onlySections ?? sections).length
           ? { checks: answer.checks, warningChecks: answer.warningChecks }
           : null;
       } catch (error) {
@@ -1662,16 +1718,40 @@ matched=true только если заполненные поля раздел�
     }
     if (!answer)
       return unavailable("Модель вернула некорректный ответ при независимой проверке карточки");
+    const proofFor = (check: Record<string, unknown> | null | undefined, section: typeof sections[number]) =>
+      groundedCardProof(doc, check?.sourceId, check?.quote, 4000) ??
+      (check?.sourceId === "" && check.quote === ""
+        ? proofOptions.find((option) => option.id === check.proofId && option.section === section)
+        : undefined);
+    const quoteRetries = sections.filter((section) => {
+      const matching = answer.checks.filter((check) => check?.section === section);
+      const check = matching[0];
+      return matching.length === 1 && check?.matched === true && !proofFor(check, section) &&
+        proofOptions.some((option) => option.section === section);
+    });
+    if (quoteRetries.length) {
+      await input.reserveModelCall();
+      const retry = await readChecks(config, quoteRetries);
+      const repaired = new Map(quoteRetries.flatMap((section) => {
+        const matches = retry?.checks.filter((check) => check?.section === section) ?? [];
+        const check = matches[0];
+        return matches.length === 1 && check?.matched === true && proofFor(check, section)
+          ? [[section, check] as const] : [];
+      }));
+      if (repaired.size) {
+        for (const [section, check] of repaired)
+          answer.checks[answer.checks.findIndex((item) => item?.section === section)] = check;
+        await this.event(input, "info", "card_fact_evidence_rechecked",
+          `При повторной сверке подтверждено разделов карточки: ${repaired.size}.`);
+      }
+    }
     const { checks, warningChecks } = answer;
     const issues: CardFactIssue[] = sections.flatMap((section) => {
       const label = CARD_FACT_SECTIONS[section];
       const matching = checks.filter((item) => item?.section === section);
       const check = matching[0];
       const explicitProof = groundedCardProof(doc, check?.sourceId, check?.quote, 4000);
-      const selectedProof = check?.sourceId === "" && check.quote === ""
-        ? proofOptions.find((option) => option.id === check.proofId && option.section === section)
-        : undefined;
-      if (matching.length === 1 && check?.matched === true && (explicitProof || selectedProof))
+      if (matching.length === 1 && check?.matched === true && proofFor(check, section))
         return [];
       const proof = explicitProof;
       const repairProof = matching.length === 1 && check?.matched === false ? proof : undefined;

@@ -5,6 +5,52 @@ import { rateUpdateReason } from "./rate-only-policy.js";
 import { parseRateAuditResponse } from "./rate-audit-response.js";
 import { parseConditionAudit, type ConditionAuditTarget } from "./condition-audit.js";
 const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+
+function quotedDepositTableRate(
+  quote: string,
+  source: string,
+  comparison: AiAuditComparison,
+  rate: number
+): boolean {
+  if (comparison.kind !== "base_rate") return false;
+  let context: Record<string, unknown>;
+  try {
+    context = JSON.parse(comparison.context);
+  } catch {
+    return false;
+  }
+  if (
+    context?.productType !== "deposit" || context.currency !== "RUB" ||
+    context.termFromDays !== context.termToDays || typeof context.termFromDays !== "number" ||
+    (context.durationMode != null && context.durationMode !== "all")
+  ) return false;
+  const lines = (text: string) => text.normalize("NFKC").split(/\r?\n/).map(normalize);
+  const excerpt = lines(quote);
+  // Use the source's original row boundaries so that a model cannot rearrange numeric cells.
+  if (!(`\n${lines(source).join("\n")}\n`).includes(`\n${excerpt.join("\n")}\n`)) return false;
+  const heading = excerpt.findIndex((line) => /^(?:годов[а-я]+\s+)?процентн[а-я]+\s+ставк[а-я]*.*%/u.test(line));
+  const termsAt = excerpt.findIndex((line, index) => index > heading && /^срок вклада в днях$/.test(line));
+  if (heading < 0 || termsAt <= heading || termsAt - heading > 4) return false;
+  const terms = excerpt[termsAt + 1]?.split(" ") ?? [];
+  if (!terms.every((term) => /^\d{1,5}$/.test(term)) || new Set(terms.map(Number)).size !== terms.length)
+    return false;
+  const column = terms.map(Number).indexOf(context.termFromDays);
+  if (column < 0) return false;
+  const row = /^(?:рубли|rub)\s+(?:от\s+)?(\d{1,3}(?: \d{3})+|\d+)(?:\s+до\s+(\d{1,3}(?: \d{3})+|\d+))?\s+(\d{1,3}[.,]\d{1,4}(?: \d{1,3}[.,]\d{1,4})*)$/u;
+  const entries = excerpt.slice(termsAt + 2).filter(Boolean);
+  if (entries.length !== 1) return false;
+  const amountsAndRates = row.exec(entries[0]!);
+  if (!amountsAndRates) return false;
+  const [, minimum, maximum, rates] = amountsAndRates;
+  const cells = rates!.split(" ");
+  const minimumAmount = context.amountFrom ?? (context.minAmountOnline === context.minAmountBranch
+    ? context.minAmountOnline : undefined);
+  return cells.length === terms.length &&
+    Number(minimum!.replaceAll(" ", "")) === minimumAmount &&
+    (maximum ? Number(maximum.replaceAll(" ", "")) : null) === (context.amountTo ?? null) &&
+    Number(cells[column]!.replace(",", ".")) === rate;
+}
+
 export function parseRateVerdict(
   raw: string,
   targets: AiAuditTarget[],
@@ -99,7 +145,8 @@ export function parseRateVerdict(
         : Array.from(
             quote.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:%|процент|годовых)/gi),
             (match) => match[1]!
-          ).some((n) => Number(n.replace(",", ".")) === candidate));
+          ).some((n) => Number(n.replace(",", ".")) === candidate) ||
+          (!!source && !source.visual && quotedDepositTableRate(quote, source.text, comparison, candidate)));
     if (!numericEvidence)
       reasons.push(
         comparison.kind === "cbr_offset"

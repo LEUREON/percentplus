@@ -262,7 +262,7 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
       });
       expect(reserve.mock.calls).toEqual([[], ["gemini-3.1-pro"]]);
       expect(generate.mock.calls[1]?.[5]).toEqual([large ? image : pdf]);
-      if (large) expect(render).toHaveBeenCalledWith(pdf.data, [1], input.signal);
+      if (large) expect(render).toHaveBeenCalledWith(pdf.data, [1], expect.any(AbortSignal));
       expect(events.map((event) => event.action)).toContain("document_scan_review");
       expect(model.auditDepositRate).not.toHaveBeenCalled();
       expect(await published()).toHaveLength(0);
@@ -810,14 +810,17 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect((await catalog.listDepositOffers(query)).items).toEqual([]);
   });
 
-  it("accepts selected verified quotations only for the independently matched section", async () => {
+  it.each([false, true])("accepts grounded proof selections for matched sections (repair: %s)", async (repair) => {
     vi.mocked(model.generateAutomationResponse).mockImplementation(async (_config, system, prompt) => {
       const payload = JSON.parse(prompt);
+      const retry = system.includes("Повторная сверка цитат.");
       return {
         usage: undefined,
         text: JSON.stringify(system.startsWith("Проверь все фактические")
           ? {
-              checks: ["basics", "payment", "operations", "closure", "conditions"].map((section) => {
+              checks: (retry ? ["basics"] : ["basics", "payment", "operations", "closure", "conditions"]).map((section) => {
+                if (repair && section === "basics" && !retry)
+                  return { section, matched: true, sourceId: "S1", quote: "Пересказ условий" };
                 const proof = payload.proofOptions?.find((option: { section: string }) => option.section === section);
                 return proof
                   ? { section, matched: true, sourceId: "", quote: "", proofId: proof.id }
@@ -829,6 +832,7 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     });
     await executor.execute(input);
     expect(await published()).toHaveLength(1);
+    expect(events.some((event) => event.action === "card_fact_evidence_rechecked")).toBe(repair);
   });
 
   it("uses OCR originals when independently verifying common product facts", async () => {
@@ -908,14 +912,14 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
       sourceUrl,
       "",
       values.name,
-      input.signal,
+      expect.any(AbortSignal),
       true,
       incomplete
     );
     expect(auditor.verifyForAutomation).toHaveBeenLastCalledWith(
       before!.draft.offerPublicId,
       sourceUrl,
-      input.signal,
+      expect.any(AbortSignal),
       undefined,
       doc
     );
@@ -1037,7 +1041,7 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(parser.parseFromUrl).toHaveBeenCalledWith(
       "https://bank.example/deposits/broken",
       undefined,
-      input.signal
+      expect.any(AbortSignal)
     );
     const finished = await executeBatch(2);
     expect(finished.hasMore).toBe(false);
@@ -1074,7 +1078,7 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(await published()).toHaveLength(1);
   });
 
-  it("publishes independently verified products sharing a single official page", async () => {
+  it("publishes a verified product before yielding and resumes other products on the same page", async () => {
     const official = "https://bank.example";
     const names = ["Вклад «Доход»", "Вклад «Сезон»"];
     const text = names.map((name) => `## ${name}\nУсловия действующего продукта.`).join("\n");
@@ -1116,9 +1120,24 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
         bankName: "Autonomy test bank"
       };
     });
-    const oneAtATime = { ...input, settings: { ...input.settings, maxProductsPerBank: 1 } };
-    expect((await executor.execute(oneAtATime)).hasMore).toBe(true);
-    await executor.execute({ ...oneAtATime, previousEvents: [...events] });
+    const clock = vi.spyOn(Date, "now");
+    const firstBatch = {
+      ...input,
+      onProgress: async (event: AutomationEvent) => {
+        events.push(event);
+        if (event.action === "product_created") clock.mockReturnValue(Date.now() + 91_000);
+      }
+    };
+    try {
+      expect((await executor.execute(firstBatch)).hasMore).toBe(true);
+      expect((await published()).map(({ product }) => product.name)).toEqual([names[0]]);
+      const [bank] = await connection.database.select().from(banks).where(eq(banks.publicId, input.bankPublicId));
+      const publicCatalog = await new CatalogService(connection).listDepositOffers(parseDepositListQuery({ bank: bank!.slug }));
+      expect(publicCatalog.items).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+    }
+    await executor.execute({ ...input, previousEvents: [...events] });
     expect((await published()).map(({ product }) => product.name).sort()).toEqual(names);
     expect(
       new Set(

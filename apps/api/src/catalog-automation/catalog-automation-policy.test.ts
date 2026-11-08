@@ -16,6 +16,14 @@ import type { AiProductDraftResponse } from "@bank-scanner/contracts/product-edi
 import type { AiAuditVerdict } from "@bank-scanner/contracts/ai-rate-auditor";
 
 describe("autonomous source and publication boundaries", () => {
+  it("repairs duplicated PSB personal paths without rewriting other banks", () => {
+    expect(canonicalProductUrl("https://www.psbank.ru/personal/personal/savingsaccount/impuls"))
+      .toBe("https://www.psbank.ru/personal/savingsaccount/impuls");
+    expect(canonicalProductUrl("https://psbank.ru/personal/personal/saving/stabilnyi-dokhod"))
+      .toBe("https://psbank.ru/personal/saving/stabilnyi-dokhod");
+    expect(canonicalProductUrl("https://bank.example/personal/personal/saving/test"))
+      .toBe("https://bank.example/personal/personal/saving/test");
+  });
   it("excludes an account bonus while retaining the account itself", () => {
     expect(
       nonProductCatalogOffer(
