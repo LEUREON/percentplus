@@ -85,7 +85,9 @@ import {
   retainedAuditRuns
 } from "@bank-scanner/contracts/ai-rate-auditor";
 import { selectRunDeposits, settingsForRun } from "./run-policy.js";
-import { automationModelConfig, canRetryDocumentAudit, type DocumentModelFallback } from "./document-model-fallback.js";
+import { automationModelConfig, canRetryDocumentAudit, documentFallbackConfig, type DocumentModelFallback } from "./document-model-fallback.js";
+import { isModelTimeoutCode } from "./audit-request-error.js";
+import { DEFAULT_AUTOMATION_SETTINGS } from "@bank-scanner/contracts/catalog-automation";
 import { AI_DOCUMENT_BASE64_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
 
 type AuditRunOptions = {
@@ -99,6 +101,8 @@ export const DEFAULT_SETTINGS: AiAuditorSettings = {
   provider: "gemini",
   apiKey: "",
   baseUrl: "https://generativelanguage.googleapis.com",
+  reserveBaseUrl: "",
+  reserveApiKey: "",
   model: "gemini-3.8-flash",
   temperature: 0.1,
   thinkingLevel: "medium",
@@ -132,7 +136,8 @@ interface StoredData {
   cancelRunId?: string | null;
 }
 function settingsView(settings: AiAuditorSettings): AiAuditorSettings {
-  return { ...settings, apiKey: "", apiKeyConfigured: !!settings.apiKey };
+  return { ...settings, apiKey: "", apiKeyConfigured: !!settings.apiKey,
+    reserveApiKey: "", reserveApiKeyConfigured: !!settings.reserveApiKey };
 }
 const LOCK_ID = 73928401;
 @Injectable()
@@ -641,9 +646,13 @@ export class AiRateAuditorService {
   ): Promise<AiAuditorSettings> {
     const body = record(input);
     if (body.apiKey !== undefined) boundedText(body.apiKey, "API ключ", 2000);
+    const reserveBaseUrl = body.reserveBaseUrl === undefined ? undefined
+      : boundedText(body.reserveBaseUrl, "Адрес резервного шлюза", 2000);
+    const reserveApiKey = body.reserveApiKey === undefined ? undefined
+      : boundedText(body.reserveApiKey, "Ключ резервного шлюза", 2000);
     if (body.clearApiKey !== undefined && typeof body.clearApiKey !== "boolean")
       throw new BadRequestException("Некорректный флаг удаления ключа");
-    const allowed = [...Object.keys(DEFAULT_SETTINGS), "apiKeyConfigured", "clearApiKey"];
+    const allowed = [...Object.keys(DEFAULT_SETTINGS), "apiKeyConfigured", "clearApiKey", "reserveApiKeyConfigured"];
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       throw new BadRequestException("Неизвестные поля настроек");
     if (input.schedule !== undefined) record(input.schedule);
@@ -666,15 +675,21 @@ export class AiRateAuditorService {
         (input.provider !== undefined && input.provider !== previous.provider);
       if (changedEndpoint && !input.apiKey?.trim() && previous.apiKey && !input.clearApiKey)
         throw new BadRequestException("При смене шлюза введите ключ заново");
+      const nextReserveUrl = reserveBaseUrl ?? previous.reserveBaseUrl ?? "";
+      if (nextReserveUrl && reserveBaseUrl !== undefined && reserveBaseUrl !== previous.reserveBaseUrl && !reserveApiKey)
+        throw new BadRequestException("При смене резервного шлюза введите его ключ заново.");
       saved = {
         ...previous,
         ...input,
         apiKey: input.clearApiKey ? "" : input.apiKey?.trim() || previous.apiKey,
+        reserveBaseUrl: nextReserveUrl,
+        reserveApiKey: nextReserveUrl ? reserveApiKey || previous.reserveApiKey || "" : "",
         schedule: { ...previous.schedule, ...input.schedule }
       };
       validateSettings(saved);
       delete saved.clearApiKey;
       delete saved.apiKeyConfigured;
+      delete saved.reserveApiKeyConfigured;
       data.settings = {
         ...saved,
         apiKey: input.clearApiKey
@@ -691,6 +706,22 @@ export class AiRateAuditorService {
     record(req);
     boundedText(req.apiKey, "API ключ", 2000);
     const saved = this.settings(await this.loadStoredData());
+    if (req.reserve === true) {
+      const url = boundedText(req.baseUrl, "Адрес резервного шлюза", 2000);
+      if (!url) throw new BadRequestException("Укажите отдельный адрес резервного шлюза.");
+      if (!req.apiKey.trim() && url !== saved.reserveBaseUrl)
+        throw new BadRequestException("Для другого резервного шлюза введите его ключ.");
+      const config = { ...saved, reserveBaseUrl: url, reserveApiKey: req.apiKey.trim() || saved.reserveApiKey || "" };
+      validateSettings(config);
+      const { rows } = await this.connection.pool.query<{ model: string | null }>(
+        "SELECT settings->>'documentFallbackModel' AS model FROM content.catalog_automation_settings WHERE key='primary'"
+      );
+      const model = rows[0]?.model || DEFAULT_AUTOMATION_SETTINGS.documentFallbackModel;
+      const reserve = documentFallbackConfig(config, model);
+      const result = await this.geminiClient.testConnection({ provider: reserve.provider, apiKey: reserve.apiKey, baseUrl: url, model });
+      await this.logEntry(result.success ? "info" : "warn", `Резервный шлюз. ${result.message}`);
+      return result;
+    }
     if (!req.apiKey && (req.baseUrl !== saved.baseUrl || req.provider !== saved.provider))
       throw new BadRequestException("Для другого шлюза введите ключ заново");
     const config = { ...saved, ...req, apiKey: req.apiKey || saved.apiKey };
@@ -931,11 +962,12 @@ export class AiRateAuditorService {
           deposit.fileId ? "file" : "url",
           ...(signal ? [signal] : [])
         );
-      let verdict = await audit(settings);
+      let verdict = await audit(documentFallback?.active?.() ?? settings);
       if (documentFallback && canRetryDocumentAudit(doc, verdict)) {
         const retry = await documentFallback.retry(
           settings,
-          "Основная модель не подтвердила ставки по документу."
+          "Основная модель не подтвердила ставки по документу.",
+          isModelTimeoutCode(verdict.diagnostics?.code)
         );
         if (retry) verdict = await audit(retry);
       }

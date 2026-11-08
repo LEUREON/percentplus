@@ -686,7 +686,7 @@ export class ProductDraftAiService {
         `Документы и контекст превышают лимит входа (${prompt.length} символов). Выберите более точный документ или увеличьте лимит в настройках ИИ. Текст не обрезался.`
       );
     onModel();
-    await reserveModelCall?.();
+    const initialModel = await reserveDocumentModel(config, reserveModelCall, documentFallback);
     const compactDraft =
       !!reserveModelCall && (prompt.length > 45_000 || sourceCoverage.length > 0);
     let triedEvidenceRepair = false;
@@ -797,10 +797,11 @@ export class ProductDraftAiService {
     };
     let answer;
     try {
-      answer = await read(config);
+      answer = await read(initialModel);
     } catch (error) {
       signal.throwIfAborted();
       const timedOut = error instanceof AuditRequestError && isModelTimeoutCode(error.details.code);
+      if (timedOut && documentFallback?.active?.()) throw new AutomationGatewayTimeout();
       if (!(error instanceof DocumentModelAnswerError) && !(timedOut && documentFallback)) throw error;
       const reserve = await documentFallback?.retry(
         config,
@@ -809,12 +810,12 @@ export class ProductDraftAiService {
         timedOut
       );
       if (!reserve && (timedOut || !reserveModelCall)) throw error;
-      if (!reserve) await reserveModelCall?.();
+      if (!reserve) await reserveDocumentModel(config, reserveModelCall, documentFallback);
       const original = timedOut ? undefined : documents.find(
         ({ document }) =>
           document.format === "pdf" && !!document.inlineData && document.rawBytesSize <= 8_000_000
       );
-      answer = await read(reserve ?? config, {
+      answer = await read(reserve ?? initialModel, {
         reason: error.message.slice(0, 1500),
         ...(original?.document.inlineData
           ? { original: { id: original.id, inlineData: original.document.inlineData } }

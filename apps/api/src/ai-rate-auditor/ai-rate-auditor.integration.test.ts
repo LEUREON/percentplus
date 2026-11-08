@@ -355,6 +355,23 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
       true
     );
   });
+  it("stores and tests the reserve key only for its configured endpoint without returning it", async () => {
+    const service = makeService();
+    const test = vi.spyOn(client, "testConnection").mockResolvedValue({ success: true, message: "OK", latencyMs: 1 });
+    const baseUrl = "https://backup.example/v1beta";
+    await expect(service.updateSettings({ reserveBaseUrl: baseUrl })).rejects.toThrow("его ключ");
+    const saved = await service.updateSettings({ reserveBaseUrl: baseUrl, reserveApiKey: "test-backup-key" });
+    expect(saved).toMatchObject({ reserveBaseUrl: baseUrl, reserveApiKey: "", reserveApiKeyConfigured: true });
+    expect((await service.getStatus()).settings.reserveApiKey).toBe("");
+    expect((await service.updateSettings({ reserveApiKey: "" })).reserveApiKeyConfigured).toBe(true);
+    await expect(service.updateSettings({ reserveBaseUrl: "https://other.example" })).rejects.toThrow("его ключ");
+    await service.testConnection({ provider: "gemini", model: "primary", apiKey: "", baseUrl, reserve: true });
+    expect(test).toHaveBeenCalledWith(expect.objectContaining({ baseUrl, apiKey: "test-backup-key", model: "gemini-3.1-pro" }));
+    await expect(service.testConnection({ provider: "gemini", model: "primary", apiKey: "",
+      baseUrl: "https://other.example", reserve: true })).rejects.toThrow("его ключ");
+    expect(test).toHaveBeenCalledOnce();
+    expect((await service.updateSettings({ reserveBaseUrl: "" })).reserveApiKeyConfigured).toBe(false);
+  });
   it("retains reports from earlier days when reading status and checking a disabled schedule", async () => {
     const service = makeService();
     const history = [

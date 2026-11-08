@@ -1210,6 +1210,43 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(model.auditDepositRate).toHaveBeenCalledOnce();
   });
 
+  it("discovers and publishes through the independent gateway after the primary search times out", async () => {
+    const primaryUrl = "https://primary.example/v1beta";
+    const reserveUrl = "https://reserve.example/v1beta";
+    vi.mocked(auditor.productDraftConnectionConfig).mockResolvedValue({
+      ...DEFAULT_SETTINGS, provider: "gemini_proxy", baseUrl: primaryUrl, apiKey: "primary-key",
+      reserveBaseUrl: reserveUrl, reserveApiKey: "reserve-key"
+    });
+    const generate = vi.mocked(model.generateAutomationResponse);
+    generate.mockRejectedValueOnce(new AuditRequestError("Истекло время ожидания", { code: "REQUEST_TIMEOUT" }));
+    const draft = vi.mocked(drafts.generateForAutomation);
+    const originalDraft = draft.getMockImplementation()!;
+    draft.mockImplementation(async (...args) => {
+      expect(args[1].documentFallback?.active?.()).toMatchObject({ baseUrl: reserveUrl, apiKey: "reserve-key" });
+      const prepared = await originalDraft(...args);
+      const request = args[0] as { values: ProductEditorValues; sourceUrl: string };
+      prepared.result.values.name = request.values.name;
+      prepared.result.values.actionLinks[0]!.url = request.sourceUrl;
+      return prepared;
+    });
+    const reserve = vi.fn(async (_model?: string) => undefined);
+    const bankRun = { ...input, reserveModelCall: reserve, settings: { ...input.settings, documentFallbackEnabled: true } };
+    await executor.execute(bankRun);
+    expect(generate.mock.calls[0]?.[0]).toMatchObject({ baseUrl: primaryUrl, apiKey: "primary-key" });
+    for (const [config] of generate.mock.calls.slice(1))
+      expect(config).toMatchObject({ baseUrl: reserveUrl, apiKey: "reserve-key" });
+    expect(model.auditDepositRate).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: reserveUrl, apiKey: "reserve-key" }),
+      expect.anything(), expect.anything(), sourceUrl, "url", expect.any(AbortSignal));
+    expect(reserve.mock.calls).toEqual([[], ["gemini-3.1-pro"], ["gemini-3.1-pro"], ["gemini-3.1-pro"]]);
+    expect(await published()).toHaveLength(1);
+    await executor.execute({ ...bankRun, previousEvents: [...events, {
+      at: new Date().toISOString(), level: "info", action: "discovered", message: "Найден следующий вклад",
+      details: { pendingUrls: [], candidates: [{ name: "Вклад Резерв", url: "https://bank.example/deposits/reserve", productType: "deposit" }] }
+    }] });
+    expect((await published()).map(({ product }) => product.name)).toContain("Вклад Резерв");
+    expect(generate.mock.calls.filter(([config]) => config.baseUrl === primaryUrl)).toHaveLength(1);
+  });
+
   it("resumes an inaccessible homepage from routes on the official sitemap", async () => {
     const readMap = vi.spyOn(sitemap, "officialSitemapRoutes").mockResolvedValue([sourceUrl]);
     vi.mocked(parser.parseFromUrl).mockImplementation(async (url) => {

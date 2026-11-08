@@ -34,6 +34,9 @@ export interface AiAuditorSettings {
   apiKeyConfigured?: boolean;
   clearApiKey?: boolean;
   baseUrl: string;
+  reserveBaseUrl?: string;
+  reserveApiKey?: string;
+  reserveApiKeyConfigured?: boolean;
   model: string;
   temperature: number;
   thinkingLevel?: "low" | "medium" | "high";
@@ -411,6 +414,7 @@ export function retainedAuditRuns(
 }
 
 export interface TestConnectionRequest {
+  reserve?: boolean;
   provider: AiAuditorProvider;
   apiKey: string;
   baseUrl: string;

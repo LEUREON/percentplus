@@ -2,7 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import type { AiAuditVerdict } from "@bank-scanner/contracts/ai-rate-auditor";
 import type { ParsedDocumentResult } from "./document-parser.service.js";
 import type { ClientConnectionConfig } from "./gemini-client.service.js";
-import { isModelTimeoutCode } from "./audit-request-error.js";
+import { AuditRequestError, AutomationGatewayTimeout, isModelTimeoutCode } from "./audit-request-error.js";
 
 export function automationModelConfig<T extends ClientConnectionConfig>(config: T) {
   return { ...config, modelTimeoutSeconds: Math.min(config.modelTimeoutSeconds ?? 180, 65),
@@ -30,10 +30,48 @@ export async function reserveDocumentModel(
   return active ?? primary;
 }
 
+export async function requestWithDocumentFallback<T>(
+  primary: ClientConnectionConfig,
+  reserve: (model?: string) => Promise<void>,
+  fallback: DocumentModelFallback | undefined,
+  signal: AbortSignal,
+  reason: string,
+  request: (config: ClientConnectionConfig) => Promise<T>
+): Promise<T> {
+  const active = await reserveDocumentModel(primary, reserve, fallback);
+  try {
+    return await request(active);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof AuditRequestError) || !isModelTimeoutCode(error.details.code)) throw error;
+    if (fallback?.active?.()) throw new AutomationGatewayTimeout();
+    const alternate = await fallback?.retry(primary, reason, true);
+    if (!alternate) throw error;
+    try {
+      return await request(alternate);
+    } catch (failure) {
+      signal.throwIfAborted();
+      if (failure instanceof AuditRequestError && isModelTimeoutCode(failure.details.code))
+        throw new AutomationGatewayTimeout();
+      throw failure;
+    }
+  }
+}
+
 export function documentFallbackConfig(
   primary: ClientConnectionConfig,
   model: string
 ): ClientConnectionConfig {
+  const { reserveBaseUrl, reserveApiKey, ...connection } = primary;
+  if (reserveBaseUrl) {
+    const reserve = new URL(reserveBaseUrl);
+    const primaryOrigin = new URL(primary.baseUrl || "https://generativelanguage.googleapis.com").origin;
+    if (reserve.protocol !== "https:" || reserve.origin === primaryOrigin || reserve.username ||
+        reserve.password || reserve.search || reserve.hash || reserve.pathname.includes(":generateContent") ||
+        !reserveApiKey?.trim()) throw new BadRequestException("Проверьте адрес и ключ отдельного резервного шлюза.");
+    return { ...connection, provider: reserve.origin === "https://generativelanguage.googleapis.com" ? "gemini" : "gemini_proxy",
+      baseUrl: reserve.href, apiKey: reserveApiKey, model, maxTransportAttempts: 1 };
+  }
   if (
     !["gemini", "gemini_proxy"].includes(primary.provider) ||
     primary.baseUrl?.includes(":generateContent")
@@ -43,7 +81,7 @@ export function documentFallbackConfig(
     );
   if (model === primary.model?.trim().replace(/^models\//, ""))
     throw new BadRequestException("Резервная модель должна отличаться от основной.");
-  return { ...primary, model, maxTransportAttempts: 1 };
+  return { ...connection, model, maxTransportAttempts: 1 };
 }
 
 export function canRetryDocumentAudit(document: ParsedDocumentResult, verdict: AiAuditVerdict) {

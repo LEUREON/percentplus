@@ -52,6 +52,14 @@ export function validateSettings(settings: AiAuditorSettings) {
   if (url.search) throw new BadRequestException("Ключ и параметры нельзя указывать в URL шлюза");
   if (settings.provider === "gemini" && url.origin !== "https://generativelanguage.googleapis.com")
     throw new BadRequestException("Для другого адреса выберите сторонний шлюз");
+  const reserveBaseUrl = boundedText(settings.reserveBaseUrl ?? "", "Адрес резервного шлюза", 2000);
+  const reserveKey = boundedText(settings.reserveApiKey ?? "", "Ключ резервного шлюза", 2000);
+  if (reserveBaseUrl) {
+    const reserveUrl = httpUrl(reserveBaseUrl, true);
+    if (reserveUrl.origin === url.origin || reserveUrl.search || reserveUrl.pathname.includes(":generateContent"))
+      throw new BadRequestException("Резервному шлюзу нужен отдельный HTTPS-адрес без ключа, параметров и имени модели.");
+    if (!reserveKey) throw new BadRequestException("Введите ключ резервного шлюза.");
+  }
   if (!boundedText(settings.model, "Модель", 200)) throw new BadRequestException("Укажите модель");
   if (
     settings.thinkingLevel !== undefined &&

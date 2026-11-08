@@ -49,6 +49,8 @@ export interface ClientConnectionConfig {
   provider: AiAuditorProvider;
   apiKey: string;
   baseUrl?: string;
+  reserveBaseUrl?: string;
+  reserveApiKey?: string;
   model?: string;
   temperature?: number;
   thinkingLevel?: "low" | "medium" | "high";

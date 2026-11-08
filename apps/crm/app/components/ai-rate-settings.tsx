@@ -54,7 +54,7 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
       setBusy(false);
     }
   };
-  const test = async () => {
+  const test = async (reserve = false) => {
     setBusy(true);
     setMessage("");
     try {
@@ -64,9 +64,10 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
           method: "POST",
           body: JSON.stringify({
             provider: form.provider,
-            apiKey: form.apiKey,
-            baseUrl: form.baseUrl,
-            model: form.model
+            apiKey: reserve ? form.reserveApiKey ?? "" : form.apiKey,
+            baseUrl: reserve ? form.reserveBaseUrl ?? "" : form.baseUrl,
+            model: form.model,
+            ...(reserve ? { reserve: true } : {})
           })
         },
         csrfToken,
@@ -149,6 +150,27 @@ export function AiRateSettings({ initial, csrfToken, canAutoApply, onClose, onSa
           <button type="button" onClick={() => void test()}>
             Проверить подключение
           </button>
+          <h3>Отдельный шлюз для резерва</h3>
+          <p>Автономный каталог сможет переключиться на этот адрес, если основной шлюз не отвечает. Модель задаётся в разделе «Резервная модель».</p>
+          <div className="air-fields">
+            <label className="air-wide">
+              HTTPS-адрес резервного Gemini API
+              <input type="url" value={form.reserveBaseUrl ?? ""}
+                onChange={(e) => patch({ reserveBaseUrl: e.target.value })}
+                placeholder="Пустое поле использует основной шлюз" />
+            </label>
+            {!!form.reserveBaseUrl?.trim() && (
+              <label className="air-wide">
+                API-ключ резервного шлюза
+                <input type="password" autoComplete="new-password" value={form.reserveApiKey ?? ""}
+                  onChange={(e) => patch({ reserveApiKey: e.target.value })}
+                  placeholder={form.reserveApiKeyConfigured ? "Ключ сохранён" : "Введите отдельный ключ"} />
+              </label>
+            )}
+          </div>
+          {!!form.reserveBaseUrl?.trim() && (
+            <button type="button" onClick={() => void test(true)}>Проверить резервное подключение</button>
+          )}
           <h3>Режимы проверки</h3>
           <div className="air-mode-cards">
             <article>
