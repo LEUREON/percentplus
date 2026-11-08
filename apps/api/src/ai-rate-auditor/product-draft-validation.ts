@@ -64,10 +64,16 @@ const invalid = (candidate: unknown) => {
     throw error;
   }
 };
+export class DraftFieldFormatError extends BadRequestException {
+  constructor(readonly field: string, row?: number) {
+    super(
+      `Ответ ИИ: ${row === undefined ? "карточка" : `ставка №${row}`}, поле «${labels[field] ?? "Формат данных"}» не соответствует формату редактора. Карточка не изменена.`
+    );
+  }
+}
+
 function fail(field: string, row?: number): never {
-  throw new BadRequestException(
-    `Ответ ИИ: ${row === undefined ? "карточка" : `ставка №${row}`}, поле «${labels[field] ?? "Формат данных"}» не соответствует формату редактора. Карточка не изменена.`
-  );
+  throw new DraftFieldFormatError(field, row);
 }
 
 // Diagnostic probes use the same authoritative editor validator, only after it rejects a response.

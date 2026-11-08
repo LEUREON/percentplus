@@ -1,10 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { parseProductDraft } from "./product-draft-response.js";
+import { DraftOperationsFormatError, parseProductDraft, replaceDraftOperations } from "./product-draft-response.js";
 import { productDraftFixture } from "./fixtures/product-draft.js";
 import { draftStyleExample } from "./product-draft-prompt.js";
 
 describe("generated product draft validation", () => {
   const partialDraft = { clearUnverifiedRates: true, restoreUnverifiedSections: true };
+  it("moves a long operation explanation without dropping any existing condition text", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const text = "Ограничение действует со дня пополнения. ".repeat(16).trim();
+    const conditions = "Лимит пополнения составляет 10 000 рублей.";
+    answer.values.operations.replenishment = { enabled: true, hasConditions: true, text, conditions };
+    answer.evidence.push({ section: "operations", sourceId: "S1", quote: doc.text });
+    const result = parseProductDraft(JSON.stringify(answer), original, doc, { recoverEvidence: true });
+    expect(result.values.operations.replenishment).toEqual({
+      enabled: true, hasConditions: true, text: "", conditions: `${text}\n\n${conditions}`
+    });
+  });
+  it("rejects a format repair that changes a known operation rule", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const operations = structuredClone(answer.values.operations);
+    operations.withdrawal.enabled = !operations.withdrawal.enabled;
+    Object.assign(answer.values.operations.withdrawal, { text: null });
+    try {
+      parseProductDraft(JSON.stringify(answer), original, doc, { recoverEvidence: true });
+      expect.unreachable("The malformed operation should be rejected");
+    } catch (error) {
+      expect(error).toBeInstanceOf(DraftOperationsFormatError);
+      expect(() => replaceDraftOperations(error as DraftOperationsFormatError, JSON.stringify({ operations })))
+        .toThrow("Операции");
+    }
+  });
   it("restores an unused editor title when the automation reply gives a valid variant name", () => {
     const { original, doc, answer } = productDraftFixture();
     const row = answer.values.rates[0]!;

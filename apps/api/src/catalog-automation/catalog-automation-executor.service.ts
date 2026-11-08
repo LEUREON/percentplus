@@ -1163,6 +1163,19 @@ export class CatalogAutomationExecutor {
             existing ?? candidate,
             { count, recovered }
           ),
+        onOperationsRepair: async (phase, failure) =>
+          this.event(
+            input,
+            phase === "failed" ? "warning" : "info",
+            `operations_repair_${phase}`,
+            {
+              started: "Исправляется формат раздела «Операции». В модель отправляется только этот раздел.",
+              completed: "Формат раздела «Операции» исправлен. Проверка условий продолжена.",
+              failed: "Исправить формат раздела «Операции» не удалось. Карточка требует повторной проверки."
+            }[phase],
+            existing ?? candidate,
+            failure ? diagnosticError(failure) : undefined
+          ),
         ...(currentDocument && !extra ? { document: currentDocument } : {}),
         ...(documentFallback ? { documentFallback } : {})
       }

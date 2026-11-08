@@ -67,6 +67,10 @@ const operation = object({
   hasConditions: flag,
   conditions: text
 });
+const operations = object({ replenishment: operation, withdrawal: operation, renewal: operation });
+export const PRODUCT_OPERATIONS_REPAIR_SCHEMA = object({
+  operations: { ...operations, nullable: true }
+});
 const sourceId = choice("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8");
 const evidenceQuote: DraftResponseSchema = { type: "STRING", minLength: "8", maxLength: "2000" };
 
@@ -140,7 +144,7 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
       destination: choice("", "separate_account", "capitalize", "choice", "custom"),
       destinationDescription: text
     }),
-    operations: object({ replenishment: operation, withdrawal: operation, renewal: operation }),
+    operations,
     earlyClosure: object({
       kind: choice("recalculate", "keep", "conditional", "custom"),
       rate: number,

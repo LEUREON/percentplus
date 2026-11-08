@@ -3,7 +3,7 @@ import type {
   AiProductDraftEvidence,
   ProductEditorValues
 } from "@bank-scanner/contracts/product-editor";
-import { validateDraftValues } from "./product-draft-validation.js";
+import { DraftFieldFormatError, validateDraftValues } from "./product-draft-validation.js";
 import { cbrOffsetEvidence } from "@bank-scanner/contracts/ai-rate-auditor";
 import type { ParsedDocumentResult } from "./document-parser.service.js";
 import { DRAFT_SHARED_RATE_FIELDS } from "./product-draft-schema.js";
@@ -19,6 +19,55 @@ export class DraftEvidenceError extends BadRequestException {
     super(
       `Не подтверждены цитаты (${issues.length}). Разделы: ${[...new Set(issues.map(({ section }) => section))].slice(0, 8).join(", ")}. Карточка не изменена.`
     );
+  }
+}
+
+export class DraftOperationsFormatError extends BadRequestException {
+  constructor(readonly draft: Record<string, unknown>, message: string) {
+    super(message);
+  }
+}
+
+export function replaceDraftOperations(problem: DraftOperationsFormatError, text: string): string {
+  const operations = record(record(decodeDraftJson(text)).operations);
+  const candidate = record(problem.draft.values);
+  const before = candidate.operations;
+  if (before && typeof before === "object" && !Array.isArray(before)) {
+    for (const key of ["replenishment", "withdrawal", "renewal"]) {
+      const previous = (before as Record<string, unknown>)[key];
+      if (!previous || typeof previous !== "object" || Array.isArray(previous)) continue;
+      const next = record(operations[key]);
+      const nextText = normalize([next.text, next.conditions].filter((value) => typeof value === "string").join(" "));
+      for (const field of ["enabled", "hasConditions"]) {
+        const value = (previous as Record<string, unknown>)[field];
+        if (typeof value === "boolean" && next[field] !== value) throw problem;
+      }
+      for (const field of ["text", "conditions"]) {
+        const value = (previous as Record<string, unknown>)[field];
+        if (typeof value === "string" && !nextText.includes(normalize(value))) throw problem;
+      }
+    }
+  }
+  return JSON.stringify({
+    ...problem.draft,
+    values: { ...candidate, operations }
+  });
+}
+
+function moveLongOperationDescriptions(operations: unknown) {
+  if (!operations || typeof operations !== "object" || Array.isArray(operations)) return;
+  const section = operations as Record<string, unknown>;
+  for (const key of ["replenishment", "withdrawal", "renewal"]) {
+    const value = section[key];
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const item = value as Record<string, unknown>;
+    const { enabled, hasConditions, text, conditions } = item;
+    if (enabled !== true || hasConditions !== true || typeof text !== "string" ||
+        text.length <= 500 || typeof conditions !== "string") continue;
+    const details = conditions && conditions !== text ? `${text}\n\n${conditions}` : text;
+    if (details.length > 4000) continue;
+    item.text = "";
+    item.conditions = details;
   }
 }
 
@@ -231,7 +280,15 @@ export function parseProductDraft(
     const item = record(condition);
     for (const key of ["buttonLabel", "buttonUrl", "actionLabel", "actionUrl"]) delete item[key];
   }
-  const values = validateDraftValues(candidate, original);
+  if (options.recoverEvidence) moveLongOperationDescriptions(candidate.operations);
+  let values: ProductEditorValues;
+  try {
+    values = validateDraftValues(candidate, original);
+  } catch (error) {
+    if (options.recoverEvidence && error instanceof DraftFieldFormatError && error.field === "operations")
+      throw new DraftOperationsFormatError(raw, error.message);
+    throw error;
+  }
   if (!values.rates.length)
     return fail("В источнике не удалось выделить варианты ставок. Карточка не изменена.");
   if (

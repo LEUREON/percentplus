@@ -299,6 +299,38 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     await executor.execute(input);
     expect(await published()).toHaveLength(1);
   });
+  it.each([true, false])("repairs only malformed operations before deciding publication (valid repair: %s)", async (valid) => {
+    vi.mocked(drafts.generateForAutomation).mockRestore();
+    const malformed = structuredClone(result);
+    Object.assign(malformed.values.operations.withdrawal, { text: null });
+    const draftRequest = vi.spyOn(model, "generateProductDraft").mockResolvedValue({
+      text: JSON.stringify(malformed), usage: undefined
+    });
+    const generate = vi.mocked(model.generateAutomationResponse);
+    const normal = generate.getMockImplementation()!;
+    generate.mockImplementation(async (...args) => {
+      if (!args[1].startsWith("Исправь только формат раздела operations")) return normal(...args);
+      expect(JSON.parse(args[2])).toEqual({
+        operations: malformed.values.operations,
+        evidence: [{ sourceId: "S1", quote: sourceText }]
+      });
+      const operations = structuredClone(result.values.operations);
+      if (!valid) operations.withdrawal.enabled = !operations.withdrawal.enabled;
+      return { text: JSON.stringify({ operations }), usage: undefined };
+    });
+    await executor.execute({
+      ...input,
+      settings: { ...input.settings, documentFallbackEnabled: true, maxAttempts: 1 }
+    });
+    expect(draftRequest).toHaveBeenCalledOnce();
+    expect(events.map(({ action }) => action)).not.toContain("document_fallback");
+    expect(events.map(({ action }) => action).filter((action) =>
+      action.startsWith("operations_repair") || ["product_rates", "product_facts", "product_created"].includes(action)
+    )).toEqual(valid
+      ? ["operations_repair_started", "operations_repair_completed", "product_rates", "product_facts", "product_created"]
+      : ["operations_repair_started", "operations_repair_failed"]);
+    expect(await published()).toHaveLength(valid ? 1 : 0);
+  });
   it("publishes an ATM variant and keeps it separate in the public catalog", async () => {
     const branch = values.rates[0]!;
     values.rates = [
