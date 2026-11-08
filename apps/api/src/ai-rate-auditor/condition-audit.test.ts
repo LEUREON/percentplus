@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor";
 import {
   conditionAuditTargets,
+  conditionPeriodQuotes,
   compactConditionContexts,
   parseConditionAudit
 } from "./condition-audit.js";
@@ -51,6 +52,72 @@ const checked = {
 };
 
 describe("economical read-only condition review", () => {
+  it("matches written Russian durations and numbered months without inferring an extra month", () => {
+    const quote = "Действует в течение первых двух месяцев. С третьего месяца ставка снижается.";
+    const source = { id: "S1", text: quote, visual: false };
+    const check = { ...checked, sourceQuote: quote };
+    const verify = (before: string) =>
+      parseConditionAudit({ conditionChecks: [check] }, [{ ...targets[0]!, before }], [source]);
+    expect(
+      verify("Действует первые 2 расчётных месяца. С 3-го месяца ставка снижается.").matched
+    ).toBe(1);
+    expect(verify("Ставка действует 3 месяца.").unverified).toBe(1);
+    expect(verify("Действует первые 2 недели.").unverified).toBe(1);
+    expect(verify("С 1-го месяца при повторном открытии.").unverified).toBe(1);
+  });
+
+  it("keeps literal billing dates from a PDF as candidate proof", () => {
+    const quote =
+      "Надбавка применяется начиная с пятого числа каждого\nкалендарного месяца по четвёртое число следующего месяца.";
+    const before = "Надбавка действует с 5-го числа по 4-е число следующего месяца.";
+    const bank = [{ id: "S1", text: quote, visual: false }];
+    expect(conditionPeriodQuotes(before, bank)).toEqual([{ sourceId: "S1", quote }]);
+    expect(
+      parseConditionAudit(
+        { conditionChecks: [{ ...checked, sourceQuote: quote }] },
+        [{ ...targets[0]!, before }],
+        bank
+      ).matched
+    ).toBe(1);
+  });
+
+  it("verifies an additional rate parameter using grounded table and footnote fragments", () => {
+    const card = structuredClone(values);
+    card.rates[0]!.parameters = [
+      { id: "cap", name: "Лимит акции", value: "До 1 000 000 ₽ на 3 месяца", affectsReturn: false }
+    ];
+    const parameter = conditionAuditTargets(card, rates).find(
+      ({ label }) => label === "Лимит акции"
+    );
+    expect(parameter?.rateIds).toEqual(["rate:first"]);
+    const bank = [
+      { id: "S1", text: "Максимальная сумма: 1 млн ₽. Надбавка действует 3 месяца.", visual: false }
+    ];
+    const answer = {
+      ...checked,
+      id: parameter!.id,
+      sourceQuote: "Максимальная сумма: 1 млн ₽",
+      additionalEvidence: [{ sourceId: "S1", quote: "Надбавка действует 3 месяца" }]
+    };
+    expect(parseConditionAudit({ conditionChecks: [answer] }, [parameter!], bank)).toMatchObject({
+      matched: 1,
+      checks: [{ additionalEvidence: answer.additionalEvidence }]
+    });
+    expect(
+      parseConditionAudit(
+        {
+          conditionChecks: [
+            {
+              ...answer,
+              additionalEvidence: [{ sourceId: "S1", quote: "Надбавка действует 4 месяца" }]
+            }
+          ]
+        },
+        [parameter!],
+        bank
+      ).unverified
+    ).toBe(1);
+  });
   it("deduplicates conditions across variants but retains every affected rate", () => {
     expect(targets).toHaveLength(1);
     expect(targets[0]?.rateIds).toEqual(["rate:first", "rate:second"]);

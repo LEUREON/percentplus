@@ -36,7 +36,7 @@ const object = (
   properties: Record<string, DraftResponseSchema>,
   required = Object.keys(properties)
 ): DraftResponseSchema => ({ type: "OBJECT", properties, required });
-const channel = choice("any", "online", "branch");
+const channel = choice("any", "online", "branch", "atm");
 const kinds = ["base", "new_customer", "salary", "pensioner", "premium", "conditional", "custom"];
 const dictionary = (keys: string[], max = 4000) =>
   object(Object.fromEntries(keys.map((key) => [key, bounded(max)])), []);
@@ -67,6 +67,8 @@ const operation = object({
   hasConditions: flag,
   conditions: text
 });
+const sourceId = choice("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8");
+const evidenceQuote: DraftResponseSchema = { type: "STRING", minLength: "8", maxLength: "2000" };
 
 export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
   values: object({
@@ -79,6 +81,7 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
     residentOnly: flag,
     minAmountOnline: amount,
     minAmountBranch: amount,
+    minAmountAtm: amount,
     rates: list(
       object({
         id,
@@ -126,7 +129,8 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
           30
         ),
         accrualRules: accrual,
-        interestPayment: object(payment)
+        interestPayment: object(payment),
+        customRateDescription: text
       }),
       200
     ),
@@ -153,9 +157,46 @@ export const PRODUCT_DRAFT_RESPONSE_SCHEMA = object({
         type: "STRING",
         pattern: "^(basics|payment|operations|closure|conditions|rates:.+)$"
       },
-      sourceId: choice("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"),
-      quote: { type: "STRING", minLength: "8", maxLength: "2000" }
+      sourceId,
+      quote: evidenceQuote
     }),
     1000
   )
 });
+
+const values = PRODUCT_DRAFT_RESPONSE_SCHEMA.properties!.values!;
+const rates = values.properties!.rates!;
+const rate = rates.items!;
+export const DRAFT_SHARED_RATE_FIELDS = Object.keys(rate.properties!).filter((key) => key !== "id");
+export const COMPACT_PRODUCT_DRAFT_RESPONSE_SCHEMA: DraftResponseSchema = {
+  ...PRODUCT_DRAFT_RESPONSE_SCHEMA,
+  properties: {
+    ...PRODUCT_DRAFT_RESPONSE_SCHEMA.properties,
+    values: {
+      ...values,
+      properties: {
+        ...values.properties,
+        rates: { ...rates, items: { ...rate, required: ["id"] } }
+      }
+    },
+    commonRateFields: object(
+      Object.fromEntries(DRAFT_SHARED_RATE_FIELDS.map((key) => [key, rate.properties![key]!])),
+      []
+    ),
+    rateEvidenceGroups: list(object({ rowIds: list(id, 200), sourceId, quote: evidenceQuote }), 200)
+  }
+};
+
+export function productDraftResponseSchema(
+  compact: boolean,
+  sourceIds?: string[]
+): DraftResponseSchema {
+  const base = compact ? COMPACT_PRODUCT_DRAFT_RESPONSE_SCHEMA : PRODUCT_DRAFT_RESPONSE_SCHEMA;
+  if (!sourceIds?.length) return base;
+  const schema = structuredClone(base);
+  const sources = choice(...sourceIds);
+  schema.properties!.evidence!.items!.properties!.sourceId = sources;
+  const groups = schema.properties!.rateEvidenceGroups;
+  if (groups) groups.items!.properties!.sourceId = sources;
+  return schema;
+}

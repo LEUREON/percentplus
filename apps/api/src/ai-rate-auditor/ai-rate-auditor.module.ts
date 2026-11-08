@@ -18,6 +18,6 @@ import { ProductDraftAiService } from "./product-draft-ai.service.js";
     ProductDraftAiService,
     AiRateAuditorSchedulerService
   ],
-  exports: [AiRateAuditorService, DocumentParserService, GeminiClientService]
+  exports: [AiRateAuditorService, DocumentParserService, GeminiClientService, ProductDraftAiService]
 })
 export class AiRateAuditorModule {}

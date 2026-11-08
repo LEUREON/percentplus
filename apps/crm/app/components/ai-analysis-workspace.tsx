@@ -25,6 +25,7 @@ import {
 import { AiAuditDailySummary } from "./ai-audit-daily-summary";
 import { AiAutoReports } from "./ai-auto-reports";
 import { AiRateSettings } from "./ai-rate-settings";
+import { CatalogAutomationWorkspace } from "./catalog-automation-workspace";
 import "./ai-analysis-workspace.css";
 const ROOT = "/crm/ai-rate-auditor";
 function runningStage(target?: AiAuditRunTarget) {
@@ -230,12 +231,14 @@ function ProductSource({
     </dialog>
   );
 }
-export function AiAnalysisWorkspace({
+function RateAnalysisWorkspace({
   csrfToken,
-  currentUser
+  currentUser,
+  initialSettingsOpen = false
 }: {
   csrfToken: string;
   currentUser?: CrmAuthenticatedUser;
+  initialSettingsOpen?: boolean;
 }) {
   const canWrite = currentUser?.permissions.includes("catalog.offer.write") ?? false;
   const canManage = currentUser?.permissions.includes("site.settings.manage") ?? false;
@@ -252,7 +255,7 @@ export function AiAnalysisWorkspace({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [runId, setRun] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(initialSettingsOpen);
   const [source, setSource] = useState<DepositAiConfig | null>(null);
   const [report, setReport] = useState<{
     runId?: string | undefined;
@@ -528,7 +531,9 @@ export function AiAnalysisWorkspace({
           <button onClick={() => void load()} disabled={!!busy}>
             Обновить
           </button>
-          {canManage && status && <button onClick={() => setSettingsOpen(true)}>Настройки</button>}
+          {canManage && status && (
+            <button onClick={() => setSettingsOpen(true)}>Настройки ИИ</button>
+          )}
           {canWrite && (
             <button className="air-primary" disabled={locked || !status} onClick={() => start()}>
               Проверить всё вручную
@@ -831,7 +836,7 @@ export function AiAnalysisWorkspace({
           Время московское
         </footer>
       )}
-      {settingsOpen && status && (
+      {canManage && settingsOpen && status && (
         <AiRateSettings
           initial={status.settings}
           csrfToken={csrfToken}
@@ -911,5 +916,40 @@ function HistoryRow({
         <button onClick={onExport}>Скачать отчёт</button>
       </div>
     </article>
+  );
+}
+
+export function AiAnalysisWorkspace(props: {
+  csrfToken: string;
+  currentUser?: CrmAuthenticatedUser;
+}) {
+  const [view, setView] = useState<"automation" | "rates" | "settings">("automation");
+  const section = view === "automation" ? "automation" : "rates";
+  const canManage = props.currentUser?.permissions.includes("site.settings.manage") ?? false;
+  return (
+    <>
+      <nav className="automation-switcher" aria-label="Управление каталогом">
+        <button
+          aria-current={section === "automation" ? "page" : undefined}
+          onClick={() => setView("automation")}
+        >
+          Автономный каталог
+        </button>
+        <button
+          aria-current={section === "rates" ? "page" : undefined}
+          onClick={() => setView("rates")}
+        >
+          Проверка ставок
+        </button>
+        {section === "automation" && canManage && (
+          <button onClick={() => setView("settings")}>Настройки ИИ</button>
+        )}
+      </nav>
+      {section === "automation" ? (
+        <CatalogAutomationWorkspace {...props} />
+      ) : (
+        <RateAnalysisWorkspace {...props} initialSettingsOpen={view === "settings"} />
+      )}
+    </>
   );
 }

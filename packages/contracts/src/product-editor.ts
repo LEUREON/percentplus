@@ -1,4 +1,6 @@
 export { normalizeDraftParameters } from "./product-editor-parameters.js";
+export const PRODUCT_OPENING_CHANNELS = ["any", "online", "branch", "atm"] as const;
+export type ProductOpeningChannel = (typeof PRODUCT_OPENING_CHANNELS)[number];
 export type ProductRateKind =
   "base" | "new_customer" | "pensioner" | "salary" | "premium" | "conditional" | "custom";
 export interface ProductRatePeriod {
@@ -18,7 +20,7 @@ export interface ProductRateTier {
   termFromDays: number | null;
   termToDays: number | null;
   ratePercent: number | null;
-  openingChannel: "any" | "online" | "branch";
+  openingChannel: ProductOpeningChannel;
 }
 export interface ProductRateParameter {
   id: string;
@@ -60,11 +62,11 @@ export interface ProductRateRow {
   amountEnabled?: boolean;
   termEnabled?: boolean;
   channelEnabled?: boolean;
-  openingChannel?: "any" | "online" | "branch";
+  openingChannel?: ProductOpeningChannel;
   tiers?: ProductRateTier[];
   customRateDescription?: string;
   checkAmount?: number | null;
-  checkChannel?: "any" | "online" | "branch";
+  checkChannel?: ProductOpeningChannel;
   periods?: ProductRatePeriod[];
   openingDate?: string;
   periodDescription?: string | null;
@@ -153,9 +155,10 @@ export interface ProductEditorValues {
   bankPublicId: string;
   productType: "deposit" | "savings_account";
   name: string;
-  openingChannel: "any" | "online" | "branch";
+  openingChannel: ProductOpeningChannel;
   minAmountOnline: number | null;
   minAmountBranch: number | null;
+  minAmountAtm?: number | null;
   rates: ProductRateRow[];
   operations: Record<"replenishment" | "withdrawal" | "renewal", ProductOperation>;
   earlyClosure: ProductEarlyClosureValue;

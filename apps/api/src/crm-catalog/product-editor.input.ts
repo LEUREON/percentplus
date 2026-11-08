@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import {
   normalizeProductEditorValues,
+  PRODUCT_OPENING_CHANNELS,
   type ProductEditorValues
 } from "@bank-scanner/contracts/product-editor";
 
@@ -80,9 +81,10 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     fail();
   text(v.name, 500);
   choice(v.productType, ["deposit", "savings_account"]);
-  choice(v.openingChannel, ["any", "online", "branch"]);
+  choice(v.openingChannel, PRODUCT_OPENING_CHANNELS);
   amount(v.minAmountOnline);
   amount(v.minAmountBranch);
+  if (v.minAmountAtm !== undefined) amount(v.minAmountAtm);
   if (!Array.isArray(v.rates) || v.rates.length > 200) fail();
   const kinds = ["base", "new_customer", "salary", "pensioner", "premium", "conditional", "custom"];
   const ids = new Set<string>();
@@ -135,7 +137,7 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
     if (r.cbrOffset !== undefined) signedNumber(r.cbrOffset, -100, 100);
     if (r.boundsMode !== undefined) choice(r.boundsMode, ["inherit", "custom"]);
     for (const key of ["openingChannel", "checkChannel"])
-      if (r[key] !== undefined) choice(r[key], ["any", "online", "branch"]);
+      if (r[key] !== undefined) choice(r[key], PRODUCT_OPENING_CHANNELS);
     if (r.checkAmount !== undefined) amount(r.checkAmount);
     if (r.customRateDescription !== undefined) text(r.customRateDescription);
     if (r.tiers !== undefined) {
@@ -150,7 +152,7 @@ export function parseEditorValues(value: unknown): ProductEditorValues {
         amount(tier.amountTo);
         for (const key of ["termFromDays", "termToDays"]) number(tier[key], undefined, true);
         number(tier.ratePercent, 100);
-        choice(tier.openingChannel, ["any", "online", "branch"]);
+        choice(tier.openingChannel, PRODUCT_OPENING_CHANNELS);
       }
     }
     if (r.rateMode !== undefined) choice(r.rateMode, ["single", "periods"]);

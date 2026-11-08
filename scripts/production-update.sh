@@ -11,18 +11,28 @@ git_safe diff --quiet HEAD -- . || {
   echo "Tracked files have local changes. Review them before updating; nothing stopped." >&2
   exit 1
 }
-# Freeze the reviewed 0000–0054 history and validate the additive 0055 grant and journal.
+# Freeze 0000–0054 and allow only the reviewed additive migration files and journal.
 git_safe diff --quiet bd6cd6d -- packages/database/migrations \
   ':(exclude)packages/database/migrations/0055_ai_auditor_document_deletion.sql' \
+  ':(exclude)packages/database/migrations/0056_catalog_automation.sql' \
+  ':(exclude)packages/database/migrations/0057_deposit_opening_atm.sql' \
+  ':(exclude)packages/database/migrations/0058_deposit_offer_version_verification.sql' \
   ':(exclude)packages/database/migrations/meta/_journal.json' || {
   echo "Historical migrations differ from reviewed release bd6cd6d. Nothing stopped." >&2
   exit 1
 }
+test -z "$(git_safe ls-files --others --exclude-standard -- packages/database/migrations)" || {
+  echo "Untracked migrations are present. Nothing stopped." >&2
+  exit 1
+}
 if ! printf '%s\n' \
   '2660711e946e4cfb71f623180dee64c1cd65371de1ed0e75ab5d21b4e6fac918  packages/database/migrations/0055_ai_auditor_document_deletion.sql' \
-  'bb1b3ef65951778b33db47f7bbc41b4d63a40e75c25a8e531753b25de4495a3c  packages/database/migrations/meta/_journal.json' \
+  'ce6ca1cd3a747f1abd1ce452e38b7f7f2b4c41241c105d0e0b0a72f890e9e5a6  packages/database/migrations/0056_catalog_automation.sql' \
+  '6592d6b543b81fcd6902cf5e1bcb6100e2541961a317538e864e3b881bbba05d  packages/database/migrations/0057_deposit_opening_atm.sql' \
+  '5cc5058b9e5862ae08ddd6eaebe4ec8803c0571b19a7f06a793bcfd4ae181d8f  packages/database/migrations/0058_deposit_offer_version_verification.sql' \
+  '0e83bd28e23e79a73e396afa4d88b22ad1d3b2cbab65902037341bf463df684c  packages/database/migrations/meta/_journal.json' \
   | sha256sum --check --status; then
-  echo "Migration 0055 or the migration journal differs from the reviewed release. Nothing stopped." >&2
+  echo "Migration 0055–0058 or the journal differs from the reviewed release. Nothing stopped." >&2
   exit 1
 fi
 RELEASE_TAG=$(git_safe rev-parse HEAD)
@@ -36,10 +46,10 @@ test "$(prod exec -T proxy printenv PUBLIC_LAUNCH_ENABLED)" = true || {
   echo "This updater requires an already launched site; launch settings are not changed." >&2
   exit 1
 }
-# Reviewed baselines through 0055; the new migration only adds DELETE permission on AI documents.
+# Only reviewed migration baselines may advance to this release.
 latest=$(prod exec -T postgres sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT max(created_at) FROM migrations.__drizzle_migrations"')
 case "$latest" in
-  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878|1791135200000|1791150447362|1791151053652|1791154265486|1792254600000) ;;
+  1789678060352|1789694472207|1789697292354|1789726116432|1790179200000|1790182800000|1790190000000|1790193600000|1790206664811|1790206877878|1790466618857|1790760250166|1790818212878|1791135200000|1791150447362|1791151053652|1791154265486|1792254600000|1794088800000|1794175200000|1794236400000) ;;
   *) echo "Unreviewed migration baseline: $latest. Nothing stopped." >&2; exit 1 ;;
 esac
 backup_directory=$(mktemp -d "$root/backups/update-XXXXXXXX")
@@ -106,9 +116,17 @@ bank_path=$(prod exec -T api node -e '
       const d = await r.json();
       if (!Array.isArray(d.items) || typeof d.summary?.totalCount !== "number") throw new Error("Invalid reviews response");
     }
-    const crm = await fetch(base + "/crm/reviews");
-    if (crm.status !== 401) throw new Error("Anonymous CRM access not rejected");
-    console.error("API review queries OK; anonymous CRM access rejected (401).");
+    const catalog = await fetch(base + "/deposits?limit=1");
+    if (!catalog.ok) throw new Error("Deposit catalog failed");
+    const offers = (await catalog.json()).items;
+    if (!Array.isArray(offers) || offers.some(item => !Number.isFinite(Date.parse(item.offer?.checkedAt)))) {
+      throw new Error("Deposit catalog verification date failed");
+    }
+    for (const path of ["/crm/reviews", "/crm/catalog-automation/status"]) {
+      const crm = await fetch(base + path);
+      if (crm.status !== 401) throw new Error("Anonymous CRM access not rejected: " + path);
+    }
+    console.error("API catalog and review queries OK; anonymous CRM access rejected (401).");
     console.log("/banks/" + encodeURIComponent(slug));
   })().catch(e => { console.error(e.message); process.exit(1); });')
 case "$bank_path" in

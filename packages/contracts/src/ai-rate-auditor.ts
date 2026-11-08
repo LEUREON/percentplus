@@ -1,3 +1,4 @@
+import type { ProductOpeningChannel } from "./product-editor.js";
 export { cbrOffsetEvidence, cbrOffsetDefinition } from "./cbr-offset.js";
 export const AI_AUDITOR_LIMITS = {
   maxOutputTokens: 65_536,
@@ -186,6 +187,7 @@ export interface AiAuditConditionCheck {
   status: "matched" | "mismatch" | "unverified";
   sourceId: string | null;
   sourceQuote: string;
+  additionalEvidence?: Array<{ sourceId: string; quote: string }>;
   explanation: string;
 }
 
@@ -211,7 +213,7 @@ export type AiCardChange = {
       termDays: number | null;
       amountFrom: number | null;
       amountTo: number | null;
-      openingChannel: "any" | "online" | "branch";
+      openingChannel: ProductOpeningChannel;
     }
   | { type: "archive" }
 );

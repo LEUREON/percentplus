@@ -1,9 +1,30 @@
-import { describe, expect, it } from "vitest";
-import { DocumentParserService } from "./document-parser.service.js";
+import { describe, expect, it, vi } from "vitest";
+import { DocumentParserService, SOURCE_RETRY_NOTE } from "./document-parser.service.js";
 import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
+import { AuditRequestError } from "./audit-request-error.js";
 
 describe("DocumentParserService", () => {
   const service = new DocumentParserService();
+
+  it("recovers transient source errors without accepting an outside bank redirect", async () => {
+    const parser = new DocumentParserService();
+    const url = "https://bank.example/product";
+    const loaded = { ...parser.parseHtml("<main>Условия вклада и ставки</main>"), sourceUrl: url };
+    const read = vi.spyOn(parser, "parseFromUrl");
+    read.mockRejectedValueOnce(new AuditRequestError("Временная ошибка", { code: "HTTP_503" }));
+    read.mockResolvedValueOnce(loaded);
+    expect(await parser.parseSources(url, "", "Тест", undefined, true)).toMatchObject({
+      incomplete: false,
+      warnings: [SOURCE_RETRY_NOTE],
+      sources: [{ url, status: "loaded" }]
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockResolvedValueOnce({ ...loaded, sourceUrl: "https://unknown.example/tariff" });
+    await expect(parser.parseSources(url, "", "Тест", undefined, true)).rejects.toThrow(
+      "неподтверждённый домен"
+    );
+    expect(read).toHaveBeenCalledTimes(3);
+  });
 
   it("parses HTML tables and extracts text accurately into markdown", () => {
     const html = `
@@ -37,6 +58,21 @@ describe("DocumentParserService", () => {
     expect(result.tablesFound).toBe(1);
     expect(result.text).toContain("| Срок | Сумма | Ставка |");
     expect(result.text).toContain("| 181 день | 100000 | 16.2 |");
+  });
+
+  it("keeps rates aligned with merged term and amount cells", () => {
+    const parsed = service.parseHtml(`<table>
+      <tr><th rowspan="2">Срок</th><th colspan="2">Ставка годовых</th></tr>
+      <tr><th>До 1 млн</th><th>От 1 млн</th></tr>
+      <tr><td rowspan="2">181 день</td><td>15%</td><td>16%</td></tr>
+      <tr><td>14%</td><td>15%</td></tr>
+    </table>`);
+    expect(parsed.text).toContain("| Срок | Ставка годовых | Ставка годовых |");
+    expect(parsed.text).toContain("| Срок | До 1 млн | От 1 млн |");
+    expect(parsed.text).toContain("| 181 день | 14% | 15% |");
+    expect(() =>
+      service.parseHtml('<table><tr><td rowspan="1000000">16%</td></tr></table>')
+    ).toThrow("объединённых");
   });
 
   it("extracts most relevant window when document exceeds max characters", () => {

@@ -12,6 +12,7 @@ const labels: Record<string, string> = {
   openingChannel: "Способ открытия",
   minAmountOnline: "Минимум онлайн",
   minAmountBranch: "Минимум в отделении",
+  minAmountAtm: "Минимум в банкомате",
   residentOnly: "Резидентство",
   id: "Идентификатор",
   variantName: "Название варианта",

@@ -71,12 +71,14 @@ function customBorder(borderColor: string, defaultColor: string): CSSProperties 
 }
 
 function DepositMinimumFeature({
+  atm,
   borderColor,
   branch,
   icon,
   label,
   online
 }: {
+  atm: string | undefined;
   borderColor: string;
   branch: string;
   icon: SystemIconName;
@@ -102,6 +104,12 @@ function DepositMinimumFeature({
             <span>Отделение</span>
             <strong>{branch}</strong>
           </span>
+          {atm && (
+            <span>
+              <span>Банкомат</span>
+              <strong>{atm}</strong>
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -241,9 +249,10 @@ export function DepositOfferCard({
   const calculationHint =
     published?.result?.assumptions?.join(" ") ||
     "Ориентировочный расчёт по текущей ставке при неизменной сумме и выполнении условий.";
-  const rateContent = published?.row ? rateConditionContent(published.row) : null;
-  const editorConditions = editor ? (rateContent?.conditions ?? []) : null;
-  const hasConditions = editorConditions
+  const rateContent = published?.row
+    ? rateConditionContent(published.row, editor?.conditions)
+    : null;
+  const hasConditions = editor
     ? !!rateContent?.hasConditions
     : item.offer.conditions.length > 0 || item.offer.specialConditions !== null;
   const availableTerm =
@@ -252,12 +261,12 @@ export function DepositOfferCard({
       : item.offer.minTermDays >= 28 && item.offer.maxTermDays >= 28
         ? `${Math.max(1, Math.round(item.offer.minTermDays / 30.4))}–${Math.max(1, Math.round(item.offer.maxTermDays / 30.4))} мес.`
         : `${formatDays(item.offer.minTermDays)}–${formatDays(item.offer.maxTermDays)}`;
-  const conditionLines = editorConditions
-    ? editorConditions.length
-      ? editorConditions.map((c) => c.title.trim() || c.description.trim())
-      : rateContent?.description && published?.row
-        ? [rowTitle(published.row)]
-        : []
+  const conditionLines = editor
+    ? [
+        ...(rateContent?.conditions.map((c) => c.title.trim() || c.description.trim()) ?? []),
+        ...(rateContent?.parameters.map((parameter) => parameter.name.trim()) ?? []),
+        ...(rateContent?.description && published?.row ? [rowTitle(published.row)] : [])
+      ].filter(Boolean)
     : item.offer.conditions.length > 0
       ? item.offer.conditions.map(({ title }) => title)
       : item.offer.specialConditions === null
@@ -481,6 +490,9 @@ export function DepositOfferCard({
           borderColor={DEFAULT_FEATURE_BORDER}
           icon="wallet"
           label="Мин. сумма"
+          atm={item.offer.atmMinAmount || item.offer.openingChannel === "atm"
+            ? formatCurrency(Number(item.offer.atmMinAmount ?? item.offer.minAmount), item.offer.currencyCode)
+            : undefined}
           branch={branchMinimum}
           online={onlineMinimum}
         />

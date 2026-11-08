@@ -79,6 +79,14 @@
     "./ai-rate-auditor": {
       "types": "./dist/ai-rate-auditor.d.ts",
       "import": "./dist/ai-rate-auditor.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics.d.ts",
+      "import": "./dist/diagnostics.js"
+    },
+    "./catalog-automation": {
+      "types": "./dist/catalog-automation.d.ts",
+      "import": "./dist/catalog-automation.js"
     }
   },
   "scripts": {

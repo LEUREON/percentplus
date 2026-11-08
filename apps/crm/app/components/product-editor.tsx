@@ -711,6 +711,8 @@ export function ProductEditor({
         onResidentOnlyChange={(residentOnly) => change({ residentOnly })}
         minAmountOnline={values.minAmountOnline}
         onMinAmountOnlineChange={(minAmountOnline) => change({ minAmountOnline })}
+        minAmountAtm={values.minAmountAtm ?? null}
+        onMinAmountAtmChange={(minAmountAtm) => change({ minAmountAtm })}
         minAmountBranch={values.minAmountBranch}
         onMinAmountBranchChange={(minAmountBranch) => change({ minAmountBranch })}
         rates={values.rates}

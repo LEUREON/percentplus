@@ -35,7 +35,7 @@ export function depositStructuredData(item: PublicDepositOfferListItem, siteUrl:
     ? values.rates.map((row) => {
         const mode = rateDurationMode(row);
         const rate = headlineRate(row);
-        const content = rateConditionContent(row);
+        const content = rateConditionContent(row, values.conditions);
         const conditions =
           [
             ...new Set(
@@ -43,10 +43,13 @@ export function depositStructuredData(item: PublicDepositOfferListItem, siteUrl:
                 ...content.conditions.map((c) =>
                   [c.title.trim(), c.description.trim()].filter(Boolean).join(": ")
                 ),
+                ...content.parameters.map((p) =>
+                  [p.name.trim(), p.value.trim()].filter(Boolean).join(". ")
+                ),
                 content.description
               ].filter(Boolean)
             )
-          ].join("; ") || "Без доп условий";
+          ].join(". ") || "Дополнительные условия не указаны";
         return {
           "@type": "Offer",
           name: rowTitle(row),
@@ -59,7 +62,8 @@ export function depositStructuredData(item: PublicDepositOfferListItem, siteUrl:
             ...((mode === "all" || mode === "cbr") && rate !== null ? { interestRate: rate } : {}),
             description: `${conditions}. Валюта: ${values.currencyCode}. ${mode === "cbr" || row.rateFixed === false ? "Ставка может меняться. " : ""}${mode === "periods" || mode === "intro" ? "Ставка зависит от периода. " : ""}`,
             feesAndCommissionsSpecification: JSON.stringify({
-              conditions: row.conditions ?? [],
+              conditions: content.conditions,
+              parameters: content.parameters,
               openingChannel: row.openingChannel ?? values.openingChannel,
               termMode: row.termMode,
               termFromDays: row.termFromDays,

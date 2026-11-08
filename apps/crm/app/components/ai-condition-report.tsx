@@ -1,18 +1,28 @@
 "use client";
 import type { AiAuditVerdict } from "@bank-scanner/contracts/ai-rate-auditor";
 
-export function AiConditionReport({ review }: { review: AiAuditVerdict["conditionReview"] }) {
+export function AiConditionReport({
+  review,
+  proposed = false
+}: {
+  review: AiAuditVerdict["conditionReview"];
+  proposed?: boolean;
+}) {
   if (!review)
     return <p className="air-muted">Отдельная сверка условий в этом отчёте не выполнялась.</p>;
   return (
     <section className="air-condition-report" aria-label="Сверка условий">
-      <h4>Сверка существующих условий</h4>
+      <h4>
+        {proposed ? "Сверка предложенных условий и параметров" : "Сверка существующих условий"}
+      </h4>
       <p>
         Всего: {review.total} · Подтверждено: {review.matched} · Расхождения: {review.changed} · Не
         подтверждено: {review.unverified}
       </p>
       <p className="air-muted">
-        Условия автоматически не меняются. При расхождении проверьте текст в редакторе по источнику.
+        {proposed
+          ? "Публикация карточки требует подтверждения условий и параметров по источникам."
+          : "Условия автоматически не меняются. При расхождении проверьте текст в редакторе по источнику."}
       </p>
       {!!review.skipped && (
         <p className="air-notice">
@@ -50,6 +60,12 @@ export function AiConditionReport({ review }: { review: AiAuditVerdict["conditio
                     <span className="air-muted">Подтверждающая цитата не найдена</span>
                   )}
                   {check.sourceId && <small>Источник: {check.sourceId}</small>}
+                  {check.additionalEvidence?.map((item, index) => (
+                    <div key={`${item.sourceId}-${index}`}>
+                      <blockquote>{item.quote}</blockquote>
+                      <small>Источник: {item.sourceId}</small>
+                    </div>
+                  ))}
                 </td>
                 <td>
                   <span className={`air-status is-${check.status}`}>

@@ -58,7 +58,9 @@ describe("deposit search-engine structured data", () => {
       "Итоговая процентная ставка = ключевая ставка Банка России + фиксированное значение.";
     const data = depositStructuredData(item, "https://procentplus.ru");
     expect(data.offers[0]?.itemOffered.description).toContain(row.customRateDescription);
-    expect(data.offers[0]?.itemOffered.description).not.toContain("Без доп условий");
+    expect(data.offers[0]?.itemOffered.description).not.toContain(
+      "Дополнительные условия не указаны"
+    );
     expect(data.offers[1]?.itemOffered.description).toContain("Средства за 30 дней");
   });
   it("ignores empty condition drafts and still reports an actually empty rate correctly", () => {
@@ -66,12 +68,12 @@ describe("deposit search-engine structured data", () => {
     item.offer.editorValues!.rates[0]!.conditions = [{ id: "empty", title: " ", description: " " }];
     item.offer.editorValues!.rates[0]!.customRateDescription = " ";
     const data = depositStructuredData(item, "https://procentplus.ru");
-    expect(data.offers[0]?.itemOffered.description).toContain("Без доп условий");
+    expect(data.offers[0]?.itemOffered.description).toContain("Дополнительные условия не указаны");
   });
   it("publishes every rate with its own descriptions, bounds and source verification date", () => {
     const data = depositStructuredData(fixture(), "https://procentplus.ru/");
     expect(data.offers).toHaveLength(2);
-    expect(data.offers[0]?.itemOffered.description).toContain("Без доп условий");
+    expect(data.offers[0]?.itemOffered.description).toContain("Дополнительные условия не указаны");
     expect(data.offers[1]?.itemOffered.description).toContain("Средства за 30 дней");
     expect(data.offers[0]?.itemOffered.description).not.toContain("Новые деньги");
     expect(data.offers[1]?.itemOffered.feesAndCommissionsSpecification).toContain(

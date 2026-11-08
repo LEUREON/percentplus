@@ -1,3 +1,4 @@
+import { CatalogAutomationModule } from "./catalog-automation/catalog-automation.module.js";
 import { resolve } from "node:path";
 
 import { Module } from "@nestjs/common";
@@ -44,6 +45,7 @@ import { AiRateAuditorModule } from "./ai-rate-auditor/ai-rate-auditor.module.js
     FavoritesModule,
     SiteSettingsModule,
     AiRateAuditorModule,
+    CatalogAutomationModule,
     ConsultationsModule,
     HealthModule
   ]

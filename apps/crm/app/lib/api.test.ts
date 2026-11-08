@@ -54,6 +54,22 @@ describe("API request failures", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>proxy error</html>")));
     await expect(apiRequest("/status")).rejects.toMatchObject({ kind: "invalid_response" });
   });
+  it.each([200, 503])(
+    "preserves the safe request ID for invalid HTTP %s responses",
+    async (status) => {
+      const requestId = "00000000-0000-4000-8000-000000000001";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response("malformed", {
+            status,
+            headers: { "x-request-id": requestId }
+          })
+        )
+      );
+      await expect(apiRequest("/status")).rejects.toMatchObject({ requestId });
+    }
+  );
   it("preserves actionable server errors", async () => {
     vi.stubGlobal(
       "fetch",

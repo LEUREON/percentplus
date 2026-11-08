@@ -29,7 +29,7 @@ export interface VersionValuesInput {
   minAmount: string;
   minAmountOffline?: string | null | undefined;
   minTermDays: number;
-  openingChannel: "any" | "branch" | "mobile" | "online";
+  openingChannel: "any" | "atm" | "branch" | "mobile" | "online";
   partialWithdrawalAvailable?: boolean | undefined;
   replenishmentAvailable?: boolean | undefined;
   residentOnly?: boolean | undefined;
@@ -450,7 +450,7 @@ function parseVersionValues(body: Record<string, unknown>): VersionValuesInput {
     minAmount,
     minAmountOffline: optionalDecimal(body, "minAmountOffline", amountPattern),
     minTermDays,
-    openingChannel: oneOf(body, "openingChannel", ["online", "branch", "mobile", "any"]),
+    openingChannel: oneOf(body, "openingChannel", ["online", "branch", "mobile", "atm", "any"]),
     partialWithdrawalAvailable: optionalBoolean(body, "partialWithdrawalAvailable"),
     replenishmentAvailable: optionalBoolean(body, "replenishmentAvailable"),
     residentOnly: optionalBoolean(body, "residentOnly"),

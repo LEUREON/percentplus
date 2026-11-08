@@ -1,3 +1,4 @@
+import type { ProductOpeningChannel } from "./product-editor.js";
 export interface PageInfo {
   hasNextPage: boolean;
   nextCursor: string | null;
@@ -116,6 +117,7 @@ export interface DepositOfferEditorialDetails {
   nuances: string[];
   opening: {
     branchMinAmount: string | null;
+    atmMinAmount?: string;
     channels: string[];
     note: string | null;
   };
@@ -141,7 +143,7 @@ export interface PublicDepositOfferListItem {
     primaryVariant?: boolean;
     editorValues?: import("./product-editor.js").ProductEditorValues;
     editorRateIds?: string[];
-    editorChannel?: "any" | "online" | "branch";
+    editorChannel?: ProductOpeningChannel;
     editorTermDays?: number;
     matchedRateId?: string;
     /** Total return for the selected term, in percent; not an annual rate. */
@@ -152,6 +154,7 @@ export interface PublicDepositOfferListItem {
     showEffectiveRate: boolean;
     autoRenewalAvailable: boolean;
     branchMinAmount: string | null;
+    atmMinAmount?: string;
     capitalizationAvailable: boolean;
     checkedAt: string;
     conditionTitle: string | null;

@@ -6,7 +6,7 @@ import {
   effectiveOpeningChannel,
   headlineRate,
   matchingEditorRows,
-  minimumOpeningAmount,
+  minimumRateAmount,
   rowTitle,
   rateAccrualRules
 } from "@bank-scanner/contracts/product-editor-public";
@@ -52,9 +52,9 @@ export function depositCardKey(item: Item): string {
 export function expandDepositVariants(items: Item[], filters: DepositFilters): Item[] {
   const variants = items.flatMap<Item>((item) => {
     const values = item.offer.editorValues;
-    const channel: "any" | "online" | "branch" =
-      filters.openingChannel === "branch"
-        ? "branch"
+    const channel =
+      filters.openingChannel === "branch" || filters.openingChannel === "atm"
+        ? filters.openingChannel
         : ["online", "mobile"].includes(filters.openingChannel)
           ? "online"
           : "any";
@@ -98,12 +98,8 @@ export function expandDepositVariants(items: Item[], filters: DepositFilters): I
           currentOpeningDate(),
           amount ?? 500000
         );
-        const min = Math.max(
-          minimumOpeningAmount(
-            values,
-            channel === "any" ? effectiveOpeningChannel(values, row) : channel
-          ),
-          row.amountEnabled === false ? 0 : (row.amountFrom ?? 0)
+        const min = minimumRateAmount(
+          values, row, channel === "any" ? effectiveOpeningChannel(values, row) : channel
         );
         return [
           {

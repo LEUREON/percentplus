@@ -1,5 +1,10 @@
 import { calendarPaymentRow, productRateKind } from "./product-editor.js";
-import type { ProductAccrualRules, ProductEditorValues, ProductRateRow } from "./product-editor.js";
+import type {
+  ProductAccrualRules,
+  ProductEditorValues,
+  ProductOpeningChannel,
+  ProductRateRow
+} from "./product-editor.js";
 import { currentOpeningDate, calculationHorizon } from "./product-editor-periods.js";
 import { tableYield, estimateTableYield } from "./product-editor-calculation.js";
 export const publicAccrualDefaults: ProductAccrualRules = {
@@ -45,8 +50,11 @@ export function formatCbrFormula(offset: number | null | undefined): string {
 export function rowTitle(row: ProductRateRow): string {
   return row.variantName?.trim() || row.customTitle || row.titles[row.rateKind] || "Основная";
 }
-export function rateConditionContent(row: ProductRateRow) {
-  const conditions = (row.conditions ?? [])
+export function rateConditionContent(
+  row: ProductRateRow,
+  common?: ProductEditorValues["conditions"]
+) {
+  const conditions = [...(row.conditions ?? []), ...(common?.enabled ? common.items : [])]
     .filter((c) => c.title.trim() || c.description.trim())
     .filter(
       (c, i, all) =>
@@ -56,18 +64,33 @@ export function rateConditionContent(row: ProductRateRow) {
             other.description.trim() === c.description.trim()
         ) === i
     );
-  const description = row.customRateDescription?.trim() ?? "";
-  const hasConditions = conditions.length > 0 || !!description;
+  const rawDescription = row.customRateDescription?.trim() ?? "";
+  const description = conditions.some((item) => item.description.trim() === rawDescription)
+    ? ""
+    : rawDescription;
+  const parameters = (row.parameters ?? []).filter(
+    (item) =>
+      (item.name.trim() || item.value.trim()) &&
+      (item.affectsReturn ||
+        !conditions.some(
+          (condition) =>
+            condition.title.trim() === item.name.trim() &&
+            condition.description.trim() === item.value.trim()
+        ))
+  );
+  const hasConditions = conditions.length > 0 || parameters.length > 0 || !!description;
   return {
     conditions,
     description,
+    parameters,
     hasConditions,
-    summary: row.variantDescription?.trim() || (hasConditions ? "" : "Без доп условий")
+    summary:
+      row.variantDescription?.trim() || (hasConditions ? "" : "Дополнительные условия не указаны")
   };
 }
 export function minimumOpeningAmount(
   values: ProductEditorValues,
-  channel: "any" | "online" | "branch" = "any"
+  channel: ProductOpeningChannel = "any"
 ): number {
   const available = channel === "any" ? values.openingChannel : channel;
   const amounts =
@@ -75,33 +98,42 @@ export function minimumOpeningAmount(
       ? [values.minAmountOnline]
       : available === "branch"
         ? [values.minAmountBranch]
-        : [values.minAmountOnline, values.minAmountBranch];
-  return Math.min(...amounts.filter((n): n is number => n !== null), Infinity);
+        : available === "atm"
+          ? [values.minAmountAtm]
+          : [values.minAmountOnline, values.minAmountBranch];
+  return Math.min(...amounts.filter((n): n is number => n != null), Infinity);
+}
+export function minimumRateAmount(
+  values: ProductEditorValues,
+  row: ProductRateRow,
+  channel: ProductOpeningChannel = effectiveOpeningChannel(values, row)
+): number {
+  const minimum = minimumOpeningAmount(values, channel);
+  const rowMinimum = row.amountEnabled === false ? null : row.amountFrom;
+  return rowMinimum == null
+    ? minimum
+    : Number.isFinite(minimum)
+      ? Math.max(minimum, rowMinimum)
+      : rowMinimum;
 }
 export function matchingEditorRows(
   values: ProductEditorValues,
   amount?: number,
   days?: number,
-  channel: "any" | "online" | "branch" = "any"
+  channel: ProductOpeningChannel = "any"
 ): ProductRateRow[] {
   if (channel !== "any" && values.openingChannel !== "any" && channel !== values.openingChannel)
     return [];
   return values.rates.filter((row) => {
-    const rowChannel = row.channelEnabled === false ? "any" : (row.openingChannel ?? "any");
-    if (channel !== "any" && rowChannel !== "any" && channel !== rowChannel) return false;
-    const actualChannel = channel === "any" ? rowChannel : channel;
-    if (
-      actualChannel !== "any" &&
-      values.openingChannel !== "any" &&
-      actualChannel !== values.openingChannel
-    )
+    const effective = effectiveOpeningChannel(values, row);
+    if (values.openingChannel !== "any" && effective !== values.openingChannel) return false;
+    if (channel !== "any" && effective !== channel && (effective !== "any" || channel === "atm"))
       return false;
+    const actualChannel = channel === "any" ? effective : channel;
     if (
       amount !== undefined &&
-      (amount < minimumOpeningAmount(values, actualChannel) ||
-        (row.amountEnabled !== false &&
-          ((row.amountFrom !== null && amount < row.amountFrom) ||
-            (row.amountTo !== null && amount > row.amountTo))))
+      (amount < minimumRateAmount(values, row, actualChannel) ||
+        (row.amountEnabled !== false && row.amountTo !== null && amount > row.amountTo))
     )
       return false;
     if (
@@ -222,7 +254,7 @@ export function earlyClosureText(values: ProductEditorValues): string {
 export function effectiveOpeningChannel(
   values: ProductEditorValues,
   row: ProductRateRow
-): "any" | "online" | "branch" {
+): ProductOpeningChannel {
   const channel = row.channelEnabled === false ? "any" : (row.openingChannel ?? "any");
   return channel === "any" ? values.openingChannel : channel;
 }

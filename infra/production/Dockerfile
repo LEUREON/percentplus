@@ -22,9 +22,10 @@ RUN pnpm --filter @bank-scanner/api deploy --legacy --prod /api-runtime
 
 FROM node:24.18.0-bookworm-slim AS api
 ENV NODE_ENV=production
+ENV SOURCE_BROWSER_EXECUTABLE=/usr/bin/chromium
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates chromium tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=api-build --chown=node:node /api-runtime/ ./
 USER node

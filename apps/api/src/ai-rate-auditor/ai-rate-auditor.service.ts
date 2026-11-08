@@ -4,7 +4,11 @@ import {
 } from "@bank-scanner/contracts/product-editor";
 import { isDeepStrictEqual } from "node:util";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
-import { editorDraftView, publishEditorDraft } from "../crm-catalog/publish-editor-draft.js";
+import {
+  editorDraftView,
+  publishEditorDraft,
+  type EditorTransaction
+} from "../crm-catalog/publish-editor-draft.js";
 import { applyComparedRate } from "./apply-rate.js";
 import {
   buildRateAuditTargets,
@@ -63,9 +67,10 @@ import { DATABASE_CONNECTION } from "../database/database.tokens.js";
 import {
   DocumentParserService,
   SourceCollectionError,
-  SOURCE_COLLECTION_TIMEOUT_MS
+  SOURCE_COLLECTION_TIMEOUT_MS,
+  type ParsedDocumentResult
 } from "./document-parser.service.js";
-import { GeminiClientService } from "./gemini-client.service.js";
+import { GeminiClientService, type ClientConnectionConfig } from "./gemini-client.service.js";
 import {
   boundedText,
   sourceHttpUrl,
@@ -80,7 +85,15 @@ import {
   retainedAuditRuns
 } from "@bank-scanner/contracts/ai-rate-auditor";
 import { selectRunDeposits, settingsForRun } from "./run-policy.js";
+import { canRetryDocumentAudit, type DocumentModelFallback } from "./document-model-fallback.js";
 import { AI_DOCUMENT_BASE64_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
+
+type AuditRunOptions = {
+  suppressAutoApply?: boolean;
+  signal?: AbortSignal;
+  documentFallback?: DocumentModelFallback;
+  document?: ParsedDocumentResult;
+};
 
 export const DEFAULT_SETTINGS: AiAuditorSettings = {
   provider: "gemini",
@@ -326,10 +339,11 @@ export class AiRateAuditorService {
   }
   async applyRate(
     input: ApplyAiRateRequest,
-    request: CrmAuthenticatedRequest
+    request: CrmAuthenticatedRequest,
+    assertTransactionActive?: (tx: EditorTransaction) => Promise<void>
   ): Promise<ApplyAiRateResponse> {
     try {
-      return await this.applySaved(input, request);
+      return await this.applySaved(input, request, assertTransactionActive);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Ошибка применения ставки";
       // Persist the reason after the publication transaction has rolled back.
@@ -406,13 +420,15 @@ export class AiRateAuditorService {
   }
   private async applySaved(
     input: ApplyAiRateRequest,
-    request: CrmAuthenticatedRequest
+    request: CrmAuthenticatedRequest,
+    assertTransactionActive?: (tx: EditorTransaction) => Promise<void>
   ): Promise<ApplyAiRateResponse> {
     const body = record(input);
     const runId = publicId(body.runId),
       offerId = publicId(body.offerPublicId);
     const targetId = boundedText(body.targetId, "Пункт сравнения", 500);
     return this.connection.database.transaction(async (tx) => {
+      await assertTransactionActive?.(tx);
       const [state] = await tx
         .select()
         .from(aiAuditorState)
@@ -851,7 +867,10 @@ export class AiRateAuditorService {
   private async audit(
     deposit: DepositAiConfig,
     settings: AiAuditorSettings,
-    onStage?: (stage: "sources" | "model", timeoutMs: number) => Promise<void>
+    onStage?: (stage: "sources" | "model", timeoutMs: number) => Promise<void>,
+    signal?: AbortSignal,
+    documentFallback?: DocumentModelFallback,
+    preparedDocument?: ParsedDocumentResult
   ): Promise<AiAuditVerdict> {
     const start = Date.now();
     let sourcesMs = 0;
@@ -868,43 +887,71 @@ export class AiRateAuditorService {
           file.originalName
         );
       } else {
-        doc = await this.documentParser.parseSources(
-          deposit.sourceUrl,
-          deposit.customPrompt,
-          deposit.productName
-        );
+        const loadedUrls = new Set(preparedDocument?.sources?.map(({ url }) => url));
+        doc =
+          preparedDocument && promptUrls(deposit.customPrompt).every((url) => loadedUrls.has(url))
+            ? preparedDocument
+            : await this.documentParser.parseSources(
+                deposit.sourceUrl,
+                deposit.customPrompt,
+                deposit.productName,
+                signal
+              );
         source = deposit.sourceUrl || doc.sources?.[0]?.url || "Источники из промпта";
       }
       sourcesMs = Date.now() - start;
+      signal?.throwIfAborted();
+      if (doc.incomplete && (await documentFallback?.inspect(settings, doc)))
+        throw new Error(
+          "Фрагменты PDF подготовлены резервной моделью. Нужна сверка с оригиналом в отчёте."
+        );
       await onStage?.("model", (settings.modelTimeoutSeconds ?? 180) * 1000);
       modelStartedAt = Date.now();
-      const verdict = await this.geminiClient.auditDepositRate(
-        { ...settings, compactRateReport: settings.checkConditions === false },
-        {
-          bankName: deposit.bankName,
-          productName: deposit.productName,
-          currentRate: deposit.currentRate,
-          currencyCode: deposit.currencyCode,
-          rateBands: deposit.rateBands,
-          auditTargets: deposit.auditTargets ?? [],
-          editorValues: (deposit as DepositAiConfig & { editorValues?: ProductEditorValues })
-            .editorValues,
-          minAmount: deposit.minAmount,
-          minTermDays: deposit.minTermDays,
-          maxTermDays: deposit.maxTermDays,
-          customPrompt: deposit.customPrompt,
-          defaultPrompt: settings.defaultPrompt
-        },
-        doc,
-        source,
-        deposit.fileId ? "file" : "url"
-      );
+      const context = {
+        bankName: deposit.bankName,
+        productName: deposit.productName,
+        currentRate: deposit.currentRate,
+        currencyCode: deposit.currencyCode,
+        rateBands: deposit.rateBands,
+        auditTargets: deposit.auditTargets ?? [],
+        editorValues: (deposit as DepositAiConfig & { editorValues?: ProductEditorValues })
+          .editorValues,
+        minAmount: deposit.minAmount,
+        minTermDays: deposit.minTermDays,
+        maxTermDays: deposit.maxTermDays,
+        customPrompt: deposit.customPrompt,
+        defaultPrompt: settings.defaultPrompt
+      };
+      const audit = (config: ClientConnectionConfig) =>
+        this.geminiClient.auditDepositRate(
+          { ...config, compactRateReport: settings.checkConditions === false },
+          context,
+          doc,
+          source,
+          deposit.fileId ? "file" : "url",
+          ...(signal ? [signal] : [])
+        );
+      let verdict = await audit(settings);
+      if (documentFallback && canRetryDocumentAudit(doc, verdict)) {
+        const retry = await documentFallback.retry(
+          settings,
+          "Основная модель не подтвердила ставки по документу."
+        );
+        if (retry) verdict = await audit(retry);
+      }
       return {
         ...verdict,
         timings: { sourcesMs, modelMs: Date.now() - modelStartedAt },
         durationMs: Date.now() - start
       };
     } catch (error) {
+      signal?.throwIfAborted();
+      if (
+        documentFallback &&
+        error instanceof Error &&
+        /Достигнут дневной лимит/.test(error.message)
+      )
+        throw error;
       return {
         ...this.errorVerdict(deposit, error),
         ...(error instanceof SourceCollectionError ? { sources: error.sources } : {}),
@@ -991,6 +1038,28 @@ export class AiRateAuditorService {
     if (!verdict) throw new ConflictException("Проверка отменена");
     return verdict;
   }
+  async verifyForAutomation(
+    offerPublicId: string,
+    sourceUrl?: string,
+    signal?: AbortSignal,
+    documentFallback?: DocumentModelFallback,
+    document?: ParsedDocumentResult
+  ) {
+    signal?.throwIfAborted();
+    const req = { offerPublicId, ...(sourceUrl ? { sourceUrl } : {}), fileId: null };
+    this.validateConfig(record(req));
+    publicId(offerPublicId);
+    const run = await this.startRun("manual_single", req, false, undefined, {
+      suppressAutoApply: true,
+      ...(signal ? { signal } : {}),
+      ...(documentFallback ? { documentFallback } : {}),
+      ...(document ? { document } : {})
+    });
+    const verdict = await run.completion;
+    signal?.throwIfAborted();
+    if (!verdict) throw new ConflictException("Проверка отменена");
+    return { runId: run.runId, verdict };
+  }
   async startSingleDeposit(req: VerifySingleDepositRequest): Promise<{ runId: string }> {
     this.validateConfig(record(req));
     publicId(req.offerPublicId);
@@ -1025,7 +1094,8 @@ export class AiRateAuditorService {
     triggeredBy: AiAuditRunRecord["triggeredBy"],
     req?: VerifySingleDepositRequest,
     onlyErrors = false,
-    bankPublicId?: string
+    bankPublicId?: string,
+    options: AuditRunOptions = {}
   ) {
     const release = await this.acquireLock();
     if (!release)
@@ -1034,7 +1104,11 @@ export class AiRateAuditorService {
       );
     try {
       const data = await this.loadStoredData();
-      const settings = settingsForRun(this.settings(data), triggeredBy);
+      const settings: AiAuditorSettings & { maxTransportAttempts?: 1 } = settingsForRun(
+        this.settings(data),
+        triggeredBy
+      );
+      if (options.suppressAutoApply) settings.maxTransportAttempts = 1;
       validateSettings(settings);
       if (!settings.apiKey) throw new BadRequestException("Сначала настройте API ключ");
       const all = await this.deposits(data);
@@ -1099,9 +1173,13 @@ export class AiRateAuditorService {
         stored.cancelRunId = null;
         if (dateKey) stored.lastScheduledRunDateKey = dateKey;
       });
-      const completion = this.executeRun(run, deposits, settings, release.assertHeld).finally(
-        release
-      );
+      const completion = this.executeRun(
+        run,
+        deposits,
+        settings,
+        release.assertHeld,
+        options
+      ).finally(release);
       return { runId: run.id, completion };
     } catch (error) {
       await release();
@@ -1112,7 +1190,8 @@ export class AiRateAuditorService {
     run: AiAuditRunRecord,
     deposits: DepositAiConfig[],
     settings: AiAuditorSettings,
-    assertHeld: () => void
+    assertHeld: () => void,
+    options: AuditRunOptions = {}
   ): Promise<AiAuditVerdict | undefined> {
     let index = 0;
     let last: AiAuditVerdict | undefined;
@@ -1120,6 +1199,7 @@ export class AiRateAuditorService {
     const worker = async () => {
       while (index < deposits.length) {
         assertHeld();
+        options.signal?.throwIfAborted();
         const data = await this.loadStoredData();
         if (
           fatal ||
@@ -1144,19 +1224,26 @@ export class AiRateAuditorService {
           claimed = true;
         });
         if (!claimed) return;
-        const verdict = await this.audit(dep, settings, async (stage, timeoutMs) => {
-          await this.mutate((stored) => {
-            assertHeld();
-            const current = stored.history?.find((r) => r.id === run.id);
-            if (current?.status !== "running") return;
-            const target = current.targets?.find((t) => t.offerPublicId === dep.offerPublicId);
-            if (target?.state === "running") {
-              target.stage = stage;
-              target.stageStartedAt = new Date().toISOString();
-              target.stageTimeoutMs = timeoutMs;
-            }
-          });
-        });
+        const verdict = await this.audit(
+          dep,
+          settings,
+          async (stage, timeoutMs) => {
+            await this.mutate((stored) => {
+              assertHeld();
+              const current = stored.history?.find((r) => r.id === run.id);
+              if (current?.status !== "running") return;
+              const target = current.targets?.find((t) => t.offerPublicId === dep.offerPublicId);
+              if (target?.state === "running") {
+                target.stage = stage;
+                target.stageStartedAt = new Date().toISOString();
+                target.stageTimeoutMs = timeoutMs;
+              }
+            });
+          },
+          options.signal,
+          options.documentFallback,
+          options.document
+        );
         last = verdict;
         assertHeld();
         await this.mutate((stored) => {
@@ -1265,6 +1352,7 @@ export class AiRateAuditorService {
     if (fatal) throw fatal;
     const finished = await this.loadStoredData();
     if (
+      !options.suppressAutoApply &&
       finished.settings?.autoApplyChanges &&
       finished.history?.find((r) => r.id === run.id)?.status === "completed"
     ) {
@@ -1350,6 +1438,10 @@ export class AiRateAuditorService {
     });
   }
   async checkSchedule(): Promise<void> {
+    const automation = await this.connection.pool.query<{ enabled: boolean }>(
+      "SELECT COALESCE((settings->>'enabled')::boolean, false) AS enabled FROM content.catalog_automation_settings WHERE key = 'primary'"
+    );
+    if (automation.rows[0]?.enabled) return;
     const data = await this.loadStoredData();
     const key = dueScheduleKey(this.settings(data).schedule);
     if (

@@ -283,3 +283,11 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+.published-calculation-scope {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--color-text-secondary, #53665b);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}

@@ -104,8 +104,8 @@ export function tableYield(
                     ? r.termFromDays === null || days === r.termFromDays
                     : (r.termFromDays === null || days >= r.termFromDays) &&
                       (r.termToDays === null || days <= r.termToDays))) &&
-                ((r.openingChannel ?? "any") === "any" ||
-                  r.openingChannel === row.openingChannel) &&
+                (r.openingChannel === row.openingChannel ||
+                  (row.openingChannel !== "atm" && (r.openingChannel ?? "any") === "any")) &&
                 (r.amountFrom === null ||
                   (row.amountFrom !== null && row.amountFrom >= r.amountFrom)) &&
                 (r.amountTo === null || (row.amountTo !== null && row.amountTo <= r.amountTo))

@@ -7,6 +7,8 @@ import {
 } from "@bank-scanner/contracts/product-editor";
 import {
   headlineRate,
+  effectiveOpeningChannel,
+  minimumRateAmount,
   minimumOpeningAmount,
   rateDurationMode,
   rowTitle,
@@ -26,8 +28,8 @@ export function publicationData(v: ProductEditorValues) {
   if (!v.name.trim()) errors.push("Укажите название продукта.");
   if (!/^[A-Z]{3}$/.test(v.currencyCode)) errors.push("Выберите валюту.");
   if (
-    (v.openingChannel !== "branch" && v.minAmountOnline === null) ||
-    (v.openingChannel !== "online" && v.minAmountBranch === null)
+    ((v.openingChannel === "any" || v.openingChannel === "online") && v.minAmountOnline === null) ||
+    ((v.openingChannel === "any" || v.openingChannel === "branch") && v.minAmountBranch === null)
   )
     errors.push("Укажите минимальную сумму для каждого способа открытия.");
   if (
@@ -67,8 +69,23 @@ export function publicationData(v: ProductEditorValues) {
   )
     errors.push("Заполните условия досрочного закрытия.");
   if (!v.rates.length) errors.push("Добавьте ставку.");
+  const atmRates = v.rates.filter((row) => effectiveOpeningChannel(v, row) === "atm");
+  const atmMinimum = Math.min(...atmRates.map((row) => minimumRateAmount(v, row)), Infinity);
+  const channels =
+    v.openingChannel === "any"
+      ? ["online", "branch", ...(atmRates.length ? ["atm"] : [])]
+      : [v.openingChannel];
   const bands = v.rates.map((r, i) => {
     const prefix = `Ставка ${i + 1}: `;
+    const channel = effectiveOpeningChannel(v, r);
+    if (
+      v.openingChannel !== "any" &&
+      channel !== v.openingChannel &&
+      (channel === "atm" || v.openingChannel === "atm")
+    )
+      errors.push(prefix + "канал ставки должен совпадать со способом открытия продукта.");
+    if (channel === "atm" && !Number.isFinite(minimumRateAmount(v, r)))
+      errors.push(prefix + "укажите минимальную сумму для открытия в банкомате.");
     const payment = rateInterestPayment(v, r);
     if (
       !payment.frequency ||
@@ -174,11 +191,11 @@ export function publicationData(v: ProductEditorValues) {
       residentOnly: v.residentOnly ?? true,
       minTermDays: terms[0]!,
       maxTermDays: terms[1]!,
-      minAmount: String(minimumOpeningAmount(v)),
+      minAmount: String(Math.min(minimumOpeningAmount(v), atmMinimum)),
       maxAmount: bands.some((b) => b.amountTo === null)
         ? null
         : String(Math.max(...bands.map((b) => Number(b.amountTo)))),
-      minAmountOffline: v.openingChannel === "online" ? null : String(v.minAmountBranch),
+      minAmountOffline: channels.includes("branch") ? String(v.minAmountBranch) : null,
       interestPaymentFrequency: ["daily", "custom", "calendar_monthly"].includes(
         rateInterestPayment(v, v.rates[0]!).frequency
       )
@@ -229,7 +246,8 @@ export function publicationData(v: ProductEditorValues) {
           : [],
         opening: {
           branchMinAmount: v.minAmountBranch,
-          channels: v.openingChannel === "any" ? ["online", "branch"] : [v.openingChannel]
+          ...(Number.isFinite(atmMinimum) ? { atmMinAmount: String(atmMinimum) } : {}),
+          channels
         }
       }
     }

@@ -6,10 +6,51 @@ import type {
 import { validateDraftValues } from "./product-draft-validation.js";
 import { cbrOffsetEvidence } from "@bank-scanner/contracts/ai-rate-auditor";
 import type { ParsedDocumentResult } from "./document-parser.service.js";
+import { DRAFT_SHARED_RATE_FIELDS } from "./product-draft-schema.js";
 
 const fail = (message: string): never => {
   throw new BadRequestException(message);
 };
+export class DraftEvidenceError extends BadRequestException {
+  constructor(
+    readonly draft: Record<string, unknown>,
+    readonly issues: Array<{ index: number; section: string; sourceId: string; quote: string }>
+  ) {
+    super(
+      `Не подтверждены цитаты (${issues.length}). Разделы: ${[...new Set(issues.map(({ section }) => section))].slice(0, 8).join(", ")}. Карточка не изменена.`
+    );
+  }
+}
+
+export function replaceDraftEvidence(problem: DraftEvidenceError, text: string): string {
+  try {
+    const answer = record(decodeDraftJson(text));
+    if (!Array.isArray(answer.replacements) || answer.replacements.length !== problem.issues.length)
+      throw problem;
+    const byIndex = new Map<number, { sourceId: string; quote: string }>();
+    for (const item of answer.replacements.map(record)) {
+      const issue = problem.issues.find(({ index }) => index === item.index);
+      if (
+        !issue ||
+        byIndex.has(issue.index) ||
+        typeof item.sourceId !== "string" ||
+        typeof item.quote !== "string" ||
+        item.quote.trim().length < 8 ||
+        item.quote.length > 2000
+      )
+        throw problem;
+      byIndex.set(issue.index, { sourceId: item.sourceId, quote: item.quote });
+    }
+    return JSON.stringify({
+      ...problem.draft,
+      evidence: (problem.draft.evidence as unknown[]).map((item, index) =>
+        byIndex.has(index) ? { ...record(item), ...byIndex.get(index) } : item
+      )
+    });
+  } catch {
+    throw problem;
+  }
+}
 const restorableSections: Record<
   string,
   { label: string; keys: Array<keyof ProductEditorValues> }
@@ -92,24 +133,52 @@ function shortQuoteContexts(source: string, quote: string): string[] {
   }
   return [...new Set(contexts)];
 }
+function decodeDraftJson(text: string): unknown {
+  const trimmed = text.trim();
+  // Some proxies ignore JSON mode and wrap a complete answer in a Markdown code block.
+  // Unwrap only the entire block; never extract a fragment or repair financial values.
+  const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n\s*```$/i.exec(trimmed);
+  return JSON.parse(fenced ? fenced[1]! : trimmed);
+}
 export function parseProductDraft(
   text: string,
   original: ProductEditorValues,
   doc: ParsedDocumentResult,
-  options: { clearUnverifiedRates?: boolean; restoreUnverifiedSections?: boolean } = {}
+  options: {
+    clearUnverifiedRates?: boolean;
+    restoreUnverifiedSections?: boolean;
+    recoverEvidence?: boolean;
+    compactRates?: boolean;
+  } = {}
 ) {
   let decoded: unknown;
   try {
-    const trimmed = text.trim();
-    // Some proxies ignore JSON mode and wrap a complete answer in a Markdown code block.
-    // Unwrap only the entire block; never extract a fragment or repair financial values.
-    const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n\s*```$/i.exec(trimmed);
-    decoded = JSON.parse(fenced ? fenced[1]! : trimmed);
+    decoded = decodeDraftJson(text);
   } catch {
     return fail("Модель вернула повреждённый JSON. Карточка не изменена.");
   }
   const raw = record(decoded);
   const candidate = record(raw.values);
+  if (raw.commonRateFields !== undefined) {
+    if (!options.compactRates || !Array.isArray(candidate.rates))
+      return fail("Получен неожиданный компактный формат карточки.");
+    const common = record(raw.commonRateFields);
+    // These technical values are assigned by the editor, never inherited from a model row.
+    for (const key of ["schemaVersion", "tableVersion", "manualReturn"]) delete common[key];
+    const unknown = Object.keys(common).find((key) => !DRAFT_SHARED_RATE_FIELDS.includes(key));
+    if (unknown)
+      return fail(
+        `В общих параметрах ставок обнаружено неподдерживаемое поле${/^[a-z][a-z\d_]{0,39}$/i.test(unknown) ? ` «${unknown}»` : ""}.`
+      );
+    candidate.rates = candidate.rates.map((item) => {
+      const expanded = { ...common, ...record(item) };
+      restoreUnusedRateTitle(expanded);
+      if (DRAFT_SHARED_RATE_FIELDS.some((key) => !Object.hasOwn(expanded, key)))
+        return fail("В компактном ответе не заполнены общие или индивидуальные поля ставки.");
+      return expanded;
+    });
+    delete raw.commonRateFields;
+  }
   // The editor owns technical format versions, identity, URLs and computed manual returns.
   // Financial fields still go through the authoritative validator and source evidence below.
   candidate.schemaVersion = original.schemaVersion;
@@ -119,6 +188,7 @@ export function parseProductDraft(
   if (Array.isArray(candidate.rates))
     for (const row of candidate.rates) {
       const rate = record(row);
+      if (options.recoverEvidence) restoreUnusedRateTitle(rate);
       rate.manualReturn = null;
       rate.tableVersion = 1;
       for (const condition of Array.isArray(rate.conditions) ? rate.conditions : []) {
@@ -127,6 +197,35 @@ export function parseProductDraft(
           delete item[key];
       }
     }
+  if (raw.rateEvidenceGroups !== undefined) {
+    if (
+      !options.compactRates ||
+      !Array.isArray(candidate.rates) ||
+      !Array.isArray(raw.evidence) ||
+      !Array.isArray(raw.rateEvidenceGroups) ||
+      raw.rateEvidenceGroups.length > 200
+    )
+      return fail("Некорректный компактный список подтверждений ставок.");
+    const rateIds = new Set(candidate.rates.map((row) => record(row).id));
+    for (const item of raw.rateEvidenceGroups) {
+      const { rowIds, sourceId, quote } = record(item);
+      if (
+        !Array.isArray(rowIds) ||
+        !rowIds.length ||
+        rowIds.length > 200 ||
+        new Set(rowIds).size !== rowIds.length ||
+        rowIds.some((id) => typeof id !== "string" || !rateIds.has(id)) ||
+        typeof sourceId !== "string" ||
+        typeof quote !== "string" ||
+        quote.trim().length < 8 ||
+        quote.length > 2000 ||
+        raw.evidence.length + rowIds.length > 1000
+      )
+        return fail("В общем подтверждении ставок указаны неизвестные строки или неверная цитата.");
+      raw.evidence.push(...rowIds.map((id) => ({ section: `rates:${id}`, sourceId, quote })));
+    }
+    delete raw.rateEvidenceGroups;
+  }
   const commonConditions = record(candidate.conditions).items;
   for (const condition of Array.isArray(commonConditions) ? commonConditions : []) {
     const item = record(condition);
@@ -159,6 +258,7 @@ export function parseProductDraft(
     "openingChannel",
     "minAmountOnline",
     "minAmountBranch",
+    "minAmountAtm",
     "residentOnly",
     "currencyCode",
     "productType"
@@ -176,25 +276,43 @@ export function parseProductDraft(
   }
   const verifiedRateNumbers = new Map<string, number[]>();
   const rejectedSections = new Set<string>();
+  const issues: DraftEvidenceError["issues"] = [];
   const evidence: AiProductDraftEvidence[] = raw.evidence.flatMap((rawItem, index) => {
     const item = record(rawItem);
     const section =
       typeof item.section === "string" ? sections.get(item.section.trim()) : undefined;
-    const sourceId = typeof item.sourceId === "string" ? item.sourceId.trim().toUpperCase() : "";
+    let sourceId = typeof item.sourceId === "string" ? item.sourceId.trim().toUpperCase() : "";
     const detail = (message: string) =>
       fail(`Подтверждение №${index + 1}: ${message} Карточка не изменена.`);
     if (!section) return detail("неизвестный раздел или отсутствующий вариант ставки.");
-    if (!sourceId) return detail("не указан источник цитаты.");
+    if (!sourceId && !options.recoverEvidence) return detail("не указан источник цитаты.");
     if (typeof item.quote !== "string" || !item.quote.trim() || item.quote.length > 20000)
       return detail("некорректная длина или формат цитаты из источника.");
-    const source = documents.get(sourceId);
-    const regularQuote = source ? sourceQuote(source, item.quote) : null;
+    let source = documents.get(sourceId);
+    let regularQuote = source ? sourceQuote(source, item.quote) : null;
     const restoredQuote =
       source && regularQuote === null && pdfSources.has(sourceId)
         ? pdfPageQuote(source, item.quote)
         : null;
+    if (
+      regularQuote === null &&
+      restoredQuote === null &&
+      options.recoverEvidence &&
+      normalize(item.quote).length >= 8
+    ) {
+      const quote = normalize(item.quote);
+      const matches = [...documents].filter(([, text]) => text.includes(quote));
+      if (matches.length === 1) {
+        [sourceId, source] = matches[0]!;
+        regularQuote = item.quote;
+      }
+    }
     const verifiedQuote = regularQuote ?? restoredQuote;
     if (!source || verifiedQuote === null) {
+      if (options.recoverEvidence) {
+        issues.push({ index, section, sourceId, quote: item.quote.slice(0, 2000) });
+        return [];
+      }
       if (source && options.restoreUnverifiedSections && restorableSections[section]) {
         rejectedSections.add(section);
         warnings.push(
@@ -241,8 +359,35 @@ export function parseProductDraft(
       )
     }));
   });
+  if (issues.length) throw new DraftEvidenceError(raw, issues);
   if (evidence.length > 1000)
     return fail("Слишком много подтверждений параметров. Карточка не изменена.");
+  if (
+    options.recoverEvidence &&
+    !doc.incomplete &&
+    values.productType === "deposit" &&
+    values.earlyClosure.kind === "recalculate" &&
+    values.earlyClosure.rate === null
+  ) {
+    const closure = evidence
+      .filter(({ section }) => section === "closure")
+      .map(({ quote }) => normalize(quote));
+    const tariff = /ставк[а-яё]*\s+(?:вклад[а-яё]*\s+)?[«"„“]?до\s+востребования/iu;
+    const proof = closure.find(
+      (quote) =>
+        tariff.test(quote) &&
+        /досроч|расторжен|возврат|за весь период фактического действия/iu.test(quote)
+    );
+    if (proof) {
+      const supplied = values.earlyClosure.descriptions.recalculate?.trim();
+      values.earlyClosure = {
+        kind: "custom",
+        rate: null,
+        rateInput: "",
+        descriptions: { custom: supplied && tariff.test(supplied) ? supplied : proof }
+      };
+    }
+  }
   if (options.restoreUnverifiedSections) {
     for (const [section, { label, keys }] of Object.entries(restorableSections)) {
       if (!rejectedSections.has(section) && evidence.some((proof) => proof.section === section))
@@ -299,7 +444,10 @@ export function parseProductDraft(
       )
     )
       return fail("В черновике есть ссылка на отсутствующий вариант ставки.");
-    if (row.ratePercent === null)
+    if (
+      row.ratePercent === null &&
+      !(row.durationMode === "custom" && row.customRateDescription?.trim())
+    )
       warnings.push(
         `Ставка «${row.variantName || row.id}»: проверьте незаполненное числовое значение.`
       );
@@ -331,6 +479,7 @@ export function parseProductDraft(
     ["closure", "Досрочное закрытие"],
     ["conditions", "Общие условия"]
   ] as const) {
+    if (section === "conditions" && !values.conditions.enabled) continue;
     if (
       !evidence.some((item) => item.section === section) &&
       !(options.restoreUnverifiedSections && restorableSections[section])
@@ -345,4 +494,15 @@ export function parseProductDraft(
     );
   warnings.push(...(doc.warnings ?? []));
   return { values, warnings: [...new Set(warnings)], evidence };
+}
+
+// The explicit variant name takes precedence in the editor and the public card.
+function restoreUnusedRateTitle(rate: Record<string, unknown>) {
+  if (
+    typeof rate.variantName === "string" &&
+    rate.variantName.trim() &&
+    rate.variantName.length <= 180 &&
+    rate.customTitle == null
+  )
+    rate.customTitle = "";
 }

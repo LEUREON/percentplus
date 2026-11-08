@@ -2,21 +2,29 @@ import "reflect-metadata";
 
 import { Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { NestFactory } from "@nestjs/core";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { parseApiEnvironment } from "@bank-scanner/config/runtime";
 
 import { AppModule } from "./app.module.js";
 import { trustedProxyAddresses } from "./trusted-proxy.js";
+import {
+  DiagnosticExceptionFilter,
+  diagnosticFastifyOptions,
+  logDiagnostic,
+  registerDiagnosticHooks
+} from "./runtime-diagnostics.js";
 
 import { isAllowedOrigin } from "./auth/origin-utils.js";
 import { OFFERS_IMPORT_BODY_LIMIT } from "./crm-offers/offers-transfer.js";
+import { diagnosticError } from "@bank-scanner/contracts/diagnostics";
 import { AI_DOCUMENT_BODY_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
 
 async function bootstrap(): Promise<void> {
   const adapter = new FastifyAdapter({
     logger: false,
+    ...diagnosticFastifyOptions,
     trustProxy: trustedProxyAddresses(process.env.API_TRUSTED_PROXY_IPS)
   });
   adapter.getInstance().addHook("onRoute", (route) => {
@@ -33,10 +41,8 @@ async function bootstrap(): Promise<void> {
 
   const fastify = app.getHttpAdapter().getInstance();
 
-  fastify.addHook("onRequest", (request, reply, done) => {
-    reply.header("x-request-id", request.id);
-    done();
-  });
+  registerDiagnosticHooks(fastify);
+  app.useGlobalFilters(new DiagnosticExceptionFilter(app.get(HttpAdapterHost)));
 
   const configService = app.get(ConfigService);
   const environment = parseApiEnvironment({
@@ -60,6 +66,7 @@ async function bootstrap(): Promise<void> {
 
   app.enableCors({
     credentials: true,
+    exposedHeaders: ["x-request-id"],
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     origin: (origin: string | undefined, callback: (err: Error | null, allow: boolean) => void) => {
       if (!origin) {
@@ -89,6 +96,7 @@ async function bootstrap(): Promise<void> {
 }
 
 void bootstrap().catch((error: unknown) => {
+  logDiagnostic("api", "startup_failure", diagnosticError(error));
   const message = error instanceof Error ? error.message : "Unknown bootstrap error";
   Logger.error(message, undefined, "Bootstrap");
   console.error(error);

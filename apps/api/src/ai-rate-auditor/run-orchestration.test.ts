@@ -45,7 +45,11 @@ function harness() {
     },
     history: []
   };
-  const service = new AiRateAuditorService({} as never, {} as never, {} as never);
+  const service = new AiRateAuditorService(
+    { pool: { query: vi.fn().mockResolvedValue({ rows: [] }) } } as never,
+    {} as never,
+    {} as never
+  );
   const internals = service as unknown as Internals;
   vi.spyOn(internals, "loadStoredData").mockImplementation(async () => structuredClone(memory));
   vi.spyOn(internals, "mutate").mockImplementation(async (update) => {
@@ -95,6 +99,40 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("auditor run orchestration without external services", () => {
+  it("leaves application to the automation policy even when legacy auto-apply is enabled", async () => {
+    const { service, memory, audit } = harness();
+    memory.settings.autoApplyChanges = true;
+    const original = await audit.getMockImplementation()!({} as never, {} as never);
+    audit.mockResolvedValue({
+      ...original,
+      status: "mismatch",
+      comparisons: [
+        {
+          id: "rate-1",
+          label: "Ставка",
+          kind: "base_rate",
+          unit: "percent",
+          before: 10,
+          after: 12,
+          context: "",
+          status: "mismatch",
+          confidence: "high",
+          comparable: true,
+          evidenceVerified: true,
+          sourceId: "S1",
+          sourceQuote: "12% годовых",
+          explanation: ""
+        }
+      ]
+    });
+    const result = await service.verifyForAutomation(id(1));
+    expect(result.runId).toBe(memory.history[0]?.id);
+    expect(result.verdict.status).toBe("mismatch");
+    expect(
+      memory.history[0]?.logs.some((entry) => entry.message.includes("Нет действующего"))
+    ).toBe(false);
+    expect(result.verdict.comparisons?.[0]?.application).toBeUndefined();
+  });
   it.each(["schedule", "manual_batch", "manual_bank", "manual_single"] as const)(
     "enforces %s scope in the executed job and saved report",
     async (trigger) => {

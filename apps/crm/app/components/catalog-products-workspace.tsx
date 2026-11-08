@@ -71,7 +71,7 @@ export interface ProductFormValues {
   metricPresentation: DepositCardPresentation["metrics"];
   name: string;
   nuances: string;
-  openingChannel: "any" | "branch" | "mobile" | "online";
+  openingChannel: "any" | "atm" | "branch" | "mobile" | "online";
   openingNote: string;
   partialWithdrawalAvailable: boolean;
   partialWithdrawalConditionText: string;

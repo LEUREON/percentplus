@@ -11,6 +11,7 @@ import type {
 } from "@bank-scanner/contracts/catalog";
 import type { BankReviewSort, BankReviewsResponse } from "@bank-scanner/contracts/reviews";
 import { expandDepositVariants } from "./deposit-variants";
+import { getPublicApiJson } from "./server-diagnostics";
 import { cache } from "react";
 
 const apiBaseUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:4000/api/v1";
@@ -82,7 +83,7 @@ export async function getDeposits(
     query.set("rateTo", filters.rateTo);
   }
   if (cursor !== undefined) query.set("cursor", cursor);
-  if (["any", "branch", "mobile", "online"].includes(filters.openingChannel)) {
+  if (["any", "atm", "branch", "mobile", "online"].includes(filters.openingChannel)) {
     query.set("openingChannel", filters.openingChannel);
   }
 
@@ -90,9 +91,10 @@ export async function getDeposits(
     const items: PublicDepositOfferListItem[] = [];
     const visited = new Set<string>();
     do {
-      const response = await fetch(`${apiBaseUrl}/deposits?${query}`, { cache: "no-store" });
-      if (!response.ok) return null;
-      const page = (await response.json()) as CursorPage<PublicDepositOfferListItem>;
+      const page = await getPublicApiJson<CursorPage<PublicDepositOfferListItem>>(
+        `${apiBaseUrl}/deposits?${query}`, "/api/v1/deposits"
+      );
+      if (!page) return null;
       items.push(...page.items);
       if (!page.pageInfo.hasNextPage) break;
       if (!page.pageInfo.nextCursor) return null;
@@ -111,9 +113,9 @@ export async function getDeposits(
 
 export async function getDepositCurrencies(): Promise<string[]> {
   try {
-    const response = await fetch(`${apiBaseUrl}/deposit-currencies`, { cache: "no-store" });
-    if (!response.ok) return [];
-    const currencies = (await response.json()) as unknown;
+    const currencies = await getPublicApiJson<unknown>(
+      `${apiBaseUrl}/deposit-currencies`, "/api/v1/deposit-currencies"
+    );
     return Array.isArray(currencies)
       ? currencies.filter(
           (currency): currency is string =>
@@ -132,9 +134,10 @@ export async function getBanks(query?: string): Promise<PublicBankDirectoryItem[
     const items: PublicBankDirectoryItem[] = [];
     const visited = new Set<string>();
     do {
-      const response = await fetch(`${apiBaseUrl}/banks?${params}`, { cache: "no-store" });
-      if (!response.ok) return [];
-      const page = (await response.json()) as CursorPage<PublicBankDirectoryItem>;
+      const page = await getPublicApiJson<CursorPage<PublicBankDirectoryItem>>(
+        `${apiBaseUrl}/banks?${params}`, "/api/v1/banks"
+      );
+      if (!page) return [];
       items.push(...page.items);
       if (!page.pageInfo.hasNextPage) break;
       if (!page.pageInfo.nextCursor || visited.has(page.pageInfo.nextCursor)) return [];
@@ -150,15 +153,9 @@ export async function getBanks(query?: string): Promise<PublicBankDirectoryItem[
 export const getBank = cache(async function getBank(
   slug: string
 ): Promise<PublicBankDetails | null> {
-  try {
-    const response = await fetch(`${apiBaseUrl}/banks/${encodeURIComponent(slug)}`, {
-      cache: "no-store"
-    });
-    if (!response.ok) return null;
-    return (await response.json()) as PublicBankDetails;
-  } catch {
-    return null;
-  }
+  return getPublicApiJson<PublicBankDetails>(
+    `${apiBaseUrl}/banks/${encodeURIComponent(slug)}`, "/api/v1/banks/[slug]"
+  );
 });
 
 export async function getBankReviews(
@@ -166,32 +163,16 @@ export async function getBankReviews(
   sort: BankReviewSort = "newest",
   page = 1
 ): Promise<BankReviewsResponse | null> {
-  try {
-    const response = await fetch(
-      `${apiBaseUrl}/banks/${encodeURIComponent(slug)}/reviews?${new URLSearchParams({ sort, page: String(page) })}`,
-      {
-        cache: "no-store"
-      }
-    );
-    if (!response.ok) return null;
-    return (await response.json()) as BankReviewsResponse;
-  } catch {
-    return null;
-  }
+  return getPublicApiJson<BankReviewsResponse>(
+    `${apiBaseUrl}/banks/${encodeURIComponent(slug)}/reviews?${new URLSearchParams({ sort, page: String(page) })}`,
+    "/api/v1/banks/[slug]/reviews"
+  );
 }
 
 export const getDeposit = cache(async function getDeposit(
   publicId: string
 ): Promise<PublicDepositOfferDetails | null> {
-  try {
-    const response = await fetch(`${apiBaseUrl}/deposit-offers/${publicId}`, {
-      cache: "no-store"
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as PublicDepositOfferDetails;
-  } catch {
-    return null;
-  }
+  return getPublicApiJson<PublicDepositOfferDetails>(
+    `${apiBaseUrl}/deposit-offers/${publicId}`, "/api/v1/deposit-offers/[publicId]"
+  );
 });

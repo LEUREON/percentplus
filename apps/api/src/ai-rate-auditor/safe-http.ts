@@ -18,6 +18,7 @@ export async function safeHttp(
   urlString: string,
   options: {
     method?: "GET" | "POST";
+    followRedirects?: boolean;
     headers?: Record<string, string>;
     body?: string;
     timeoutMs?: number;
@@ -81,7 +82,10 @@ export async function safeHttp(
           dispatcher,
           redirect: "manual"
         });
-        if ([301, 302, 303, 307, 308].includes(response.status)) {
+        if (
+          options.followRedirects !== false &&
+          [301, 302, 303, 307, 308].includes(response.status)
+        ) {
           await response.body?.cancel();
           if (options.method === "POST")
             throw new Error("Шлюз перенаправляет запрос: укажите конечный HTTPS URL");

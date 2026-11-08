@@ -3,6 +3,7 @@
 import type {
   ProductEditorValues,
   ProductOperation,
+  ProductOpeningChannel,
   ProductEarlyClosureValue
 } from "@bank-scanner/contracts/product-editor";
 import { useId, type ReactNode } from "react";
@@ -15,8 +16,6 @@ import { ProductActionLinks } from "./product-action-links";
 import { ProductOperations } from "./product-operations";
 import { AmountInput } from "./product-rate-inputs";
 import "./deposit-product-form.css";
-
-export type ProductOpeningChannel = "any" | "online" | "branch";
 
 export function DepositProductForm({
   aiFill,
@@ -39,6 +38,8 @@ export function DepositProductForm({
   minAmountOnline,
   onMinAmountOnlineChange,
   minAmountBranch,
+  minAmountAtm,
+  onMinAmountAtmChange,
   onMinAmountBranchChange,
   residentOnly,
   onResidentOnlyChange,
@@ -70,6 +71,8 @@ export function DepositProductForm({
   minAmountOnline: number | null;
   onMinAmountOnlineChange: (value: number | null) => void;
   minAmountBranch: number | null;
+  minAmountAtm: number | null;
+  onMinAmountAtmChange: (value: number | null) => void;
   onMinAmountBranchChange: (value: number | null) => void;
   residentOnly: boolean;
   onResidentOnlyChange: (value: boolean) => void;
@@ -140,9 +143,10 @@ export function DepositProductForm({
             <div className="deposit-product-type-options deposit-opening-options">
               {(
                 [
-                  ["any", "Любым способом"],
+                  ["any", "Несколько способов"],
                   ["online", "Онлайн"],
-                  ["branch", "В отделении"]
+                  ["branch", "В отделении"],
+                  ["atm", "В банкомате"]
                 ] as const
               ).map(([value, label]) => (
                 <label key={value}>
@@ -160,7 +164,7 @@ export function DepositProductForm({
           </fieldset>
           <ProductCurrency value={currencyCode} onChange={onCurrencyChange} disabled={disabled} />
           <div className={`deposit-minimum-amounts${openingChannel === "any" ? " has-both" : ""}`}>
-            {openingChannel !== "branch" && (
+            {(openingChannel === "any" || openingChannel === "online") && (
               <label className="deposit-field">
                 <span>Минимальная сумма онлайн{currencyCode ? `, ${currencyCode}` : ""}</span>
                 <AmountInput
@@ -172,7 +176,7 @@ export function DepositProductForm({
                 />
               </label>
             )}
-            {openingChannel !== "online" && (
+            {(openingChannel === "any" || openingChannel === "branch") && (
               <label className="deposit-field">
                 <span>Минимальная сумма в отделении{currencyCode ? `, ${currencyCode}` : ""}</span>
                 <AmountInput
@@ -180,6 +184,18 @@ export function DepositProductForm({
                   value={minAmountBranch}
                   onChange={onMinAmountBranchChange}
                   placeholder="Например, 50 000"
+                  disabled={disabled}
+                />
+              </label>
+            )}
+            {(openingChannel === "any" || openingChannel === "atm") && (
+              <label className="deposit-field">
+                <span>Минимальная сумма в банкомате{currencyCode ? `, ${currencyCode}` : ""}</span>
+                <AmountInput
+                  label="Минимальная сумма в банкомате"
+                  value={minAmountAtm}
+                  onChange={onMinAmountAtmChange}
+                  placeholder="Например, 10 000"
                   disabled={disabled}
                 />
               </label>

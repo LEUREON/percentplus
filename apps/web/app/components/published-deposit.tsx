@@ -18,7 +18,7 @@ import {
   accrualBalanceLabel,
   followingRateLabel,
   matchingEditorRows,
-  minimumOpeningAmount,
+  minimumRateAmount,
   headlineRate,
   rateDurationMode,
   rowTitle,
@@ -59,7 +59,10 @@ const rowDays = (v: ProductEditorValues, r: ProductRateRow) =>
       ? (r.termFromDays ?? 30)
       : (r.calculationDays ?? r.termFromDays ?? 30);
 const channelLabel = (c: string) =>
-  c === "online" ? "Онлайн" : c === "branch" ? "В отделении" : "Онлайн и в отделении";
+  c === "online" ? "Онлайн" : c === "branch" ? "В отделении" :
+    c === "atm" ? "В банкомате" : "Онлайн и в отделении";
+const amountLabel = (amount: number | null, currency: string) =>
+  amount === null || !Number.isFinite(amount) ? "Не указана" : formatCurrency(amount, currency);
 function initialRow(item: Item, amount: number) {
   return (
     publishedCalculation(item, amount)?.row ??
@@ -164,6 +167,16 @@ function Info({ title, children }: { title: string; children: React.ReactNode })
     </section>
   );
 }
+function RateChoiceDescription({
+  row,
+  common
+}: {
+  row: ProductRateRow;
+  common: ProductEditorValues["conditions"];
+}) {
+  const { summary } = rateConditionContent(row, common);
+  return summary ? <small>{summary}</small> : null;
+}
 export function PublishedDepositInformation({
   item,
   amount = 500000,
@@ -193,6 +206,7 @@ export function PublishedDepositInformation({
   }, []);
   const channel = item.offer.editorChannel ?? v.openingChannel;
   const selected = v.rates.find((r) => r.id === rowId) ?? v.rates[0]!;
+  const selectedChannel = effectiveOpeningChannel(v, selected);
   const horizon = calculationHorizon(
     selected,
     v.productType === "deposit",
@@ -254,10 +268,15 @@ export function PublishedDepositInformation({
       .filter((group) => group.title)
       .map((group) => [group.rows[0]!.id, group.title])
   );
-  const conditionContent = rateConditionContent(selected);
+  const conditionContent = rateConditionContent(selected, v.conditions);
   const conditions = conditionContent.conditions;
+  const calculationScope = conditionContent.hasConditions
+    ? "Расчёт предполагает выполнение условий выбранной ставки. Бонусы сверх этой ставки в сумму дохода не входят."
+    : "";
   const interest = interestContent(v, selected);
   const renewal = operationContent(v.operations.renewal, true);
+  const closure = earlyClosureText(v);
+  const eligibleAmounts = new Set(matchingEditorRows(v, money).map((row) => row.id));
   const capitalizationDescription = selected.includeCapitalization
     ? `Капитализация: ${{ daily: "ежедневно", monthly: "ежемесячно", quarterly: "ежеквартально", annually: "ежегодно" }[selected.capitalizationFrequency]}.${["monthly", "quarterly", "annually"].includes(selected.capitalizationFrequency) ? (rateAccrualRules(v, selected).capitalizationTiming === "month_end" ? " В конце календарного периода." : " В дату, соответствующую дате открытия.") : ""}`
     : "";
@@ -471,9 +490,7 @@ export function PublishedDepositInformation({
                               {accrualBalanceLabel(rateAccrualRules(v, r).balance)}
                             </span>
                           )}
-                          {rateConditionContent(r).summary && (
-                            <small>{rateConditionContent(r).summary}</small>
-                          )}
+                          <RateChoiceDescription row={r} common={v.conditions} />
                           {rateDurationMode(r) === "periods" && (
                             <small>
                               <PeriodDescription row={r} values={v} />
@@ -546,9 +563,81 @@ export function PublishedDepositInformation({
                   openingDate={openingDate}
                   frequency={v.interestPayment.frequency}
                 />
+                {result?.value != null && calculationScope && (
+                  <p className="published-calculation-scope">{calculationScope}</p>
+                )}
               </div>
             </div>
           </section>
+          <Info title={isDeposit ? "Условия вклада" : "Условия счёта"}>
+            <div className="deposit-condition-group">
+              <div className="deposit-detail-card-grid is-conditions">
+                {conditions.map((c, i) => (
+                  <article
+                    key={`${i}:${c.id}`}
+                    className="deposit-detail-card is-conditional deposit-condition-card"
+                  >
+                    <span className="deposit-detail-card-icon deposit-condition-card-number">
+                      {i + 1}
+                    </span>
+                    <div className="deposit-detail-card-copy">
+                      <span>Условие {i + 1}</span>
+                      <strong>{c.title}</strong>
+                      <p>{c.description}</p>
+                    </div>
+                    {(c.buttonUrl || c.actionUrl) && (c.buttonLabel || c.actionLabel) ? (
+                      <div className="deposit-condition-card-action">
+                        <a
+                          className="deposit-condition-card-link ui-button button-primary"
+                          href={c.buttonUrl || c.actionUrl}
+                          target="_blank"
+                          rel="nofollow noopener noreferrer"
+                        >
+                          <span>{c.buttonLabel || c.actionLabel}</span>
+                          <SystemIcon name="externalLink" size="xs" />
+                        </a>
+                      </div>
+                    ) : null}
+                  </article>
+                ))}
+                {conditionContent.parameters.map((parameter) => (
+                  <Feature
+                    key={`parameter:${parameter.id}`}
+                    title="Дополнительный параметр"
+                    text={parameter.name}
+                    description={descriptionLines(
+                      parameter.value,
+                      parameter.affectsReturn
+                        ? "Для этого условия нужна отдельная формула расчёта дохода."
+                        : ""
+                    )}
+                    warning={parameter.affectsReturn}
+                  />
+                ))}
+                {conditionContent.description && (
+                  <DetailCard
+                    item={{
+                      label: "Условия ставки",
+                      value: rowTitle(selected),
+                      description: conditionContent.description,
+                      icon: "warning",
+                      tone: "conditional"
+                    }}
+                  />
+                )}
+                {!conditionContent.hasConditions && (
+                  <DetailCard
+                    item={{
+                      label: "Ставка",
+                      value: "Дополнительные условия не указаны",
+                      icon: "info",
+                      tone: "info"
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </Info>
           <Info title="Таблица ставок">
             <details className="published-rate-details">
               <summary>
@@ -569,8 +658,12 @@ export function PublishedDepositInformation({
                   </thead>
                   <tbody>
                     {v.rates.map((r) => {
-                      const n = rowDays(v, r),
-                        calc = editorCalculation(v, r, n, currentOpeningDate(), money);
+                      const n = rowDays(v, r);
+                      const rowConditions = rateConditionContent(r);
+                      const rowMinimum = minimumRateAmount(v, r);
+                      const calc = eligibleAmounts.has(r.id)
+                        ? editorCalculation(v, r, n, openingDate, money)
+                        : null;
                       return (
                         <Fragment key={r.id}>
                           {r.sectionTitle?.trim() && (
@@ -584,9 +677,14 @@ export function PublishedDepositInformation({
                             <td>
                               <strong>{rowTitle(r)}</strong>
                               {r.periodDescription && <p>{r.periodDescription}</p>}
-                              {r.conditions?.map((c) => (
+                              {rowConditions.conditions.map((c) => (
                                 <p key={c.id}>
                                   {c.title}: {c.description}
+                                </p>
+                              ))}
+                              {rowConditions.parameters.map((parameter) => (
+                                <p key={`parameter:${parameter.id}`}>
+                                  <strong>{parameter.name}.</strong> {parameter.value}
                                 </p>
                               ))}
                             </td>
@@ -598,16 +696,12 @@ export function PublishedDepositInformation({
                                   : `${r.termFromDays}–${r.termToDays} дней`}
                             </td>
                             <td>
-                              От{" "}
-                              {formatCurrency(
-                                r.amountEnabled === false
-                                  ? minimumOpeningAmount(v)
-                                  : (r.amountFrom ?? minimumOpeningAmount(v)),
-                                v.currencyCode
-                              )}
+                              {Number.isFinite(rowMinimum)
+                                ? `От ${formatCurrency(rowMinimum, v.currencyCode)}`
+                                : "Минимум не указан"}
                               {r.amountEnabled !== false && r.amountTo !== null
                                 ? ` до ${formatCurrency(r.amountTo, v.currencyCode)}`
-                                : " · без верхней границы"}
+                                : ""}
                             </td>
                             <td>{channelLabel(effectiveOpeningChannel(v, r))}</td>
                             <td>
@@ -615,7 +709,11 @@ export function PublishedDepositInformation({
                                 r.customRateDescription
                               ) : rateDurationMode(r) === "cbr" ? (
                                 <div className="published-rate-cbr-cell">
-                                  <span>{`${percentage(r.ratePercent ?? 0)}% годовых`}</span>
+                                  <span>
+                                    {r.ratePercent === null
+                                      ? "Не указана"
+                                      : `${percentage(r.ratePercent)}% годовых`}
+                                  </span>
                                   <span
                                     className="cbr-rate-badge"
                                     title="Ставка привязана к ключевой ставке Банка России и меняется при её изменении"
@@ -624,7 +722,11 @@ export function PublishedDepositInformation({
                                   </span>
                                 </div>
                               ) : rateDurationMode(r) === "all" ? (
-                                `${percentage(r.ratePercent ?? 0)}% годовых`
+                                r.ratePercent === null ? (
+                                  "Не указана"
+                                ) : (
+                                  `${percentage(r.ratePercent)}% годовых`
+                                )
                               ) : (
                                 <PeriodDescription row={r} values={v} />
                               )}
@@ -637,11 +739,11 @@ export function PublishedDepositInformation({
                               )}
                             </td>
                             <td>
-                              {calc.value === null
+                              {calc?.value == null
                                 ? "Не рассчитана"
                                 : `${calc.approximate ? "≈ " : ""}${percentage(calc.value)}%`}
-                              <small>за {calc.days ?? n} дней</small>
-                              {calc.approximate && (
+                              {calc?.value != null && <small>за {calc.days ?? n} дней</small>}
+                              {calc?.approximate && (
                                 <small>{calc.assumptions?.join(" ") || "Ориентировочно"}</small>
                               )}
                               {r.manualReturn && <small>Указана вручную</small>}
@@ -666,91 +768,31 @@ export function PublishedDepositInformation({
                   </tbody>
                 </table>
               </div>
-              {v.rates.flatMap((r) =>
-                (r.parameters ?? []).map((p) => (
-                  <p key={`${r.id}-${p.id}`}>
-                    <strong>
-                      {rowTitle(r)} — {p.name}:
-                    </strong>{" "}
-                    {p.value}
-                    {p.affectsReturn ? " (влияет на расчёт)" : ""}
-                  </p>
-                ))
-              )}
             </details>
-          </Info>
-          <Info title={isDeposit ? "Условия вклада" : "Условия счёта"}>
-            <div className="deposit-condition-group">
-              <div className="deposit-detail-card-grid is-conditions">
-                {conditions.length ? (
-                  conditions.map((c, i) => (
-                    <article
-                      key={c.id}
-                      className="deposit-detail-card is-conditional deposit-condition-card"
-                    >
-                      <span className="deposit-detail-card-icon deposit-condition-card-number">
-                        {i + 1}
-                      </span>
-                      <div className="deposit-detail-card-copy">
-                        <span>Условие {i + 1}</span>
-                        <strong>{c.title}</strong>
-                        <p>{c.description}</p>
-                      </div>
-                      {(c.buttonUrl || c.actionUrl) && (c.buttonLabel || c.actionLabel) ? (
-                        <div className="deposit-condition-card-action">
-                          <a
-                            className="deposit-condition-card-link ui-button button-primary"
-                            href={c.buttonUrl || c.actionUrl}
-                            target="_blank"
-                            rel="nofollow noopener noreferrer"
-                          >
-                            <span>{c.buttonLabel || c.actionLabel}</span>
-                            <SystemIcon name="externalLink" size="xs" />
-                          </a>
-                        </div>
-                      ) : null}
-                    </article>
-                  ))
-                ) : conditionContent.description ? (
-                  <DetailCard
-                    item={{
-                      label: "Условия ставки",
-                      value: rowTitle(selected),
-                      description: conditionContent.description,
-                      icon: "warning",
-                      tone: "conditional"
-                    }}
-                  />
-                ) : (
-                  <DetailCard
-                    item={{
-                      label: "Ставка",
-                      value: "Без дополнительных требований",
-                      description: "Ставка доступна без выполнения специальных условий.",
-                      icon: "checkCircle",
-                      tone: "positive"
-                    }}
-                  />
-                )}
-              </div>
-            </div>
           </Info>
           <Info title={isDeposit ? "Оформление вклада" : "Оформление счёта"}>
             <div className="deposit-detail-card-grid is-opening">
-              <Feature title="Где открыть" text={channelLabel(v.openingChannel)} />
+              <Feature title="Где открыть" text={channelLabel(selectedChannel)} />
               <Feature title="Валюта" text={v.currencyCode} />
-              {v.openingChannel !== "branch" && (
+              {(selectedChannel === "online" || selectedChannel === "any") && (
                 <Feature
                   title="Минимальная сумма онлайн"
-                  text={formatCurrency(v.minAmountOnline ?? 0, v.currencyCode)}
+                  text={amountLabel(minimumRateAmount(v, selected, "online"), v.currencyCode)}
                 />
               )}{" "}
-              {v.openingChannel !== "online" && (
+              {(selectedChannel === "branch" || selectedChannel === "any") && (
                 <Feature
                   title="Минимальная сумма в отделении"
-                  text={formatCurrency(v.minAmountBranch ?? 0, v.currencyCode)}
+                  text={amountLabel(minimumRateAmount(v, selected, "branch"), v.currencyCode)}
                 />
               )}
+              {selectedChannel === "atm" && (
+                <Feature
+                  title="Минимальная сумма в банкомате"
+                  text={amountLabel(minimumRateAmount(v, selected, "atm"), v.currencyCode)}
+                />
+              )}
+              {v.residentOnly && <Feature title="Резидентство" text="Для резидентов" />}
             </div>
           </Info>
           <Info title="Как распоряжаться деньгами">
@@ -807,29 +849,35 @@ export function PublishedDepositInformation({
               />
             </div>
           </Info>
-          {v.productType === "deposit" && (
-            <Info title="В конце срока">
+          {(isDeposit ||
+            v.earlyClosure.rate !== null ||
+            v.earlyClosure.descriptions[v.earlyClosure.kind]) && (
+            <Info title={isDeposit ? "В конце срока" : "Закрытие счёта"}>
               <div className="deposit-detail-card-grid is-lifecycle">
                 <DetailCard
                   item={{
-                    label: "Досрочное закрытие",
+                    label: isDeposit ? "Досрочное закрытие" : "Закрытие счёта",
                     value:
                       v.earlyClosure.kind === "recalculate"
-                        ? `По ставке до востребования ${percentage(v.earlyClosure.rate ?? 0)}% годовых`
+                        ? v.earlyClosure.rate === null
+                          ? "Пересчёт процентов"
+                          : `По ставке до востребования ${percentage(v.earlyClosure.rate)}% годовых`
                         : v.earlyClosure.kind === "keep"
                           ? "Ставка сохраняется"
                           : "По условиям банка",
-                    description: earlyClosureText(v),
+                    description: closure,
                     icon: "cashOut",
                     tone: v.earlyClosure.kind === "keep" ? "positive" : "warning"
                   }}
                 />
-                <Feature
-                  title="Пролонгация"
-                  text={renewal.status}
-                  description={renewal.description}
-                  warning={renewal.warning}
-                />
+                {isDeposit && (
+                  <Feature
+                    title="Пролонгация"
+                    text={renewal.status}
+                    description={renewal.description}
+                    warning={renewal.warning}
+                  />
+                )}
               </div>
             </Info>
           )}

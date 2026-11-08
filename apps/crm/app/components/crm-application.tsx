@@ -1057,7 +1057,7 @@ export function CrmApplication() {
             className={`sidebar__item${activeSection === "ai_analysis" ? " sidebar__item--active" : ""}`}
             onClick={() => { setDrawer(null); setActiveSection("ai_analysis"); setSidebarOpen(false); }}
             type="button"
-            title="ИИ Анализ ставок"
+            title="Автономный каталог и анализ ставок"
           >
             <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
               <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7">
@@ -1203,7 +1203,7 @@ export function CrmApplication() {
               : activeSection === "products"
                 ? "Карточки вкладов"
                 : activeSection === "ai_analysis"
-                  ? "ИИ Анализ ставок"
+                  ? "Автономный каталог и анализ ставок"
                   : activeSection === "consultations"
                     ? "Заявки на консультацию"
                     : activeSection === "reviews"

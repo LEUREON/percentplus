@@ -9,12 +9,33 @@ import type { AiAuditDiagnostics, AiAuditSource } from "@bank-scanner/contracts/
 import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
 import {
   discoverLinks,
+  discoverCatalogLinks,
+  type CatalogSourceLink,
+  isBankDocumentLink,
+  isDirectTariffFile,
+  isSupplementalProductTerms,
+  isTariffIndex,
+  namedCatalogProduct,
   promptUrls,
   removeSiteNavigation,
-  sourceLinkScore
+  SOURCE_LINK_SCAN_LIMIT,
+  sourceLinkScore,
+  tariffBelongsToProduct
 } from "./source-discovery.js";
 import { AuditRequestError } from "./audit-request-error.js";
 import { safeHttp } from "./safe-http.js";
+import {
+  browserExecutablePath,
+  renderBankDocument,
+  renderBankPage
+} from "./browser-reader.service.js";
+import { checkOcrAvailability, recognizePage } from "./document-ocr.js";
+import {
+  isSberCardPurchaseFaq,
+  isSberProductLink,
+  isSberPublicBrowserPage,
+  SBER_CARD_PURCHASE_FAQ
+} from "./sber-public-sources.js";
 
 export interface ParsedDocumentResult {
   text: string;
@@ -27,12 +48,40 @@ export interface ParsedDocumentResult {
   warnings?: string[];
   sourceUrl?: string;
   links?: Array<{ url: string; title: string }>;
+  catalogLinks?: CatalogSourceLink[];
   sources?: AiAuditSource[];
   documents?: Array<{ id: string; document: ParsedDocumentResult }>;
+  tariffScope?: {
+    currencyCode: string;
+    rates: Array<{
+      termDays: number;
+      minimum: number;
+      ratePercent: number;
+      sourceId: string;
+      termsSourceId: string;
+      earlyClosure?: { rates: number[]; days: number[] };
+    }>;
+  };
   incomplete?: boolean;
+  retryableAccess?: boolean;
+  pages?: Array<{ number: number; text: string; hasText: boolean }>;
+  ocr?: { pages: number[]; confidence: number };
 }
 export const SOURCE_REQUEST_TIMEOUT_MS = 40000;
 export const SOURCE_COLLECTION_TIMEOUT_MS = 120000;
+export const SOURCE_RETRY_NOTE = "Источник прочитан после автоматического повтора загрузки.";
+function transientSourceError(error: unknown): boolean {
+  const code = error instanceof AuditRequestError ? (error.details.code ?? "") : "";
+  return (
+    /^(?:HTTP_(?:408|500|502|503|504)|REQUEST_TIMEOUT|UND_ERR_(?:CONNECT_TIMEOUT|SOCKET)|ECONNRESET|ETIMEDOUT|EAI_AGAIN)$/.test(
+      code
+    ) ||
+    (error instanceof Error &&
+      /net::ERR_(?:PROXY_CONNECTION_FAILED|CONNECTION_RESET|TIMED_OUT|CONNECTION_CLOSED)/.test(
+        error.message
+      ))
+  );
+}
 export class SourceCollectionError extends Error {
   constructor(
     message: string,
@@ -44,6 +93,45 @@ export class SourceCollectionError extends Error {
 }
 const MAX_BYTES = AI_AUDITOR_LIMITS.maxDocumentBytes;
 const MAX_TEXT = 2_000_000;
+function bankAccessPage(text: string, html: string): boolean {
+  return (
+    text.length < 1600 &&
+    (/возникла проблема при открытии сайта сбербанка|checking your browser|verify you are human|провер.{0,20}браузер|captcha/iu.test(
+      text
+    ) ||
+      (/(?:<script[^>]+src=["']\/TSPD\/|id=["'](?:root|app|__next)["'])/iu.test(html) &&
+        text.length < 100) ||
+      (text.length < 1200 && /servicepipe|ddos.guard|enable javascript/iu.test(html)))
+  );
+}
+function pendingSberDocuments(sourceUrl: string, text: string, html: string): boolean {
+  return (
+    isSberProductLink(new URL(sourceUrl)) &&
+    /документы и\s+ссылки/iu.test(text.replace(/\s+/g, " ")) &&
+    !/data-test-id=["']DocumentsList["']/i.test(html)
+  );
+}
+function restrictSberCardPurchaseFaq(parsed: ParsedDocumentResult) {
+  const lines = parsed.text.split("\n");
+  const question = lines.findIndex(
+    (line) => line.replace(/\s+/g, " ").trim() === SBER_CARD_PURCHASE_FAQ
+  );
+  const end = lines.findIndex(
+    (line, index) => index > question && line === "Был ли ответ полезен?"
+  );
+  if (question !== -1 && end > question + 1) {
+    parsed.text = lines.slice(question, end).join("\n");
+    parsed.extractedLength = parsed.text.length;
+    return;
+  }
+  parsed.incomplete = true;
+  parsed.retryableAccess = true;
+  parsed.warnings = [
+    ...(parsed.warnings ?? []),
+    "Банк не показал полный ответ о покупках для надбавки. Исключения не подтверждены."
+  ];
+}
+
 function decode(buffer: Buffer) {
   if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
   if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer);
@@ -90,14 +178,57 @@ export class DocumentParserService {
   async parseFromUrl(
     url: string,
     timeoutMs = SOURCE_REQUEST_TIMEOUT_MS,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    directFile = false
   ): Promise<ParsedDocumentResult> {
+    if (isSberPublicBrowserPage(new URL(url)) && browserExecutablePath()) {
+      const deadline = AbortSignal.timeout(Math.max(1, timeoutMs));
+      return this.parseBrowserPage(url, signal ? AbortSignal.any([signal, deadline]) : deadline);
+    }
+    const deadline = Date.now() + timeoutMs;
     const response = await safeHttp(url, {
       headers: { "User-Agent": "ProcentPlus-Auditor/1.0", Accept: "*/*" },
       maxBytes: MAX_BYTES,
       timeoutMs,
+      ...(directFile ? { followRedirects: false } : {}),
       ...(signal ? { signal } : {})
     });
+    const remaining = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+    const readingSignal = signal ? AbortSignal.any([signal, remaining]) : remaining;
+    const sourceUrl = response.url ?? url;
+    const expectedPdf =
+      new URL(sourceUrl).pathname.toLowerCase().endsWith(".pdf") ||
+      (response.headers.get("content-type") ?? "").includes("application/pdf");
+    const htmlInsteadOfPdf =
+      expectedPdf &&
+      response.buffer.subarray(0, 4).toString() !== "%PDF" &&
+      /<(?:!doctype\s+html|html|script|body)[\s>]/i.test(
+        response.buffer.subarray(0, 2048).toString()
+      );
+    if (directFile && (response.status !== 200 || htmlInsteadOfPdf || sourceUrl !== url))
+      throw new Error("Внешнее хранилище не отдало файл по прямой официальной ссылке.");
+    if (expectedPdf && (response.status === 403 || htmlInsteadOfPdf)) {
+      if (!browserExecutablePath())
+        throw new Error(
+          "Вместо PDF банк вернул страницу проверки доступа. Для получения документа настройте Chromium."
+        );
+      const document = await renderBankDocument(sourceUrl, readingSignal);
+      const parsed = await this.parseFromBuffer(
+        document.buffer,
+        document.mimeType,
+        new URL(document.url).pathname,
+        readingSignal
+      );
+      parsed.sourceUrl = document.url;
+      parsed.warnings = [
+        ...(parsed.warnings ?? []),
+        "PDF получен после проверки доступа в браузере."
+      ];
+      return parsed;
+    }
+    if (response.status === 403 && browserExecutablePath()) {
+      return this.parseBrowserPage(response.url ?? url, readingSignal);
+    }
     if (response.status < 200 || response.status >= 300) {
       const explanation =
         response.status === 403
@@ -113,18 +244,75 @@ export class DocumentParserService {
     const parsed = await this.parseFromBuffer(
       response.buffer,
       response.headers.get("content-type") ?? "",
-      new URL(response.url ?? url).pathname
+      new URL(response.url ?? url).pathname,
+      readingSignal
     );
+    if (directFile && !["pdf", "docx", "xlsx", "csv", "odt", "ods"].includes(parsed.format))
+      throw new Error("Внешняя ссылка банка не ведёт к документу поддерживаемого формата.");
     parsed.sourceUrl = response.url ?? url;
-    if (parsed.format === "html")
-      parsed.links = discoverLinks(decode(response.buffer), parsed.sourceUrl);
+    if (parsed.format === "html") {
+      const html = decode(response.buffer);
+      parsed.links = discoverLinks(html, parsed.sourceUrl);
+      parsed.catalogLinks = discoverCatalogLinks(html, parsed.sourceUrl);
+      if (bankAccessPage(parsed.text, html)) {
+        if (browserExecutablePath()) return this.parseBrowserPage(parsed.sourceUrl, readingSignal);
+        parsed.incomplete = true;
+        parsed.warnings = [
+          "Банк вернул страницу проверки доступа. Для чтения источника требуется браузер."
+        ];
+      } else if (pendingSberDocuments(parsed.sourceUrl, parsed.text, html)) {
+        if (browserExecutablePath()) return this.parseBrowserPage(parsed.sourceUrl, readingSignal);
+        parsed.incomplete = true;
+        parsed.warnings = ["Документы Сбера ещё не загружены. Для чтения требуется браузер."];
+      } else if (isSberCardPurchaseFaq(new URL(url))) {
+        restrictSberCardPurchaseFaq(parsed);
+      }
+    }
+    return parsed;
+  }
+  private async parseBrowserPage(url: string, signal?: AbortSignal): Promise<ParsedDocumentResult> {
+    const rendered = await renderBankPage(url, signal);
+    const target = new URL(url);
+    const parsed = this.parseHtml(rendered.html);
+    parsed.sourceUrl = rendered.url;
+    parsed.links = discoverLinks(rendered.html, rendered.url);
+    parsed.catalogLinks = discoverCatalogLinks(rendered.html, rendered.url);
+    parsed.warnings = ["Страница прочитана после выполнения JavaScript в браузере."];
+    if (isSberCardPurchaseFaq(target)) {
+      restrictSberCardPurchaseFaq(parsed);
+      return parsed;
+    }
+    const sberProductUrl = isSberProductLink(target) ? target.href : rendered.url;
+    const sberWithoutContent =
+      isSberProductLink(new URL(sberProductUrl)) &&
+      parsed.text.length < 1200 &&
+      !/data-test-id=["']DocumentsList["']/i.test(rendered.html);
+    if (
+      parsed.text.length < 100 ||
+      sberWithoutContent ||
+      bankAccessPage(parsed.text, rendered.html)
+    ) {
+      parsed.incomplete = true;
+      parsed.retryableAccess = true;
+      parsed.warnings.push(
+        "Банк продолжает показывать проверку доступа. Условия продукта не подтверждены."
+      );
+    } else if (pendingSberDocuments(sberProductUrl, parsed.text, rendered.html)) {
+      parsed.incomplete = true;
+      parsed.retryableAccess = true;
+      parsed.warnings.push(
+        "Браузер не загрузил список документов Сбера. Условия продукта не подтверждены."
+      );
+    }
     return parsed;
   }
   async parseSources(
     url: string,
     prompt: string,
     productName: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    automation = false,
+    primaryDocument?: ParsedDocumentResult
   ): Promise<ParsedDocumentResult> {
     signal?.throwIfAborted();
     const startedAt = Date.now();
@@ -133,13 +321,22 @@ export class DocumentParserService {
     const roots = [...new Set([url, ...promptUrls(prompt)].filter(Boolean))];
     if (!roots.length) throw new Error("Укажите URL страницы банка или ссылку в промпте");
     if (roots.length > 4) throw new Error("Укажите не более четырёх исходных ссылок на один вклад");
-    const queue = roots.map((url) => ({ url, title: "Источник из настроек", depth: 0 }));
+    const queue: Array<{
+      url: string;
+      title: string;
+      depth: number;
+      parent?: string;
+      supplemental?: boolean;
+      tariffIndex?: boolean;
+      externalFile?: boolean;
+    }> = roots.map((url) => ({ url, title: "Источник из настроек", depth: 0 }));
     const seen = new Set<string>();
     const documents: NonNullable<ParsedDocumentResult["documents"]> = [];
     const sources: AiAuditSource[] = [];
     const warnings: string[] = [];
     let incomplete = false,
       bytes = 0;
+    let retriesLeft = automation ? 2 : 0;
     while (queue.length && sources.length < 8) {
       signal?.throwIfAborted();
       if (Date.now() >= deadline) {
@@ -155,11 +352,41 @@ export class DocumentParserService {
       const id = `S${sources.length + 1}`;
       const sourceStartedAt = Date.now();
       try {
-        const document = await this.parseFromUrl(
-          next.url,
-          Math.min(SOURCE_REQUEST_TIMEOUT_MS, deadline - Date.now()),
-          ...(signal ? [signal] : [])
-        );
+        const read = () => {
+          const timeout = Math.min(SOURCE_REQUEST_TIMEOUT_MS, deadline - Date.now());
+          return next.externalFile
+            ? this.parseFromUrl(next.url, timeout, signal, true)
+            : this.parseFromUrl(next.url, timeout, ...(signal ? [signal] : []));
+        };
+        const retry = async () => {
+          retriesLeft--;
+          const document = await read();
+          if (!document.incomplete) warnings.push(SOURCE_RETRY_NOTE);
+          return document;
+        };
+        const canRetry = () => retriesLeft > 0 && deadline - Date.now() >= 1000;
+        let document =
+          next.url === url && primaryDocument && !primaryDocument.incomplete
+            ? primaryDocument
+            : await read().catch((error: unknown) => {
+                signal?.throwIfAborted();
+                if (!canRetry() || !transientSourceError(error)) throw error;
+                return retry();
+              });
+        if (document.retryableAccess && canRetry()) document = await retry();
+        const trustedParent = next.parent ?? (automation ? roots[0] : undefined);
+        if (
+          trustedParent &&
+          !isBankDocumentLink(document.sourceUrl ?? next.url, trustedParent) &&
+          !(next.externalFile && document.sourceUrl === next.url)
+        )
+          throw new Error("Тариф перенаправил на неподтверждённый домен");
+        if (
+          next.supplemental &&
+          next.parent &&
+          !isSupplementalProductTerms(document.sourceUrl ?? next.url, next.parent, next.title)
+        )
+          throw new Error("Страница дополнительного условия перенаправила на другой раздел.");
         if (Date.now() >= deadline) {
           incomplete = true;
           warnings.push(
@@ -168,44 +395,85 @@ export class DocumentParserService {
         }
         bytes += document.rawBytesSize;
         if (bytes > 2 * MAX_BYTES) throw new Error("Суммарный размер источников превышает 50 МБ");
+        const readError = document.retryableAccess ? document.warnings?.at(-1) : undefined;
         sources.push({
           id,
           url: document.sourceUrl ?? next.url,
           title: next.title,
-          status: "loaded",
+          status: document.retryableAccess ? "failed" : "loaded",
+          ...(readError ? { error: readError } : {}),
           durationMs: Date.now() - sourceStartedAt
         });
         documents.push({ id, document });
         warnings.push(...(document.warnings ?? []));
-        if (document.format === "html") {
-          if ((document.links?.length ?? 0) > 100) {
+        if (document.incomplete) incomplete = true;
+        if (document.format === "html" && !next.supplemental) {
+          const parent = document.sourceUrl ?? next.url;
+          const exactTariffs = next.tariffIndex
+            ? (document.links ?? []).filter(
+                (link) =>
+                  isDirectTariffFile(link) && tariffBelongsToProduct(link.title, productName, true)
+              )
+            : [];
+          const availableLinks = next.tariffIndex
+            ? exactTariffs.length
+              ? exactTariffs
+              : (document.links ?? []).filter(
+                  (link) =>
+                    isDirectTariffFile(link) && tariffBelongsToProduct(link.title, productName)
+                )
+            : (document.links ?? []);
+          if (next.tariffIndex && !availableLinks.length) {
             incomplete = true;
             warnings.push(
-              "На странице слишком много документов. Укажите страницу конкретного вклада."
+              `В разделе тарифов не найдены документы с названием продукта «${productName}».`
             );
           }
-          const links = (document.links ?? [])
-            .slice(0, 100)
-            .map((link) => ({
-              ...link,
-              score: sourceLinkScore(link, productName)
-            }))
+          const links = availableLinks
+            .filter(
+              (link) =>
+                !automation ||
+                !isDirectTariffFile(link) ||
+                !namedCatalogProduct(link.title) ||
+                tariffBelongsToProduct(link.title, productName)
+            )
+            .map((link) => {
+              const supplemental = isSupplementalProductTerms(link.url, parent, link.title);
+              const tariffIndex = next.depth === 0 && isTariffIndex(link.url, parent, link.title);
+              return {
+                ...link,
+                supplemental,
+                tariffIndex,
+                score: supplemental ? 100 : tariffIndex ? 45 : sourceLinkScore(link, productName)
+              };
+            })
             .sort((a, b) => b.score - a.score);
+          if (
+            links.length > SOURCE_LINK_SCAN_LIMIT ||
+            links.filter(({ score }) => score > 0).length > 100
+          ) {
+            incomplete = true;
+            warnings.push("Не удалось проверить весь список документов на странице банка.");
+          }
+          let skipped = 0;
           for (const link of links) {
             if (seen.has(link.url) || queue.some((q) => q.url === link.url)) continue;
             if (link.score <= 0 && !roots.includes(link.url)) {
-              warnings.push(
-                `Общий справочный документ пропущен: ${link.title}. Для проверки этого документа укажите его ссылку явно.`
-              );
+              if (skipped++ < 5)
+                warnings.push(
+                  `Общий справочный документ пропущен: ${link.title}. Для проверки этого документа укажите его ссылку явно.`
+                );
               continue;
             }
-            const host = new URL(document.sourceUrl ?? next.url).hostname.replace(/^www\./, "");
-            const targetHost = new URL(link.url).hostname.replace(/^www\./, "");
-            if (
-              targetHost !== host &&
-              !targetHost.endsWith(`.${host}`) &&
-              !roots.includes(link.url)
-            ) {
+            const trusted = isBankDocumentLink(link.url, parent);
+            const externalFile =
+              automation &&
+              !trusted &&
+              !document.incomplete &&
+              isDirectTariffFile(link) &&
+              !!url &&
+              isBankDocumentLink(parent, url);
+            if (!trusted && !externalFile && !roots.includes(link.url)) {
               warnings.push(
                 `Документ на другом домене пропущен: ${link.url}. Добавьте его ссылку в промпт, если это источник банка.`
               );
@@ -214,9 +482,10 @@ export class DocumentParserService {
             }
             if (next.depth >= 2) {
               incomplete = true;
+              warnings.push(`Достигнут предел переходов к документу: ${link.title}.`);
               continue;
             }
-            queue.push({ ...link, depth: next.depth + 1 });
+            queue.push({ ...link, depth: next.depth + 1, parent, externalFile });
           }
         }
       } catch (error) {
@@ -273,7 +542,8 @@ export class DocumentParserService {
   async parseFromBuffer(
     buffer: Buffer,
     mimeType = "",
-    filename = ""
+    filename = "",
+    signal?: AbortSignal
   ): Promise<ParsedDocumentResult> {
     if (!buffer.length || buffer.length > MAX_BYTES)
       throw new Error("Документ должен быть от 1 байта до 25 МБ");
@@ -284,7 +554,7 @@ export class DocumentParserService {
       name.endsWith(".pdf") ||
       mime.includes("application/pdf")
     )
-      return this.parsePdf(buffer);
+      return this.parsePdf(buffer, signal);
     const imageMime = buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
       ? "image/png"
       : buffer[0] === 255 && buffer[1] === 216
@@ -383,14 +653,33 @@ export class DocumentParserService {
       const rows: string[][] = [];
       $(element)
         .find("tr")
-        .each((_, row) => {
-          const cells: string[] = [];
+        .filter((_, row) => $(row).closest("table")[0] === element)
+        .each((rowIndex, row) => {
+          if (rowIndex >= 10000) throw new Error("Таблица превышает 10 000 строк");
+          const cells = (rows[rowIndex] ??= []);
+          let column = 0;
           $(row)
-            .find("th,td")
+            .children("th,td")
             .each((_, cell) => {
-              cells.push($(cell).text());
+              while (cells[column] !== undefined) column++;
+              const colspan = Number($(cell).attr("colspan") ?? 1);
+              const rowspan = Number($(cell).attr("rowspan") ?? 1);
+              if (
+                !Number.isInteger(colspan) ||
+                !Number.isInteger(rowspan) ||
+                colspan < 1 ||
+                rowspan < 1 ||
+                colspan + column > 256 ||
+                rowspan + rowIndex > 10000
+              )
+                throw new Error("Некорректный размер объединённых ячеек таблицы");
+              const value = $(cell).text().replace(/\s+/g, " ").trim();
+              for (let y = rowIndex; y < rowIndex + rowspan; y++) {
+                const target = (rows[y] ??= []);
+                for (let x = column; x < column + colspan; x++) target[x] = value;
+              }
+              column += colspan;
             });
-          if (cells.length) rows.push(cells);
         });
       $(element).replaceWith($("<div></div>").text(`\n${table(rows)}\n`));
       tables++;
@@ -412,14 +701,100 @@ export class DocumentParserService {
       tables
     );
   }
-  async parsePdf(buffer: Buffer): Promise<ParsedDocumentResult> {
+  async renderPdfEvidence(base64: string, pages: number[], signal: AbortSignal) {
+    signal.throwIfAborted();
+    const parser = new PDFParse({ data: new Uint8Array(Buffer.from(base64, "base64")) });
+    try {
+      const info = await parser.getInfo({ parsePageInfo: true, partial: pages });
+      const images: Array<{ mimeType: string; data: string }> = [];
+      let bytes = 0;
+      for (const number of pages) {
+        signal.throwIfAborted();
+        const size = info.pages.find((page) => page.pageNumber === number);
+        if (!size || size.width <= 0 || size.height <= 0)
+          throw new Error(`Не удалось определить размер страницы PDF №${number}`);
+        const rendered = await parser.getScreenshot({
+          partial: [number],
+          desiredWidth: Math.max(1, Math.min(1800, Math.floor((2400 * size.width) / size.height))),
+          imageDataUrl: false
+        });
+        signal.throwIfAborted();
+        const page = rendered.pages[0];
+        if (!page?.data.length) throw new Error(`Не удалось подготовить страницу PDF №${number}`);
+        bytes += page.data.length;
+        if (bytes > 6_000_000) throw new Error("Изображения страниц PDF превышают лимит отправки.");
+        images.push({ mimeType: "image/png", data: Buffer.from(page.data).toString("base64") });
+      }
+      return images;
+    } finally {
+      await parser.destroy();
+    }
+  }
+
+  async parsePdf(buffer: Buffer, signal?: AbortSignal): Promise<ParsedDocumentResult> {
     const parser = new PDFParse({ data: new Uint8Array(buffer) });
     try {
       const info = await parser.getInfo();
       if (info.total > 300) throw new Error("PDF превышает 300 страниц: разделите документ");
       const data = await parser.getText();
+      const pages = data.pages.map((page) => ({
+        number: page.num,
+        text: page.text,
+        hasText: (page.text.match(/[\p{L}\p{N}]/gu) ?? []).length >= 20
+      }));
+      const scanned = pages.filter((page) => !page.hasText);
+      const warnings: string[] = [];
+      const ocrPages: number[] = [];
+      let confidence = 1;
+      if (scanned.length) {
+        const available = await checkOcrAvailability(signal);
+        if (available.available) {
+          const ocrSignal = signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+            : AbortSignal.timeout(30000);
+          for (const page of scanned.slice(0, 5)) {
+            try {
+              ocrSignal.throwIfAborted();
+              const screenshot = await parser.getScreenshot({
+                partial: [page.number],
+                desiredWidth: 1800,
+                imageDataUrl: false
+              });
+              if (!screenshot.pages[0])
+                throw new Error("Не удалось прочитать изображение страницы");
+              const recognized = await recognizePage(screenshot.pages[0].data, ocrSignal);
+              page.text = recognized.text;
+              page.hasText = recognized.text.length >= 40 && recognized.confidence >= 0.95;
+              ocrPages.push(page.number);
+              confidence = Math.min(confidence, recognized.confidence);
+              if (!page.hasText)
+                warnings.push(`OCR страницы ${page.number} требует проверки точности цифр.`);
+            } catch (error) {
+              signal?.throwIfAborted();
+              warnings.push(
+                error instanceof Error ? error.message : "Не удалось распознать страницу"
+              );
+              break;
+            }
+          }
+        } else warnings.push(available.message);
+      }
+      const unreadable = pages.filter((page) => !page.hasText);
+      if (unreadable.length)
+        warnings.push(
+          `Страницы PDF без надёжного текста: ${unreadable.map((page) => page.number).join(", ")}. Требуется дополнительный официальный источник.`
+        );
+      if (ocrPages.length && !unreadable.length)
+        warnings.push("OCR: текст распознан, числа сверяются моделью с исходным PDF.");
+      const text = ocrPages.length
+        ? pages.map((page) => `Страница ${page.number}\n${page.text}`).join("\n\n")
+        : data.text;
       return {
-        ...result(data.text, "pdf", buffer.length),
+        ...result(text, "pdf", buffer.length),
+        pages,
+        warnings,
+        ...(ocrPages.length ? { ocr: { pages: ocrPages, confidence } } : {}),
+        ...(unreadable.length ? { incomplete: true } : {}),
         pdfBase64: buffer.toString("base64"),
         inlineData: { mimeType: "application/pdf", data: buffer.toString("base64") }
       };

@@ -42,7 +42,8 @@ export async function publishEditorDraft(
   revision: bigint,
   request: CrmAuthenticatedRequest,
   expectedVersionId?: bigint,
-  expectedProductRevision?: bigint
+  expectedProductRevision?: bigint,
+  options: { updateProductMetadata?: boolean } = {}
 ): Promise<CrmProductDraft> {
   const actor = request.crmAuth!.user.id;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id}, 0))`);
@@ -83,7 +84,7 @@ export async function publishEditorDraft(
     ? await tx
         .update(depositProducts)
         .set({
-          ...(expectedProductRevision === undefined
+          ...(expectedProductRevision === undefined || options.updateProductMetadata === true
             ? {
                 name: values.name.trim(),
                 bankId: bank.id,

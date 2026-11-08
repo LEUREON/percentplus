@@ -3,7 +3,7 @@ export const AI_DRAFT_SECTIONS = [
   {
     id: "basics",
     label: "Суммы и открытие",
-    keys: ["openingChannel", "minAmountOnline", "minAmountBranch", "residentOnly"]
+    keys: ["openingChannel", "minAmountOnline", "minAmountBranch", "minAmountAtm", "residentOnly"]
   },
   {
     id: "payment",

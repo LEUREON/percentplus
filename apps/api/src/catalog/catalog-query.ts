@@ -310,7 +310,7 @@ export function parseDepositListQuery(query: Record<string, unknown>): PublicDep
 
   if (
     openingChannel !== undefined &&
-    !["any", "branch", "mobile", "online"].includes(openingChannel)
+    !["any", "atm", "branch", "mobile", "online"].includes(openingChannel)
   ) {
     throw badRequest('Parameter "openingChannel" has an unsupported value.');
   }

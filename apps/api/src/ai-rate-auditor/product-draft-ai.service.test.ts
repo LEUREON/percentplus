@@ -1,10 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
-import { ProductDraftAiService, parseProductDraftInput } from "./product-draft-ai.service.js";
+import {
+  ProductDraftAiService,
+  parseProductDraftInput,
+  requiredSupplementIssue
+} from "./product-draft-ai.service.js";
 import { productDraftFixture } from "./fixtures/product-draft.js";
 import { auditLogs } from "@bank-scanner/database/schema";
 import { DocumentParserService, SourceCollectionError } from "./document-parser.service.js";
 import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
+import { DRAFT_RATE_TEMPLATE } from "./product-draft-prompt.js";
+import { DRAFT_SHARED_RATE_FIELDS } from "./product-draft-schema.js";
 const fixture = () => productDraftFixture();
 const request = {
   crmAuth: { user: { publicId: "owner", id: 1n } },
@@ -35,6 +41,7 @@ function setup() {
     parseFromBuffer: vi.fn().mockResolvedValue(doc)
   };
   const model = {
+    generateAutomationResponse: vi.fn(),
     reviewProductDraftConditions: vi.fn().mockResolvedValue({ text: '{"groups":[]}' }),
     generateProductDraft: vi.fn().mockResolvedValue({
       text: JSON.stringify(answer),
@@ -64,6 +71,237 @@ async function finish(service: ProductDraftAiService, jobId: string) {
   throw new Error("Job did not finish");
 }
 beforeEach(() => vi.clearAllMocks());
+it("starts long automated tariffs in compact mode without truncating the official corpus", async () => {
+  const { service, input, parser, model, database, doc } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  const text = doc.text + "\n" + "Текст общих правил. ".repeat(2600);
+  parser.parseSources.mockResolvedValueOnce({ ...doc, text, extractedLength: text.length });
+  await service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall: vi.fn(async () => {})
+  });
+  const [, instructions, prompt, , , compact] = model.generateProductDraft.mock.calls[0]!;
+  expect(compact).toBe(true);
+  expect(instructions).toContain("commonRateFields");
+  expect(JSON.parse(prompt).documents[0].text).toBe(text);
+});
+
+it("repairs unsupported evidence without regenerating or changing the proposed rates", async () => {
+  const { service, input, model, database, answer, doc } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  answer.evidence[0]!.quote = "Цитата, которой нет в официальном тарифе.";
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(answer) });
+  model.generateAutomationResponse.mockResolvedValueOnce({
+    text: JSON.stringify({
+      replacements: [{ index: 0, sourceId: "S1", quote: doc.text }],
+      values: { rates: [{ ratePercent: 99 }] }
+    })
+  });
+  const reserveModelCall = vi.fn(async () => {});
+  const onEvidenceRepair = vi.fn(async () => {});
+  const result = await service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall,
+    onEvidenceRepair
+  });
+  expect(model.generateProductDraft).toHaveBeenCalledOnce();
+  expect(model.generateAutomationResponse).toHaveBeenCalledOnce();
+  expect(reserveModelCall).toHaveBeenCalledTimes(2);
+  expect(onEvidenceRepair).toHaveBeenCalledWith(1, true);
+  expect(result.result.evidence[0]).toEqual({ ...answer.evidence[0], quote: doc.text });
+  expect(result.result.values.rates.map((row) => row.ratePercent)).toEqual(
+    answer.values.rates.map((row) => row.ratePercent)
+  );
+});
+
+it("locates a literal quote in the correct source without another model call", async () => {
+  const { service, input, parser, model, database, answer, doc } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  parser.parseSources.mockResolvedValueOnce({
+    ...doc,
+    documents: [
+      { id: "S1", document: { ...doc, text: "Посторонний фрагмент страницы" } },
+      { id: "S2", document: doc }
+    ]
+  });
+  const result = await service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall: async () => {}
+  });
+  expect(result.result.evidence).toEqual(
+    answer.evidence.map((proof) => ({ ...proof, sourceId: "S2" }))
+  );
+  expect(model.generateProductDraft).toHaveBeenCalledOnce();
+  expect(model.generateAutomationResponse).not.toHaveBeenCalled();
+});
+
+it("switches to a compact complete draft after malformed JSON even without a reserve model", async () => {
+  const { service, input, model, database, answer } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  const commonRateFields = Object.fromEntries(
+    DRAFT_SHARED_RATE_FIELDS.map((field) => [field, Reflect.get(DRAFT_RATE_TEMPLATE, field)])
+  );
+  const rows = answer.values.rates.map((row) => ({ ...DRAFT_RATE_TEMPLATE, ...row }));
+  model.generateProductDraft.mockResolvedValueOnce({ text: '{"values":' }).mockResolvedValueOnce({
+    text: JSON.stringify({
+      ...answer,
+      commonRateFields,
+      values: {
+        ...answer.values,
+        rates: rows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).filter(
+              ([key, value]) =>
+                key === "id" || JSON.stringify(value) !== JSON.stringify(commonRateFields[key])
+            )
+          )
+        )
+      }
+    })
+  });
+  const reserveModelCall = vi.fn(async () => {});
+  const generated = await service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall
+  });
+  expect(model.generateProductDraft.mock.calls[1]?.[1]).toContain("commonRateFields");
+  expect(model.generateProductDraft.mock.calls[1]?.[5]).toBe(true);
+  expect(reserveModelCall).toHaveBeenCalledTimes(2);
+  expect(generated.result.values.rates[0]?.ratePercent).toBe(rows[0]?.ratePercent);
+});
+it("repairs an omitted Alfa Sprint bonus as a parameter on the daily balance without raising the base rate", async () => {
+  const { service, input, parser, model, database, doc, answer } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Альфа" }]);
+  const quote =
+    "Накопительный спринт: надбавка 0,25% после 3 дней пополнений от 500 ₽. Действует на ежедневный остаток и не суммируется с приветственной надбавкой.";
+  parser.parseSources.mockResolvedValueOnce({ ...doc, text: doc.text + " " + quote });
+  const repaired = structuredClone(answer);
+  repaired.values.rates[0]!.parameters = [
+    { id: "sprint", name: "Накопительный спринт", value: quote, affectsReturn: false }
+  ];
+  repaired.evidence.push({ section: "rates:daily", sourceId: "S1", quote });
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(answer) });
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(repaired) });
+  const retry = vi.fn(async (config) => ({ ...config, model: "gemini-3.1-pro" }));
+  const result = await service.generateForAutomation(
+    { ...input, sourceUrl: "https://alfabank.ru/make-money/savings-account/alfa/" },
+    {
+      signal: new AbortController().signal,
+      reserveModelCall: async () => {},
+      documentFallback: { retry, inspect: vi.fn() }
+    }
+  );
+  expect(retry.mock.calls).toHaveLength(1);
+  expect(model.generateProductDraft.mock.calls[1]?.[1]).toContain("Накопительный спринт");
+  expect(result.result.values.rates[0]).toMatchObject({
+    ratePercent: answer.values.rates[0]!.ratePercent,
+    parameters: [{ name: "Накопительный спринт", affectsReturn: false }]
+  });
+});
+it("requests a corrected draft if Sber purchase bonuses omit official exclusions", async () => {
+  const { service, input, parser, model, database, doc, answer } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Сбер" }]);
+  const quote =
+    "По картам не учитываются СБП, снятие наличных, оплата ЖКХ, сотовой связи, штрафов и налогов. У партнёров не учитывается оплата через курьера, в пунктах выдачи и дополнительной картой другого человека.";
+  parser.parseSources.mockResolvedValueOnce({ ...doc, text: `${doc.text} ${quote}` });
+  const repaired = structuredClone(answer);
+  repaired.values.rates[0]!.conditions = [
+    { id: "purchase-exclusions", title: "Исключения при покупках", description: quote }
+  ];
+  repaired.evidence.push({ section: "rates:daily", sourceId: "S1", quote });
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(answer) });
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(repaired) });
+  const { result } = await service.generateForAutomation(
+    {
+      ...input,
+      sourceUrl: "https://digital.sber.ru/ru/person/contributions/deposits/nakopi"
+    },
+    { signal: new AbortController().signal, reserveModelCall: vi.fn(async () => {}) }
+  );
+  expect(model.generateProductDraft).toHaveBeenCalledTimes(2);
+  expect(model.generateProductDraft.mock.calls[1]?.[1]).toContain(
+    "исключения для покупок у партнёров"
+  );
+  expect(result.values.rates[0]).toMatchObject({
+    ratePercent: answer.values.rates[0]!.ratePercent,
+    conditions: [{ description: quote }]
+  });
+});
+
+it("requires both Sber accrual variants when the official page lists both", () => {
+  const { answer, doc } = setup();
+  const values = answer.values;
+  const source = {
+    ...doc,
+    text: "Начисление процентов на ежедневный или минимальный остаток"
+  };
+  const url = "https://digital.sber.ru/ru/person/contributions/deposits/nakopi";
+  const [daily, minimum] = values.rates;
+  values.rates = [daily!];
+  expect(requiredSupplementIssue(values, url, source)).toContain(
+    "отдельные строки для ежедневного и минимального остатка"
+  );
+  values.rates.push(minimum!);
+  expect(requiredSupplementIssue(values, url, source)).toBeUndefined();
+});
+
+it("adds an official purchase footnote to the matched Sber condition without changing the rate", async () => {
+  const { service, input, parser, model, database, doc, answer } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Сбер" }]);
+  const quote =
+    "Не учитываются переводы и платежи через СБП, снятие наличных, оплата ЖКХ, сотовой связи, штрафов и налогов.";
+  const description = "Надбавка за покупки по картам банка.";
+  const row = answer.values.rates[0]!;
+  row.conditions = [{ id: "purchases", title: "Покупки по картам", description }];
+  model.generateProductDraft.mockResolvedValueOnce({ text: JSON.stringify(answer) });
+  parser.parseSources.mockResolvedValueOnce({ ...doc, text: `${doc.text}\n${quote}` });
+  const { result } = await service.generateForAutomation(
+    { ...input, sourceUrl: "https://digital.sber.ru/ru/person/contributions/deposits/nakopi" },
+    { signal: new AbortController().signal, reserveModelCall: vi.fn(async () => {}) }
+  );
+  expect(model.generateProductDraft).toHaveBeenCalledOnce();
+  expect(result.values.rates[0]).toMatchObject({
+    ratePercent: row.ratePercent,
+    conditions: [{ id: "purchases", description: `${description} ${quote}` }]
+  });
+  expect(result.evidence).toContainEqual({ section: `rates:${row.id}`, sourceId: "S1", quote });
+});
+
+it.each(["malformed JSON", "missing minimum"])(
+  "repairs an automated draft with %s on the reserve model",
+  async (issue) => {
+    const { service, input, parser, model, database, doc, answer } = setup();
+    vi.mocked(database.select().where).mockResolvedValueOnce([{ name: "Bank" }]);
+    const original = { mimeType: "application/pdf", data: "fixture-original" };
+    parser.parseSources.mockResolvedValueOnce({ ...doc, format: "pdf", inlineData: original });
+    model.generateProductDraft.mockResolvedValueOnce({
+      text:
+        issue === "malformed JSON"
+          ? '{"values":'
+          : JSON.stringify({ ...answer, values: { ...answer.values, minAmountOnline: null } })
+    });
+    const reserve = vi.fn(async () => {});
+    const retry = vi.fn(async (config) => {
+      await reserve();
+      return { ...config, model: "gemini-3.1-pro" };
+    });
+    const result = await service.generateForAutomation(input, {
+      signal: new AbortController().signal,
+      reserveModelCall: reserve,
+      documentFallback: { retry, inspect: vi.fn() }
+    });
+    expect(result.result.values.rates.length).toBeGreaterThan(0);
+    expect(parser.parseSources).toHaveBeenCalledOnce();
+    expect(reserve).toHaveBeenCalledTimes(2);
+    expect(retry).toHaveBeenCalledOnce();
+    expect(model.generateProductDraft.mock.calls[1]?.[0]).toMatchObject({
+      model: "gemini-3.1-pro"
+    });
+    if (issue === "missing minimum")
+      expect(model.generateProductDraft.mock.calls[1]?.[1]).toContain("Укажите минимальную сумму");
+    expect(model.generateProductDraft.mock.calls[1]?.[4]).toEqual([original]);
+  }
+);
 it("completes a paid draft once when an operations quote is unverifiable, preserving the original operations", async () => {
   const { service, input, answer, model, database } = setup();
   const before = structuredClone(input.values);
@@ -300,7 +538,8 @@ it("uses manually pasted source text without fetching the blocked bank and still
   expect(parser.parseFromBuffer).toHaveBeenCalledWith(
     Buffer.from(sourceText),
     "text/plain",
-    "source.txt"
+    "source.txt",
+    expect.any(AbortSignal)
   );
   expect(job.result!.sources).toEqual([
     {

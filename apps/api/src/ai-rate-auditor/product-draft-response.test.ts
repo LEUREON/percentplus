@@ -5,6 +5,47 @@ import { draftStyleExample } from "./product-draft-prompt.js";
 
 describe("generated product draft validation", () => {
   const partialDraft = { clearUnverifiedRates: true, restoreUnverifiedSections: true };
+  it("restores an unused editor title when the automation reply gives a valid variant name", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const row = answer.values.rates[0]!;
+    row.variantName = "На ежедневный остаток";
+    Reflect.deleteProperty(row, "customTitle");
+    const result = parseProductDraft(JSON.stringify(answer), original, doc, {
+      recoverEvidence: true
+    });
+    expect(result.values.rates[0]).toMatchObject({
+      variantName: row.variantName,
+      ratePercent: row.ratePercent,
+      customTitle: ""
+    });
+    Reflect.deleteProperty(row, "variantName");
+    expect(() =>
+      parseProductDraft(JSON.stringify(answer), original, doc, { recoverEvidence: true })
+    ).toThrow("Название ставки");
+  });
+  it("preserves a sourced special rate formula without inventing an annual percentage", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const row = answer.values.rates[0]!;
+    const formula = "Надбавка применяется только к доле новых денег в общей сумме вклада.";
+    row.durationMode = "custom";
+    row.ratePercent = null;
+    row.customRateDescription = formula;
+    answer.evidence[0]!.quote = formula;
+    answer.values.rates = [row];
+    answer.evidence = [answer.evidence[0]!];
+    const parsed = parseProductDraft(JSON.stringify(answer), original, {
+      ...doc,
+      text: `${doc.text} ${formula}`
+    });
+    expect(parsed.values.rates[0]).toMatchObject({
+      durationMode: "custom",
+      ratePercent: null,
+      customRateDescription: formula
+    });
+    expect(parsed.warnings).not.toContain(
+      `Ставка «${row.variantName || row.id}»: проверьте незаполненное числовое значение.`
+    );
+  });
   it("keeps verified rates when the sixth operations quote is invented, restoring the entire operations section", () => {
     const { original, doc, answer } = productDraftFixture();
     const before = structuredClone(original);
@@ -134,6 +175,51 @@ describe("generated product draft validation", () => {
     expect(result.values.rates[0]).toMatchObject({ amountFrom: 0.01, amountTo: 50000 });
     expect(result.evidence).toContainEqual({ section: "basics", sourceId: "S1", quote });
     expect(original.minAmountOnline).toBe(10000);
+  });
+  it("represents a source-backed demand-deposit rate at early closure without inventing a number", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const quote =
+      "При досрочном возврате вклада проценты пересчитываются по ставке вклада «До востребования».";
+    doc.text += `\n${quote}`;
+    answer.values.productType = "deposit";
+    answer.values.earlyClosure = {
+      kind: "recalculate",
+      rate: null,
+      rateInput: "",
+      descriptions: {}
+    };
+    answer.evidence.push({ section: "closure", sourceId: "S1", quote });
+    expect(
+      parseProductDraft(JSON.stringify(answer), original, doc, { recoverEvidence: true }).values
+        .earlyClosure
+    ).toEqual({ kind: "custom", rate: null, rateInput: "", descriptions: { custom: quote } });
+    answer.evidence.pop();
+    expect(
+      parseProductDraft(JSON.stringify(answer), original, doc, { recoverEvidence: true }).values
+        .earlyClosure.kind
+    ).toBe("recalculate");
+  });
+  it("checks a shared tariff table quote for each rate row in a compact draft", () => {
+    const { original, doc, answer } = productDraftFixture();
+    const rowIds = answer.values.rates.map(({ id }) => id);
+    const compact = {
+      ...answer,
+      evidence: [],
+      rateEvidenceGroups: [{ rowIds, sourceId: "S1", quote: doc.text }]
+    };
+    const options = { compactRates: true };
+    const result = parseProductDraft(JSON.stringify(compact), original, doc, options);
+    expect(result.evidence.map(({ section }) => section)).toEqual(
+      rowIds.map((id) => `rates:${id}`)
+    );
+    compact.values.rates[0]!.ratePercent = 99;
+    expect(() => parseProductDraft(JSON.stringify(compact), original, doc, options)).toThrow(
+      "не подтверждены"
+    );
+    compact.rateEvidenceGroups[0]!.rowIds = ["unknown"];
+    expect(() => parseProductDraft(JSON.stringify(compact), original, doc, options)).toThrow(
+      "неизвестные строки"
+    );
   });
   it.each([undefined, null, "1", 2, "2026"])(
     "uses the editor schema version instead of generated technical metadata %s",

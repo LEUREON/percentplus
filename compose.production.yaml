@@ -74,7 +74,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     networks: [application, database]
-    mem_limit: 768m
+    mem_limit: ${API_MEMORY_LIMIT:-1536m}
     healthcheck:
       test:
         [

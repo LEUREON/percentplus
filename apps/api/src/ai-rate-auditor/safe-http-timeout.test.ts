@@ -45,6 +45,21 @@ describe("bounded source and model HTTP requests", () => {
     expect(result.url).toBe("https://other.example/rates.pdf?revision=2");
     expect(lookup).toHaveBeenCalledTimes(2);
   });
+  it("returns redirect and session cookie to the browser without following it", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      response(
+        302,
+        new Headers({ location: "/tariff.pdf", "set-cookie": "clearance=ready; Path=/; Secure" })
+      )
+    );
+    const result = await safeHttp("https://bank.example/tariff.pdf", { followRedirects: false });
+    expect(result.status).toBe(302);
+    expect(result.headers.get("location")).toBe("/tariff.pdf");
+    expect(result.headers.get("set-cookie")).toBe("clearance=ready; Path=/; Secure");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
   it("keeps fragments forbidden for model POST endpoints and blocks credentials on GET sources", async () => {
     await expect(
       safeHttp("https://gateway.example/v1#section", { method: "POST" })

@@ -1,0 +1,347 @@
+.automation-switcher {
+  margin: 0 24px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.automation-switcher button {
+  padding: 9px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.automation-switcher button[aria-current] {
+  color: var(--accent-dark);
+  background: #edf6ef;
+  border-color: #a5c8af;
+  font-weight: 650;
+}
+.automation-state,
+.automation-report-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.automation-state {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.automation-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+.automation-stats > div {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.automation-stats strong {
+  display: block;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+.automation-stats small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.automation-stats span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.automation-workspace .automation-run-summary {
+  margin: 0;
+}
+.automation-tasks {
+  display: grid;
+  gap: 12px;
+}
+.automation-task {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.automation-task > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  cursor: pointer;
+  list-style: none;
+}
+.automation-task > summary::-webkit-details-marker {
+  display: none;
+}
+.automation-task > summary > span:first-child::before {
+  content: "›";
+  float: left;
+  margin: 0 12px 0 0;
+  font-size: 21px;
+}
+.automation-task[open] > summary > span:first-child::before {
+  content: "⌄";
+}
+.automation-task > summary small {
+  display: block;
+  color: var(--muted);
+}
+.automation-status {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #f0f3f1;
+}
+.automation-status.is-completed {
+  color: #1d633a;
+  background: #eaf6ed;
+}
+.automation-status.is-attention {
+  color: #9c3a1a;
+  background: #fff0e6;
+}
+.automation-status.is-running,
+.automation-status.is-retry {
+  color: #225b94;
+  background: #eaf3ff;
+}
+.automation-task-body {
+  padding: 0 20px 20px;
+  border-top: 1px solid var(--border);
+}
+.automation-events {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.automation-events li {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 14px;
+}
+.automation-events time {
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 3px;
+}
+.automation-events p {
+  overflow-wrap: anywhere;
+}
+.automation-events li.is-error p {
+  color: #a02d22;
+}
+.automation-events li.is-warning p {
+  color: #89551b;
+}
+.automation-events a {
+  color: var(--accent-dark);
+  font-size: 13px;
+}
+.automation-settings fieldset {
+  min-width: 0;
+}
+.automation-settings .automation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.automation-settings .automation-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-direction: row;
+}
+.automation-settings .automation-checkbox input {
+  margin-top: 4px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.automation-settings .automation-checkbox small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.automation-bank-list {
+  max-height: 270px;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 4px;
+}
+@media (max-width: 900px) {
+  .automation-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .automation-switcher {
+    margin: 0 14px;
+  }
+  .automation-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .automation-stats > div {
+    padding: 12px;
+  }
+  .automation-events li,
+  .automation-settings .automation-form-grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .automation-task > summary {
+    padding: 14px;
+    align-items: flex-start;
+  }
+  .automation-task-body {
+    padding: 0 14px 14px;
+  }
+  .automation-report-header .air-actions,
+  .automation-report-header select {
+    width: 100%;
+  }
+}
+.automation-events .automation-card-link {
+  display: block;
+  margin-top: 7px;
+}
+.air-dialog.automation-settings fieldset + fieldset {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.automation-settings legend {
+  padding: 0;
+  font-weight: 650;
+}
+
+.automation-proposal {
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.automation-proposal > summary {
+  padding: 12px;
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+.automation-proposal-body {
+  padding: 4px 14px 16px;
+}
+.automation-proposal h4 {
+  margin: 14px 0 8px;
+  font-size: 14px;
+}
+.automation-proposal-rate {
+  margin: 16px 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+.automation-proposal dl {
+  margin: 10px 0;
+}
+.automation-proposal dl > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  margin: 8px 0;
+}
+.automation-proposal dt {
+  color: var(--muted);
+}
+.automation-proposal dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.automation-proposal-table {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.automation-proposal table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 460px;
+}
+.automation-proposal th,
+.automation-proposal td {
+  text-align: left;
+  padding: 9px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.automation-proposal th {
+  font-size: 12px;
+  background: #f4f7f5;
+}
+.automation-proposal figure {
+  margin: 14px 0;
+}
+.automation-proposal blockquote {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-left: 3px solid #a5c8af;
+  background: #f4f7f5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.automation-proposal .automation-proposal-section {
+  font-weight: 650;
+  color: var(--text);
+}
+.automation-proposal .automation-proposal-periods {
+  display: block;
+  list-style: decimal;
+  padding-left: 22px;
+}
+.automation-proposal ul {
+  padding-left: 20px;
+}
+.automation-events .automation-proposal li {
+  display: list-item;
+  margin: 7px 0;
+}
+@media (max-width: 600px) {
+  .automation-proposal-body {
+    padding: 2px 10px 12px;
+  }
+  .automation-proposal dl > div {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+}
+.automation-events li > div,
+.automation-proposal,
+.automation-proposal-body {
+  min-width: 0;
+}
+.automation-events li .automation-proposal p {
+  color: var(--muted);
+}
+
+.automation-proposal .automation-proposal-scrollhint {
+  display: none;
+}
+@media (max-width: 600px) {
+  .automation-proposal .automation-proposal-scrollhint {
+    display: block;
+    font-size: 12px;
+  }
+}

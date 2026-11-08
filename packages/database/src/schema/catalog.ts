@@ -300,7 +300,7 @@ export const depositOfferVersions = catalogSchema.table(
     check("deposit_offer_version_currency_code_chk", sql`${table.currencyCode} ~ '^[A-Z]{3}$'`),
     check(
       "deposit_offer_version_opening_channel_chk",
-      sql`${table.openingChannel} in ('online', 'branch', 'mobile', 'any')`
+      sql`${table.openingChannel} in ('online', 'branch', 'mobile', 'atm', 'any')`
     ),
     check(
       "deposit_offer_version_term_range_chk",
@@ -328,6 +328,16 @@ export const depositOfferVersions = catalogSchema.table(
     ),
     check("deposit_offer_version_revision_positive_chk", sql`${table.revision} > 0`)
   ]
+);
+
+export const depositOfferVersionVerifications = catalogSchema.table(
+  "deposit_offer_version_verification",
+  {
+    offerVersionId: bigint("offer_version_id", { mode: "bigint" })
+      .primaryKey()
+      .references(() => depositOfferVersions.id, { onDelete: "cascade" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull()
+  }
 );
 
 export const interestRateBands = catalogSchema.table(

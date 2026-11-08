@@ -28,6 +28,7 @@
     "ipaddr.js": "^2.5.0",
     "mammoth": "^1.13.0",
     "pdf-parse": "^2.4.5",
+    "playwright-core": "1.65.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "undici": "^8.11.2"

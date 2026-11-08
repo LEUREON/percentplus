@@ -79,6 +79,7 @@ export function buildAuditTargets(
         productOpeningChannel: values.openingChannel,
         minAmountOnline: values.minAmountOnline,
         minAmountBranch: values.minAmountBranch,
+        ...(values.minAmountAtm != null ? { minAmountAtm: values.minAmountAtm } : {}),
         rateKind: row.rateKind,
         durationMode: row.durationMode,
         conditions: row.conditions,

@@ -378,7 +378,7 @@ function formatOpeningAmount(offer: PublicDepositOfferListItem["offer"]): React.
         Онлайн{" "}
         <strong style={{ fontWeight: 600 }}>
           {hasOnline
-            ? `от ${formatCurrency(Number(offer.minAmount), offer.currencyCode)}`
+            ? `от ${formatCurrency(Number(offer.editorValues?.minAmountOnline ?? offer.minAmount), offer.currencyCode)}`
             : "Недоступно"}
         </strong>
       </span>
@@ -390,6 +390,14 @@ function formatOpeningAmount(offer: PublicDepositOfferListItem["offer"]): React.
             : "Недоступно"}
         </strong>
       </span>
+      {(offer.atmMinAmount || primary === "atm") && (
+        <span style={{ fontSize: "14px" }}>
+          Банкомат{" "}
+          <strong style={{ fontWeight: 600 }}>
+            от {formatCurrency(Number(offer.atmMinAmount ?? offer.minAmount), offer.currencyCode)}
+          </strong>
+        </span>
+      )}
     </span>
   );
 }
@@ -398,6 +406,8 @@ function openingMethod(primary: string, channels: string[]): string {
   const normalized = new Set(channels.map((channel) => channel.toLowerCase()));
   const hasOnline = normalized.has("online") || normalized.has("mobile");
   const hasBranch = normalized.has("branch");
+  if (primary === "atm") return "В банкомате";
+  if (normalized.has("atm")) return "Онлайн, в отделении и в банкомате";
   if (primary === "any" || (hasOnline && hasBranch)) return "Онлайн и в отделении";
   if (primary === "branch" || hasBranch) return "В отделении";
   return "Онлайн";

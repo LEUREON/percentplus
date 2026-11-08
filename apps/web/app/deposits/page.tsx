@@ -1,3 +1,4 @@
+import { DownloadSiteDiagnostics } from "../components/site-error-report";
 import { DepositCatalogLink as Link } from "../components/deposit-catalog-link";
 import type { Metadata } from "next";
 import type {
@@ -102,8 +103,8 @@ function depositProductType(value: string | string[] | undefined): DepositProduc
     : "";
 }
 
-function openingChannel(value: string | string[] | undefined): "" | "branch" | "mobile" | "online" {
-  if (value === "branch") return "branch";
+function openingChannel(value: string | string[] | undefined): "" | "atm" | "branch" | "mobile" | "online" {
+  if (value === "branch" || value === "atm") return value;
   if (value === "mobile") return "mobile";
   if (value === "online") return "online";
   return "";
@@ -416,25 +417,18 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
           label: "Получающим пенсию в банке"
         }
       : null,
-    filters.openingChannel === "online"
+    filters.openingChannel
       ? {
           href: removeFilterHref(params, ["openingChannel"]),
           id: "openingChannel",
-          label: "Открытие онлайн"
+          label: {
+            online: "Открытие онлайн",
+            mobile: "Открытие в приложении",
+            branch: "Открытие в отделении",
+            atm: "Открытие в банкомате"
+          }[filters.openingChannel]
         }
-      : filters.openingChannel === "mobile"
-        ? {
-            href: removeFilterHref(params, ["openingChannel"]),
-            id: "openingChannel",
-            label: "Открытие в приложении"
-          }
-        : filters.openingChannel === "branch"
-          ? {
-              href: removeFilterHref(params, ["openingChannel"]),
-              id: "openingChannel",
-              label: "Открытие в отделении"
-            }
-          : null,
+      : null,
     filters.interestPaymentFrequency === ""
       ? null
       : {
@@ -651,7 +645,8 @@ export default async function DepositsPage({ searchParams }: HomePageProps) {
                 </div>
               ) : deposits === null ? (
                 <div className="catalog-empty" role="status">
-                  API каталога временно недоступен. Обновите страницу позже.
+                  <p>Каталог временно недоступен. Попробуйте обновить страницу.</p>
+                  <DownloadSiteDiagnostics reason="catalog_unavailable" />
                 </div>
               ) : displayItems.length === 0 ? (
                 <div className="catalog-empty" role="status">

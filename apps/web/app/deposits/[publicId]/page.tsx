@@ -77,6 +77,7 @@ function openingLabel(value: string): string {
     {
       any: "Онлайн и в отделении",
       branch: "В отделении",
+      atm: "В банкомате",
       mobile: "В приложении",
       online: "Онлайн"
     }[value] ?? value

@@ -44,7 +44,8 @@ import { depositResultCountLabel, type DepositResultView } from "../../lib/depos
 const OPENING_OPTIONS = [
   { value: "", label: "Неважно" },
   { value: "online", label: "Онлайн" },
-  { value: "branch", label: "В отделении" }
+  { value: "branch", label: "В отделении" },
+  { value: "atm", label: "В банкомате" }
 ] as const;
 
 const PRODUCT_OPTIONS = [
@@ -501,7 +502,7 @@ export function BankUiDepositFinder({
   const [openingMode, setOpeningMode] = useState<OpeningMode>(
     initialOpeningMode === "mobile"
       ? "online"
-      : initialOpeningMode === "online" || initialOpeningMode === "branch"
+      : initialOpeningMode === "online" || initialOpeningMode === "branch" || initialOpeningMode === "atm"
         ? initialOpeningMode
         : ""
   );

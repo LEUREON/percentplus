@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
+  date,
+  integer,
   check,
   customType,
   index,
@@ -147,4 +150,79 @@ export const aiAuditorDocuments = contentSchema.table("ai_auditor_document", {
   mimeType: text("mime_type").notNull(),
   content: bytea("content").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+});
+
+export const catalogAutomationSettings = contentSchema.table(
+  "catalog_automation_settings",
+  {
+    key: text("key").primaryKey().default("primary"),
+    settings: jsonb("settings")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    actorPublicId: uuid("actor_public_id"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => [check("catalog_automation_settings_key_check", sql`${table.key} = 'primary'`)]
+);
+
+export const catalogAutomationRuns = contentSchema.table(
+  "catalog_automation_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    trigger: text("trigger").notNull(),
+    scheduleKey: text("schedule_key").unique(),
+    actorPublicId: uuid("actor_public_id").notNull(),
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+    cancelled: boolean("cancelled").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true })
+  },
+  (table) => [
+    check("catalog_automation_run_trigger_check", sql`${table.trigger} IN ('manual','schedule')`)
+  ]
+);
+
+export const catalogAutomationTasks = contentSchema.table(
+  "catalog_automation_task",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => catalogAutomationRuns.id),
+    bankPublicId: uuid("bank_public_id").notNull(),
+    bankName: text("bank_name").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("queued"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    events: jsonb("events")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull()
+      .default(sql`'[]'::jsonb`)
+  },
+  (table) => [
+    uniqueIndex("catalog_automation_task_run_id_bank_public_id_kind_key").on(
+      table.runId,
+      table.bankPublicId,
+      table.kind
+    ),
+    index("catalog_automation_task_due").on(table.status, table.nextAttemptAt),
+    check("catalog_automation_task_kind_check", sql`${table.kind} IN ('discover','refresh')`),
+    check(
+      "catalog_automation_task_status_check",
+      sql`${table.status} IN ('queued','running','retry','completed','attention')`
+    )
+  ]
+);
+
+export const catalogAutomationBudgets = contentSchema.table("catalog_automation_budget", {
+  day: date("day").primaryKey(),
+  modelCalls: integer("model_calls").notNull().default(0),
+  tasks: integer("tasks").notNull().default(0)
 });

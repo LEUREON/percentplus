@@ -63,7 +63,7 @@ describe.skipIf(!enabled)("auditor persistence against isolated PostgreSQL", () 
   }
   beforeAll(async () => {
     await connection.pool.query(
-      "CREATE SCHEMA IF NOT EXISTS content; CREATE TABLE IF NOT EXISTS content.ai_auditor_state(key text primary key, data jsonb not null, updated_at timestamptz default now())"
+      "CREATE SCHEMA IF NOT EXISTS content; CREATE TABLE IF NOT EXISTS content.ai_auditor_state(key text primary key, data jsonb not null, updated_at timestamptz default now()); CREATE TABLE IF NOT EXISTS content.catalog_automation_settings(key text primary key, settings jsonb not null default '{}')"
     );
   });
   beforeEach(async () => {

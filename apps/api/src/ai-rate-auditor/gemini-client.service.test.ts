@@ -494,6 +494,37 @@ describe("gateway", () => {
 });
 
 describe("structured multi-source analysis", () => {
+  it("sends OCR text together with its original PDF for independent visual verification", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native());
+    const scanned = {
+      ...doc,
+      format: "pdf" as const,
+      text: doc.text.repeat(4),
+      ocr: { pages: [1], confidence: 0.99 },
+      inlineData: { mimeType: "application/pdf", data: "original-scan" }
+    };
+    await new GeminiClientService().auditDepositRate(config, context, scanned, "scan.pdf", "file");
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    expect(body.contents[0].parts).toHaveLength(2);
+    expect(JSON.stringify(body)).toContain("original-scan");
+    expect(JSON.stringify(body)).toContain(scanned.text);
+  });
+  it("leaves retry ownership to the durable automation queue", async () => {
+    vi.mocked(safeHttp).mockResolvedValue({
+      status: 503,
+      headers: new Headers(),
+      buffer: Buffer.from("unavailable")
+    });
+    const verdict = await new GeminiClientService().auditDepositRate(
+      { ...config, maxTransportAttempts: 1 },
+      context,
+      doc,
+      "source",
+      "url"
+    );
+    expect(verdict.status).toBe("error");
+    expect(safeHttp).toHaveBeenCalledTimes(1);
+  });
   it.each(["gemini", "gemini_proxy", "openai_compatible"] as const)(
     "sends readable PDFs as text rather than visual attachments through %s",
     async (provider) => {
@@ -786,6 +817,70 @@ describe("conditions in the existing rate request", () => {
 });
 
 describe("product draft generation transport", () => {
+  it("forwards PDF attachments in the proxy's REST format", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"excerpts":[]}'));
+    await new GeminiClientService().generateAutomationResponse(
+      { ...config, provider: "gemini_proxy" },
+      "Read the original",
+      "Page one",
+      { type: "OBJECT" },
+      undefined,
+      [{ mimeType: "application/pdf", data: "JVBERg==" }]
+    );
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    expect(body.contents[0].parts).toEqual([
+      { text: "Page one" },
+      { inline_data: { mime_type: "application/pdf", data: "JVBERg==" } }
+    ]);
+  });
+  it("attaches original scans to the independent full-card verification", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"checks":[]}'));
+    const original = {
+      mimeType: "application/pdf",
+      data: Buffer.from("%PDF-original").toString("base64")
+    };
+    await new GeminiClientService().generateAutomationResponse(
+      config,
+      "Verify every section visually",
+      "OCR text",
+      { type: "OBJECT" },
+      undefined,
+      [original]
+    );
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    expect(body.contents[0].parts[0]).toEqual({ inlineData: original });
+    expect(body.contents[0].parts[1]).toEqual({ text: "OCR text" });
+  });
+  it.each(["gemini_proxy", "openai_compatible"] as const)(
+    "retains the required response shape when %s does not enforce schemas",
+    async (provider) => {
+      vi.mocked(safeHttp).mockResolvedValue(
+        provider === "gemini_proxy"
+          ? native('{"products":[]}')
+          : response({
+              choices: [{ finish_reason: "stop", message: { content: '{"products":[]}' } }]
+            })
+      );
+      const schema = {
+        type: "OBJECT",
+        required: ["products"],
+        properties: { products: { type: "ARRAY", items: { type: "STRING" } } }
+      };
+      await new GeminiClientService().generateAutomationResponse(
+        { ...config, provider },
+        "Find products",
+        "Official sources",
+        schema
+      );
+      const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+      const instructions =
+        provider === "gemini_proxy"
+          ? body.systemInstruction.parts[0].text
+          : body.messages[0].content;
+      expect(instructions).toContain("Find products");
+      expect(instructions).toContain(JSON.stringify(schema));
+    }
+  );
   it("forwards large-document budgets without silently clamping them", async () => {
     vi.mocked(safeHttp).mockResolvedValue(native('{"values":{},"warnings":[],"evidence":[]}'));
     await new GeminiClientService().generateProductDraft(
@@ -798,6 +893,18 @@ describe("product draft generation transport", () => {
     expect(options.timeoutMs).toBeGreaterThan(890000);
     expect(options.maxBytes).toBe(4000000);
   });
+  it("allows citations to every document of a scoped compact draft", async () => {
+    vi.mocked(safeHttp).mockResolvedValue(native('{"values":{},"warnings":[],"evidence":[]}'));
+    const ids = Array.from({ length: 12 }, (_, index) => `S${index + 1}`);
+    await new GeminiClientService().generateProductDraft(
+      config, "instructions", "documents", undefined, undefined, true, ids
+    );
+    const body = JSON.parse(vi.mocked(safeHttp).mock.calls[0]![1]!.body!);
+    const { evidence, rateEvidenceGroups } = body.generationConfig.responseSchema.properties;
+    expect(evidence.items.properties.sourceId.enum).toEqual(ids);
+    expect(rateEvidenceGroups.items.properties.sourceId.enum).toEqual(ids);
+  });
+
   it("uses a separate small schema and prompt for condition review", async () => {
     vi.mocked(safeHttp).mockResolvedValue(native('{"groups":[]}'));
     await new GeminiClientService().reviewProductDraftConditions(config, '{"groups":[]}');

@@ -1,3 +1,4 @@
+import { getPublicApiJson } from "./server-diagnostics";
 import { cache } from "react";
 import type { Metadata } from "next";
 import {
@@ -147,13 +148,9 @@ export const fallbackSiteSettings: PublicSiteSettings = {
 };
 
 export const getPublicSiteSettings = cache(async (): Promise<PublicSiteSettings> => {
-  try {
-    const response = await fetch(`${apiBaseUrl}/site-settings/public`, { cache: "no-store" });
-    if (!response.ok) return fallbackSiteSettings;
-    return (await response.json()) as PublicSiteSettings;
-  } catch {
-    return fallbackSiteSettings;
-  }
+  return (await getPublicApiJson<PublicSiteSettings>(
+    `${apiBaseUrl}/site-settings/public`, "/api/v1/site-settings/public"
+  )) ?? fallbackSiteSettings;
 });
 
 function absoluteAsset(siteUrl: string, value: string): string | undefined {

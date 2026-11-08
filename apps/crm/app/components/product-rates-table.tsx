@@ -431,13 +431,14 @@ export function ProductRatesTable({
                                 onChange={(e) =>
                                   update(row.id, {
                                     channelEnabled: true,
-                                    openingChannel: e.target.value as "any" | "online" | "branch"
+                                    openingChannel: e.target.value as NonNullable<ProductRateRow["openingChannel"]>
                                   })
                                 }
                               >
                                 <option value="any">Любым способом</option>
                                 <option value="online">Онлайн</option>
                                 <option value="branch">В отделении</option>
+                                <option value="atm">В банкомате</option>
                               </select>
                             </td>
                           )}

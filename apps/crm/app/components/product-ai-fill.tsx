@@ -513,6 +513,12 @@ export function ProductAiFill({
                     {result.values.minAmountBranch?.toLocaleString("ru-RU") ?? "Не определён"}
                   </strong>
                 </span>
+                {result.values.minAmountAtm != null && (
+                  <span>
+                    Минимум в банкомате
+                    <strong>{result.values.minAmountAtm.toLocaleString("ru-RU")}</strong>
+                  </span>
+                )}
                 <span>
                   Выплата процентов<strong>{paymentLabel(result.values)}</strong>
                 </span>

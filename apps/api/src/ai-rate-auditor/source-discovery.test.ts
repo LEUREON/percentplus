@@ -1,10 +1,236 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { discoverLinks, promptUrls, sourceLinkScore } from "./source-discovery.js";
+import {
+  discoverLinks,
+  discoverCatalogLinks,
+  promptUrls,
+  sourceLinkScore
+} from "./source-discovery.js";
 import { DocumentParserService } from "./document-parser.service.js";
+
+it("finds the product tariff after a long list of unrelated links from the bank menu", async () => {
+  const page = "https://bank.example/deposits/income";
+  const tariff = "https://bank.example/income.pdf";
+  const menu = Array.from(
+    { length: 150 },
+    (_, index) => `<a href="/menu/${index}">Тарифы</a>`
+  ).join("");
+  const links = discoverLinks(`<div>${menu}</div><a href="${tariff}">Тариф вклада Доход</a>`, page);
+  const parser = new DocumentParserService();
+  vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+    text: "Действующие правила и ставки по вкладу Доход.",
+    format: url === page ? "html" : "pdf",
+    rawBytesSize: 100,
+    extractedLength: 44,
+    tablesFound: 0,
+    sourceUrl: url,
+    links: url === page ? links : []
+  }));
+  const result = await parser.parseSources(page, "", "Вклад Доход", undefined, true);
+  expect(result.incomplete).toBe(false);
+  expect(result.sources?.map(({ url }) => url)).toEqual([page, tariff]);
+});
 import { safeHttp } from "./safe-http.js";
 vi.mock("./safe-http.js", () => ({ safeHttp: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 describe("official page discovery", () => {
+  it("associates an opaque link with its own card heading and ignores metrics and campaign links", () => {
+    const page = "https://bank.example/products";
+    const html = `<main><article><h2>Вклад «Сезон»</h2><h3>До 15%</h3><h3>10 000 ₽</h3>
+      <a href="/promo/deposits/prize">Участвует в акции</a>
+      <a href="/public/p-184">Подробнее</a>
+      <a href="https://login.bank.example/apply">Открыть вклад</a>
+      </article><article><div class="product-card__title">Накопительный счёт «Копилка»</div>
+      <a href="/public/acc-20">Подробнее</a></article></main>`;
+    expect(discoverCatalogLinks(html, page)).toEqual(
+      expect.arrayContaining([
+        {
+          url: "https://bank.example/public/p-184",
+          title: "Вклад «Сезон»",
+          productType: "deposit"
+        },
+        {
+          url: "https://bank.example/public/acc-20",
+          title: "Накопительный счёт «Копилка»",
+          productType: "savings_account"
+        }
+      ])
+    );
+    expect(
+      discoverCatalogLinks(html, page).find(({ url }) => url.endsWith("/prize"))
+    ).not.toHaveProperty("productType");
+    expect(
+      discoverCatalogLinks(html, page).some(({ url }) => url.includes("login.bank.example"))
+    ).toBe(false);
+  });
+
+  it("follows a tariff index and selects only documents under the requested product", async () => {
+    const url = "https://bank.example/retail/deposits/income";
+    const index = "https://bank.example/retail/deposits/tariffs/";
+    const tariff = "https://bank.example/income.pdf";
+    const pages = new Map([
+      [url, `<h1>Вклад «Доход»</h1><a href="${index}">Тарифы и документы</a>`],
+      [
+        index,
+        `<main><div><div class="docs-list-card__title">«Доход»</div>
+        <a href="${tariff}">Тарифы</a></div><div><div class="docs-list-card__title">«Сезон»</div>
+        <a href="/season.pdf">Тарифы</a></div></main>`
+      ]
+    ]);
+    const parser = new DocumentParserService();
+    const read = vi.spyOn(parser, "parseFromUrl").mockImplementation(async (sourceUrl) => {
+      const html = pages.get(sourceUrl);
+      return html
+        ? { ...parser.parseHtml(html), sourceUrl, links: discoverLinks(html, sourceUrl) }
+        : {
+            ...parser.parseHtml("<p>Подробные условия вклада Доход</p>"),
+            format: "pdf",
+            sourceUrl
+          };
+    });
+    const result = await parser.parseSources(url, "", "Вклад «Доход»", undefined, true);
+    expect(result.incomplete).toBe(false);
+    expect(read.mock.calls.map(([requested]) => requested)).toEqual([url, index, tariff]);
+  });
+
+  it("binds Sber's generic button to its own card and skips regional landing pages", () => {
+    const catalog = "https://digital.sber.ru/ru/person/contributions/deposits";
+    const html = `
+      <main>
+        <div>
+          <div data-test-id="ZeroBlockTextWidget">Накопительный счёт</div>
+          <div><a href="${catalog}/nakopi">Подробнее</a></div>
+        </div>
+        <a href="${catalog}/vklady-v-moskve">Вклады в Москве</a>
+      </main>`;
+    expect(discoverCatalogLinks(html, catalog)).toEqual([
+      { url: `${catalog}/nakopi`, title: "Накопительный счёт" }
+    ]);
+  });
+
+  it("reads Alfa Sprint as an account source without crawling its navigation", async () => {
+    const account = "https://alfabank.ru/make-money/savings-account/alfa/";
+    const sprint = "https://alfabank.ru/make-money/savings-account/alfa-sprint/";
+    const html = `<main><a href="${sprint}">Накопительный спринт</a></main>`;
+    const links = discoverLinks(html, account);
+    expect(links).toEqual([{ url: sprint, title: "Накопительный спринт" }]);
+    expect(discoverLinks(html, "https://alfabank.ru/make-money/deposits/")).toEqual([]);
+    const parser = new DocumentParserService();
+    const parse = vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Условия Альфа-Счёта и накопительного спринта",
+      format: "html",
+      sourceUrl: url,
+      rawBytesSize: 100,
+      extractedLength: 43,
+      tablesFound: 0,
+      links: url === account ? links : [{ url: "https://alfabank.ru/other.pdf", title: "Тариф" }]
+    }));
+    expect(
+      (await parser.parseSources(account, "", "Альфа-Счёт")).sources?.map((s) => s.url)
+    ).toEqual([account, sprint]);
+    expect(parse).toHaveBeenCalledTimes(2);
+  });
+  it("reads separately linked promotion terms from any official bank without following unrelated redirects", async () => {
+    const page = "https://bank.example/savings";
+    const terms = "https://bank.example/bonus";
+    const links = discoverLinks(
+      '<main><a href="/bonus">Правила получения надбавки</a><a href="https://other.example/promo">Условия акции</a></main>',
+      page
+    );
+    expect(links).toEqual([{ url: terms, title: "Правила получения надбавки" }]);
+    const parser = new DocumentParserService();
+    const read = vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Условия начисления процентов и надбавки накопительного счёта",
+      format: "html",
+      sourceUrl: url,
+      rawBytesSize: 100,
+      extractedLength: 60,
+      tablesFound: 0,
+      links: url === page ? links : []
+    }));
+    expect(
+      (await parser.parseSources(page, "", "Накопительный счёт")).sources?.map(
+        (source) => source.url
+      )
+    ).toEqual([page, terms]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("accepts a tariff linked from Alfa's page but rejects an untrusted redirect", async () => {
+    const page = "https://alfabank.ru/make-money/savings-account/alfa/";
+    const tariff = "https://alfabank.servicecdn.ru/site-upload/cb/c0/2363/alfa_new_31102026.pdf";
+    const parser = new DocumentParserService();
+    const load = vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Тариф накопительного Альфа-Счёта",
+      format: url === tariff ? "pdf" : "html",
+      sourceUrl: url,
+      rawBytesSize: 100,
+      extractedLength: 33,
+      tablesFound: 0,
+      links:
+        url === page
+          ? [
+              { url: tariff, title: "Подробные условия Альфа-Счёта" },
+              {
+                url: "https://alfabank.ru/about/annual_report/riskinfo/",
+                title: "Информация о процентных ставках по договорам банковского вклада"
+              }
+            ]
+          : []
+    }));
+    const result = await parser.parseSources(page, "", "Накопительный Альфа-Счёт");
+    expect(result.incomplete).toBe(false);
+    expect(result.sources?.map(({ url }) => url)).toEqual([page, tariff]);
+    const pdf = await load(tariff);
+    load.mockResolvedValueOnce({ ...result.documents![0]!.document });
+    load.mockResolvedValueOnce({
+      ...pdf,
+      sourceUrl: "https://alfabank.servicecdn.ru.other.example/other.pdf"
+    });
+    expect(await parser.parseSources(page, "", "Накопительный Альфа-Счёт")).toMatchObject({
+      incomplete: true,
+      sources: [{ status: "loaded" }, { status: "failed" }]
+    });
+  });
+  it("defers generic banking contracts but reads them when explicitly requested for recovery", async () => {
+    const contract = {
+      url: "https://bank.example/contract.pdf",
+      title: "Типовой Договор Комплексного Обслуживания физических лиц в АКБ «Банк»"
+    };
+    expect(sourceLinkScore(contract, "Сезонный")).toBeLessThanOrEqual(0);
+    expect(
+      sourceLinkScore(
+        { url: "https://bank.example/form.pdf", title: "Завещательное распоряжение" },
+        "Сезонный"
+      )
+    ).toBeLessThanOrEqual(0);
+    expect(
+      sourceLinkScore({ ...contract, title: `${contract.title} по вкладу Сезонный` }, "Сезонный")
+    ).toBeGreaterThan(0);
+    const parser = new DocumentParserService();
+    vi.spyOn(parser, "parseFromUrl").mockImplementation(async (url) => ({
+      text: "Условия продукта Сезонный со ставками и правилами выплаты процентов",
+      format: url.endsWith(".pdf") ? "pdf" : "html",
+      rawBytesSize: 100,
+      extractedLength: 70,
+      tablesFound: 0,
+      links: url.endsWith(".pdf") ? [] : [contract]
+    }));
+    expect(
+      (await parser.parseSources("https://bank.example/product", "", "Сезонный")).documents
+    ).toHaveLength(1);
+    expect(
+      (await parser.parseSources("https://bank.example/product", contract.url, "Сезонный"))
+        .documents
+    ).toHaveLength(2);
+  });
+  it("discovers product navigation separately from tariff references", () => {
+    const html =
+      '<header><a href="/deposits">Вклады</a></header><main><a href="/deposits/profit">Доходный вклад</a><a href="javascript:alert(1)">Вклад</a></main>';
+    expect(discoverCatalogLinks(html, "https://bank.example")).toEqual([
+      { url: "https://bank.example/deposits", title: "Вклады" },
+      { url: "https://bank.example/deposits/profit", title: "Доходный вклад" }
+    ]);
+    expect(discoverLinks(html, "https://bank.example")).toEqual([]);
+  });
   it("keeps account conditions and skips regulatory indexes and unrelated risk reports", async () => {
     const productName = "Накопительный ВТБ-Счет";
     const conditions = {
@@ -255,6 +481,16 @@ describe("official page discovery", () => {
     expect(doc.sources?.[1]).toMatchObject({ status: "failed", error: "HTTP 404" });
     expect(doc.incomplete).toBe(true);
   });
+  it("associates document links with their product title despite indentation in the markup", () => {
+    const html = `<div><p>«Оптимальный на 550 дней в долларах США»</p>
+      <div>${" ".repeat(1000)}<a href="/upload/tariff.pdf">Тарифы</a>
+      <a href="/upload/conditions.pdf">Условия вклада</a></div></div>`;
+    expect(discoverLinks(html, "https://bank.example/deposits/tariffs/")).toMatchObject([
+      { title: "«Оптимальный на 550 дней в долларах США» — Тарифы" },
+      { title: "«Оптимальный на 550 дней в долларах США» — Условия вклада" }
+    ]);
+  });
+
   it("caps traversal and marks a partial crawl", async () => {
     const parser = new DocumentParserService();
     vi.spyOn(parser, "parseFromUrl").mockImplementation(async (u) => ({

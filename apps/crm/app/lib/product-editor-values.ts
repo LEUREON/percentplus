@@ -52,13 +52,14 @@ export function initialProductEditorValues(
     name: product?.name ?? "",
     productType: product?.productType ?? "deposit",
     openingChannel:
-      version?.openingChannel === "branch"
-        ? "branch"
+      version?.openingChannel === "branch" || version?.openingChannel === "atm"
+        ? version.openingChannel
         : ["online", "mobile"].includes(version?.openingChannel ?? "")
           ? "online"
           : "any",
     minAmountOnline: numeric(version?.minAmount),
     minAmountBranch: numeric(version?.minAmountOffline),
+    minAmountAtm: version?.openingChannel === "atm" ? numeric(version.minAmount) : null,
     rates: version?.rateBands.length
       ? version.rateBands.map((band) => ({
           ...emptyProductRateRow(band.publicId),

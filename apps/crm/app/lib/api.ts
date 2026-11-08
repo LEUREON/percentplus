@@ -1,3 +1,4 @@
+import { diagnosticRequestId } from "@bank-scanner/contracts/diagnostics";
 import { currentCsrfToken } from "./csrf-token";
 
 interface ApiErrorBody {
@@ -10,14 +11,18 @@ const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 export class ApiRequestError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    readonly requestId?: string
   ) {
     super(message);
   }
 }
 
 export class ApiTransportError extends Error {
-  constructor(readonly kind: "timeout" | "cancelled" | "network" | "invalid_response") {
+  constructor(
+    readonly kind: "timeout" | "cancelled" | "network" | "invalid_response",
+    readonly requestId?: string
+  ) {
     super(
       {
         timeout: "Сервер не ответил вовремя. Не удалось подтвердить результат запроса.",
@@ -58,12 +63,13 @@ export async function apiRequest<T>(
       headers,
       signal: controller.signal
     });
+    const requestId = diagnosticRequestId(response.headers?.get("x-request-id"));
     const text = await response.text();
     let body: unknown;
     try {
       body = text.length === 0 ? undefined : JSON.parse(text);
     } catch {
-      if (response.ok) throw new ApiTransportError("invalid_response");
+      if (response.ok) throw new ApiTransportError("invalid_response", requestId);
       body = undefined;
     }
     if (!response.ok) {
@@ -72,7 +78,8 @@ export async function apiRequest<T>(
       throw new ApiRequestError(
         (Array.isArray(message) ? message.join("\n") : message) ??
           (text.length > 0 && text.length < 200 ? text : `Ошибка API: ${response.status}`),
-        response.status
+        response.status,
+        requestId
       );
     }
     return body as T;

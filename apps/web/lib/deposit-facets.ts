@@ -141,7 +141,7 @@ export function buildDepositFacets(
   const options = new Map<string, DepositFacet>();
   const lookups = new WeakMap<
     ProductEditorValues,
-    { rows: Map<string, ProductRateRow>; online: Set<string>; branch: Set<string> }
+    { rows: Map<string, ProductRateRow>; online: Set<string>; branch: Set<string>; atm: Set<string> }
   >();
   const entries = items.map((item): DepositFacetEntry => {
     const offer = item.offer;
@@ -153,6 +153,7 @@ export function buildDepositFacets(
         online: new Set(
           matchingEditorRows(values, amount, undefined, "online").map((row) => row.id)
         ),
+        atm: new Set(matchingEditorRows(values, amount, undefined, "atm").map((row) => row.id)),
         branch: new Set(
           matchingEditorRows(values, amount, undefined, "branch").map((row) => row.id)
         )
@@ -198,21 +199,25 @@ export function buildDepositFacets(
     }
     let channels: string[];
     if (row && values) {
-      channels = ["online", "branch"].filter((channel) =>
-        lookup![channel as "online" | "branch"].has(row.id)
+      channels = (["online", "branch", "atm"] as const).filter((channel) =>
+        lookup![channel].has(row.id)
       );
       const effective = effectiveOpeningChannel(values, row);
       if (effective !== "any") channels = channels.filter((channel) => channel === effective);
     } else {
       const raw = offer.openingChannels.length ? offer.openingChannels : [offer.openingChannel];
       channels = raw.some((c) => c === "any" || c === "all")
-        ? ["online", "branch"]
+        ? ["online", "branch", ...(raw.includes("atm") ? ["atm"] : [])]
         : raw.map((c) => (c === "mobile" ? "online" : c));
       channels = channels.filter(
         (channel) =>
           amount >=
           Number(
-            channel === "branch" ? (offer.branchMinAmount ?? offer.minAmount) : offer.minAmount
+            channel === "branch"
+              ? (offer.branchMinAmount ?? offer.minAmount)
+              : channel === "atm"
+                ? (offer.atmMinAmount ?? offer.minAmount)
+                : offer.minAmount
           )
       );
     }

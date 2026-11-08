@@ -393,6 +393,27 @@
       "when": 1792254600000,
       "tag": "0055_ai_auditor_document_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1794088800000,
+      "tag": "0056_catalog_automation",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1794175200000,
+      "tag": "0057_deposit_opening_atm",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794236400000,
+      "tag": "0058_deposit_offer_version_verification",
+      "breakpoints": true
     }
   ]
 }

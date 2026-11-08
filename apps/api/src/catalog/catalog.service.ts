@@ -50,6 +50,7 @@ import {
   banks,
   depositOffers,
   depositOfferVersions,
+  depositOfferVersionVerifications,
   depositProducts,
   interestRateBands
 } from "@bank-scanner/database/schema";
@@ -330,6 +331,7 @@ function editorialDetails(
   const conditions = Array.isArray(source.conditions) ? source.conditions : [];
   const nuances = Array.isArray(source.nuances) ? source.nuances : [];
   const branchMinAmountValue = opening.branchMinAmount;
+  const atmMinAmount = optionalText(opening.atmMinAmount);
   const audiences = objectValue(source.audiences);
 
   return {
@@ -373,6 +375,7 @@ function editorialDetails(
         typeof branchMinAmountValue === "string" && /^\d+(?:\.\d{1,2})?$/.test(branchMinAmountValue)
           ? branchMinAmountValue
           : null,
+      ...(atmMinAmount && /^\d+(?:\.\d{1,2})?$/.test(atmMinAmount) ? { atmMinAmount } : {}),
       channels: Array.isArray(opening.channels)
         ? opening.channels
             .slice(0, 8)
@@ -766,19 +769,20 @@ export class CatalogService {
     const values = sql`${depositOfferVersions.extraConditions}->'editorValues'`;
     const channel = sql`case when editor_row->>'channelEnabled' = 'false' then 'any' else coalesce(editor_row->>'openingChannel', 'any') end`;
     const productChannel = sql`${values}->>'openingChannel'`;
-    const actualChannel =
-      query.openingChannel === "online" || query.openingChannel === "branch"
-        ? sql`${query.openingChannel}`
-        : sql`case when ${channel} = 'any' then ${productChannel} else ${channel} end`;
+    const effectiveChannel = sql`case when ${channel} = 'any' then ${productChannel} else ${channel} end`;
+    const requested = query.openingChannel;
+    const channelFilter = requested === "online" || requested === "branch" || requested === "atm";
+    const actualChannel = channelFilter ? sql`${requested}` : effectiveChannel;
     const minimum = sql`case ${actualChannel}
       when 'online' then (${values}->>'minAmountOnline')::numeric
       when 'branch' then (${values}->>'minAmountBranch')::numeric
+      when 'atm' then coalesce((${values}->>'minAmountAtm')::numeric, (editor_row->>'amountFrom')::numeric)
       else least((${values}->>'minAmountOnline')::numeric, (${values}->>'minAmountBranch')::numeric) end`;
     return sql`((${values} is null ${query.accrualBalance ? sql`and ${depositOfferVersions.extraConditions}->'terms'->>'balanceBasis' = ${query.accrualBalance}` : sql``}) or exists (
       select 1 from jsonb_array_elements(${values}->'rates') editor_row
       where editor_row->>'id' = ${bandId}
         and (${channel} = 'any' or ${productChannel} = 'any' or ${channel} = ${productChannel})
-        ${query.openingChannel === "online" || query.openingChannel === "branch" ? sql`and (${channel} = 'any' or ${channel} = ${query.openingChannel})` : sql``}
+        ${channelFilter ? sql`and (${effectiveChannel} = ${requested} ${requested === "atm" ? sql`` : sql`or ${effectiveChannel} = 'any'`})` : sql``}
         ${query.amount !== undefined ? sql`and ${query.amount}::numeric >= ${minimum}` : sql``}
         ${query.accrualBalance ? sql`and coalesce(editor_row->'accrualRules'->>'balance', ${values}->'accrualRules'->>'balance', 'daily') = ${query.accrualBalance}` : sql``}
         ${
@@ -986,6 +990,14 @@ export class CatalogService {
         conditions.push(inArray(depositOfferVersions.openingChannel, ["online", "mobile", "any"]));
       } else if (query.openingChannel === "branch") {
         conditions.push(inArray(depositOfferVersions.openingChannel, ["branch", "any"]));
+      } else if (query.openingChannel === "atm") {
+        conditions.push(or(
+          eq(depositOfferVersions.openingChannel, "atm"),
+          and(
+            eq(depositOfferVersions.openingChannel, "any"),
+            sql`${depositOfferVersions.extraConditions}->'opening'->'channels' ? 'atm'`
+          )
+        )!);
       } else {
         conditions.push(eq(depositOfferVersions.openingChannel, query.openingChannel));
       }
@@ -1038,6 +1050,8 @@ export class CatalogService {
       );
     }
 
+    const lastVerifiedAt =
+      sql`greatest(${depositOfferVersions.sourceCheckedAt}, ${depositOfferVersionVerifications.verifiedAt})`;
     const selection = this.connection.database
       .select({
         allRegions: depositOfferVersions.allRegions,
@@ -1087,8 +1101,8 @@ export class CatalogService {
         productType: depositProducts.productType,
         replenishmentAvailable: depositOfferVersions.replenishmentAvailable,
         residentOnly: depositOfferVersions.residentOnly,
-        sourceCheckedAt: depositOfferVersions.sourceCheckedAt,
-        sourceNeedsReview: sql<boolean>`${depositOfferVersions.sourceCheckedAt} < statement_timestamp() - interval '30 days'`,
+        sourceCheckedAt: lastVerifiedAt.mapWith(depositOfferVersions.sourceCheckedAt),
+        sourceNeedsReview: sql<boolean>`${lastVerifiedAt} < statement_timestamp() - interval '30 days'`,
         sourceUrl: depositOfferVersions.sourceUrl,
         productLinks: depositOfferVersions.productLinks,
         specialConditions: depositOfferVersions.specialConditions,
@@ -1100,6 +1114,10 @@ export class CatalogService {
       .innerJoin(
         depositOfferVersions,
         eq(depositOfferVersions.id, depositOffers.currentPublishedVersionId)
+      )
+      .leftJoin(
+        depositOfferVersionVerifications,
+        eq(depositOfferVersionVerifications.offerVersionId, depositOfferVersions.id)
       )
       .innerJoin(depositProducts, eq(depositProducts.id, depositOffers.depositProductId))
       .innerJoin(banks, eq(banks.id, depositProducts.bankId))
@@ -1265,11 +1283,11 @@ export class CatalogService {
               matchedRateId: sourceRate.conditionGroup ?? "",
               termReturnPercent: yieldValue === null ? null : yieldValue.toFixed(4),
               editorChannel:
-                query?.openingChannel === "branch"
-                  ? ("branch" as const)
-                  : query?.openingChannel === "online"
-                    ? ("online" as const)
-                    : ("any" as const),
+                query?.openingChannel === "branch" ||
+                query?.openingChannel === "online" ||
+                query?.openingChannel === "atm"
+                  ? query.openingChannel
+                  : ("any" as const),
               ...(query?.termDays || query?.termFromDays ? { editorTermDays: matchedTermDays } : {})
             }
           : {}),
@@ -1297,6 +1315,7 @@ export class CatalogService {
           : [],
         autoRenewalAvailable: row.autoRenewalAvailable,
         branchMinAmount: row.minAmountOffline ?? details.opening.branchMinAmount,
+        ...(details.opening.atmMinAmount ? { atmMinAmount: details.opening.atmMinAmount } : {}),
         capitalizationAvailable: row.capitalizationAvailable,
         checkedAt: requirePublishedDate(row.sourceCheckedAt, "source_checked_at").toISOString(),
         conditionTitle: editorValues
