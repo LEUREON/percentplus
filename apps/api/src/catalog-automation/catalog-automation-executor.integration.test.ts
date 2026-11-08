@@ -1235,6 +1235,27 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(modelResponse.mock.calls.filter(([, system]) => system.startsWith("Извлеки действующие"))).toHaveLength(1);
   });
 
+  it("publishes a product from an official link even when the catalog answer cannot be parsed", async () => {
+    vi.mocked(parser.parseFromUrl).mockResolvedValue({
+      ...doc, catalogLinks: [{ url: sourceUrl, title: values.name, productType: "deposit" }]
+    });
+    const generate = vi.mocked(model.generateAutomationResponse);
+    const original = generate.getMockImplementation()!;
+    generate.mockImplementation((...args) =>
+      args[1].startsWith("Извлеки действующие")
+        ? Promise.resolve({ text: "Thinking Process:\nNo complete JSON", usage: undefined })
+        : original(...args)
+    );
+    await expect(executor.execute(input)).resolves.toMatchObject({ hasMore: true });
+    expect(events.map(({ action }) => action)).toContain("catalog_inventory_deferred");
+    expect(model.auditDepositRate).toHaveBeenCalledOnce();
+    expect(await published()).toHaveLength(1);
+
+    await expect(executor.execute({ ...input, previousEvents: [...events] }))
+      .rejects.toMatchObject({ details: { code: "CATALOG_INVALID_JSON" } });
+    expect(await published()).toHaveLength(1);
+  });
+
   it("discovers and publishes through the independent gateway after the primary search times out", async () => {
     const primaryUrl = "https://primary.example/v1beta";
     const reserveUrl = "https://reserve.example/v1beta";

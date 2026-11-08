@@ -4,9 +4,17 @@ import type { ParsedDocumentResult } from "./document-parser.service.js";
 import type { ClientConnectionConfig } from "./gemini-client.service.js";
 import { AuditRequestError, AutomationGatewayTimeout, isModelTimeoutCode } from "./audit-request-error.js";
 
+export const AUTOMATION_MODEL_TIMEOUT_SECONDS = 195;
+
 export function automationModelConfig<T extends ClientConnectionConfig>(config: T) {
-  return { ...config, modelTimeoutSeconds: Math.min(config.modelTimeoutSeconds ?? 180, 65),
-    maxTransportAttempts: 1 as const };
+  return {
+    ...config,
+    modelTimeoutSeconds: Math.min(
+      config.modelTimeoutSeconds ?? AUTOMATION_MODEL_TIMEOUT_SECONDS,
+      AUTOMATION_MODEL_TIMEOUT_SECONDS
+    ),
+    maxTransportAttempts: 1 as const
+  };
 }
 
 export interface DocumentModelFallback {

@@ -72,13 +72,15 @@ async function finish(service: ProductDraftAiService, jobId: string) {
   throw new Error("Job did not finish");
 }
 beforeEach(() => vi.clearAllMocks());
-it("starts long automated tariffs in compact mode without truncating the official corpus", async () => {
+it.each([false, true])("starts long automated tariffs in compact mode with or without a scoped excerpt (%s)", async (useExcerpt) => {
   const { service, input, parser, model, database, doc, auditor } = setup();
   database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
   auditor.productDraftConnectionConfig.mockResolvedValue({ provider: "gemini", apiKey: "secret", maxOutputTokens: 65_536, thinkingLevel: "high" });
   const text = doc.text + "\n" + "Текст общих правил. ".repeat(2600);
-  parser.parseSources.mockResolvedValueOnce({ ...doc, text, extractedLength: text.length });
-  await service.generateForAutomation(input, {
+  parser.parseSources.mockResolvedValueOnce({
+    ...doc, text, extractedLength: text.length, ...(useExcerpt ? { modelText: doc.text } : {})
+  });
+  const result = await service.generateForAutomation(input, {
     signal: new AbortController().signal,
     reserveModelCall: vi.fn(async () => {})
   });
@@ -86,7 +88,8 @@ it("starts long automated tariffs in compact mode without truncating the officia
   expect(compact).toBe(true);
   expect(settings).toMatchObject({ maxOutputTokens: 16_384, thinkingLevel: "low" });
   expect(instructions).toContain("commonRateFields");
-  expect(JSON.parse(prompt).documents[0].text).toBe(text);
+  expect(JSON.parse(prompt).documents[0].text).toBe(useExcerpt ? doc.text : text);
+  expect(result.doc.text).toBe(text);
 });
 
 it.each([true, false])("bounds a stalled draft request and uses a configured reserve once (%s)", async (hasReserve) => {
@@ -112,13 +115,13 @@ it.each([true, false])("bounds a stalled draft request and uses a configured res
   if (hasReserve) {
     await expect(result).resolves.toHaveProperty("result.values.rates");
     expect(retry).toHaveBeenCalledOnce();
-    expect(model.generateProductDraft.mock.calls[1]?.[0]).toMatchObject({ model: "reserve", modelTimeoutSeconds: 65 });
+    expect(model.generateProductDraft.mock.calls[1]?.[0]).toMatchObject({ model: "reserve", modelTimeoutSeconds: 195 });
     expect(model.generateProductDraft.mock.calls[1]?.[4]).toBeUndefined();
   } else {
     await expect(result).rejects.toBe(timeout);
   }
   expect(reserve).toHaveBeenCalledTimes(hasReserve ? 2 : 1);
-  expect(model.generateProductDraft.mock.calls[0]?.[0]).toMatchObject({ modelTimeoutSeconds: 65, maxTransportAttempts: 1 });
+  expect(model.generateProductDraft.mock.calls[0]?.[0]).toMatchObject({ modelTimeoutSeconds: 195, maxTransportAttempts: 1 });
   expect(onPhase.mock.calls).toEqual([["sources"], ["draft"]]);
 });
 

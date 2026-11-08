@@ -83,6 +83,24 @@ function tokens(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+function withoutGatewayReasoning(text: string) {
+  const trimmed = text.trim();
+  const heading = /^(?:Thinking Process:?|\*\*Thinking Process:?\*\*:?)\s*\r?\n/i.exec(trimmed);
+  if (!heading) return text;
+
+  const afterHeading = trimmed.slice(heading[0].length);
+  const fenced = /(?:^|\r?\n)```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/i.exec(afterHeading);
+  const plainStart = /(?:^|\r?\n)(?=\{)/.exec(afterHeading);
+  const answer = fenced?.[1] ?? (plainStart && afterHeading.slice(plainStart.index + plainStart[0].length));
+  if (!answer?.trimStart().startsWith("{")) return text;
+  try {
+    JSON.parse(answer);
+    return answer;
+  } catch {
+    return text;
+  }
+}
+
 // Only known protocol codes enter logs; never echo arbitrary gateway strings.
 function unfinishedAnswer(reason: unknown, limit: number): string {
   if (reason === "MAX_TOKENS" || reason === "length")
@@ -311,7 +329,7 @@ export class GeminiClientService {
       }
       if (!text.trim()) throw new GatewayAnswerError("Шлюз вернул пустой ответ", usage, true);
       return {
-        text,
+        text: withoutGatewayReasoning(text),
         usage
       };
     }

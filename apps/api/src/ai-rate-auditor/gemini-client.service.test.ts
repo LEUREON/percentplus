@@ -82,15 +82,30 @@ describe("gateway", () => {
   const client = new GeminiClientService();
   it("accepts a slow connection check without sending another request", async () => {
     vi.useFakeTimers();
+    const responseDelay = 100_000;
     vi.mocked(safeHttp).mockImplementation(async (_url, options) => {
-      await new Promise((resolve) => setTimeout(resolve, Math.min(35_000, options!.timeoutMs!)));
-      if (options!.timeoutMs! < 35_000) throw new AuditRequestError("Timeout", { code: "REQUEST_TIMEOUT" });
+      await new Promise((resolve) => setTimeout(resolve, Math.min(responseDelay, options!.timeoutMs!)));
+      if (options!.timeoutMs! < responseDelay) throw new AuditRequestError("Timeout", { code: "REQUEST_TIMEOUT" });
       return native('{"status":"ok"}');
     });
     const check = client.testConnection({ ...config, baseUrl: "", model: "gpt-6-luna" });
-    await vi.advanceTimersByTimeAsync(35_000);
-    await expect(check).resolves.toMatchObject({ success: true, latencyMs: 35_000 });
+    await vi.advanceTimersByTimeAsync(responseDelay);
+    await expect(check).resolves.toMatchObject({ success: true, latencyMs: responseDelay });
     expect(safeHttp).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    'Thinking Process:\nCheck the source.\n\n```json\n{"products":[]}\n```',
+    '**Thinking Process:**\nCheck the source.\n\n{"products":[]}'
+  ])("extracts the complete final JSON after a gateway reasoning heading", async (answer) => {
+    vi.mocked(safeHttp).mockResolvedValue(native(answer));
+    const result = await client.generateAutomationResponse(config, "Read sources", "Catalog", { type: "OBJECT" });
+    expect(result.text).toBe('{"products":[]}');
+  });
+  it("preserves a malformed gateway answer for the strict JSON parser to reject", async () => {
+    const answer = 'Thinking Process:\n\n```json\n{"products":[]}\n```\n\n```json\n{"products":[]}\n```';
+    vi.mocked(safeHttp).mockResolvedValue(native(answer));
+    const result = await client.generateAutomationResponse(config, "Read sources", "Catalog", { type: "OBJECT" });
+    expect(result.text).toBe(answer);
   });
   it("checks a CBR offset in the same economical request without deriving it from a nominal rate", async () => {
     const editorValues = {

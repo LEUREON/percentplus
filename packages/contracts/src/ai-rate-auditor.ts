@@ -413,7 +413,7 @@ export function retainedAuditRuns(
   });
 }
 
-export const AI_CONNECTION_TEST_TIMEOUT_MS = 50_000;
+export const AI_CONNECTION_TEST_TIMEOUT_MS = 150_000;
 
 export interface TestConnectionRequest {
   reserve?: boolean;

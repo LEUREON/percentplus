@@ -688,7 +688,8 @@ export class ProductDraftAiService {
     onModel();
     const initialModel = await reserveDocumentModel(config, reserveModelCall, documentFallback);
     const compactDraft =
-      !!reserveModelCall && (prompt.length > 30_000 || sourceCoverage.length > 0);
+      !!reserveModelCall &&
+      (prompt.length > 30_000 || sourceCoverage.length > 0 || documents.some(({ document }) => !!document.modelText));
     let triedEvidenceRepair = false;
     const parse = (text: string, compactRates: boolean) =>
       parseProductDraft(text, input.values, doc, {

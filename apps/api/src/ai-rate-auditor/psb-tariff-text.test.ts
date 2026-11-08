@@ -27,4 +27,21 @@ describe("PSB product document excerpts", () => {
     expect(psbTariffModelText(url.replace("www.psbank.ru", "example.org"), text, "Народный вклад")).toBeUndefined();
     expect(psbTariffModelText(url, `${text}\n«Народный вклад»\nВторой раздел.`, "Народный вклад")).toBeUndefined();
   });
+
+  it("scopes the official savings tariff and retains its date and shared conditions", () => {
+    const savingsUrl = "https://www.psbank.ru/qpstorage/psb/images/personal/savingsaccount/full_terms_ns.pdf";
+    const savingsText = [
+      "Действуют с 27.10.2026",
+      "Условия привлечения денежных средств на накопительные счета:",
+      "«Импульс», «Акцент на процент», «Вектор»",
+      "«Импульс»", "Условия для счёта Импульс. ".repeat(8),
+      "«Акцент на процент»", "Условия для счёта Акцент на процент.",
+      "«Вектор»", "Общие условия в конце документа."
+    ].join("\n");
+    const excerpt = psbTariffModelText(savingsUrl, savingsText, "Накопительный счёт «Акцент на процент»");
+    expect(excerpt).toContain("Действуют с 27.10.2026");
+    expect(excerpt).toContain("Условия для счёта Акцент на процент.");
+    expect(excerpt).toContain("Общие условия в конце документа.");
+    expect(excerpt).not.toContain("Условия для счёта Импульс.");
+  });
 });

@@ -37,6 +37,7 @@ import {
   type ClientConnectionConfig
 } from "../ai-rate-auditor/gemini-client.service.js";
 import {
+  AUTOMATION_MODEL_TIMEOUT_SECONDS,
   automationModelConfig,
   canRetryDocumentAudit,
   documentFallbackConfig,
@@ -198,8 +199,8 @@ const isBudgetError = (error: unknown) =>
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Ошибка обработки продукта";
 const BANK_BATCH_MS = 90_000;
-const CATALOG_SEARCH_TIMEOUT_MS = 180_000;
-const PRODUCT_TIMEOUT_MS = 240_000;
+const CATALOG_SEARCH_TIMEOUT_MS = 540_000;
+const PRODUCT_TIMEOUT_MS = 720_000;
 
 function timedExecution(
   input: AutomationExecutionInput,
@@ -383,7 +384,7 @@ export class CatalogAutomationExecutor {
         }
       });
       if (first !== null || productInput.signal.aborted ||
-          Date.now() - startedAt >= PRODUCT_TIMEOUT_MS - 60_000 ||
+          Date.now() - startedAt >= PRODUCT_TIMEOUT_MS - AUTOMATION_MODEL_TIMEOUT_SECONDS * 1000 ||
           (failures.get(key) ?? 0) + 1 >= input.settings.maxAttempts ||
           !history.slice(previousLength).some((event) => event.action === "proposal_needs_review")) return first;
       await recordFailure(key, true);
@@ -847,11 +848,27 @@ export class CatalogAutomationExecutor {
       );
       const response = await requestWithDocumentFallback(config, input.reserveModelCall, fallback, input.signal,
         "Основная модель не ответила при поиске вкладов и счетов.", readInventory);
-      const data = parseAutomationJson(response.text) as {
-        products?: Array<Record<string, unknown>>;
-      };
-      if (!Array.isArray(data.products) || data.products.length > 500)
-        throw new Error("Некорректный ответ поиска продуктов");
+      let data: { products?: Array<Record<string, unknown>> } | null;
+      try {
+        data = parseAutomationJson(response.text) as typeof data;
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        data = null;
+      }
+      if (!Array.isArray(data?.products) || data.products.length > 500) {
+        const known = new Set((input.previousEvents ?? []).flatMap(({ action, details }) =>
+          (action === "catalog_candidates_confirmed" || action === "discovered") && Array.isArray(details?.candidates)
+            ? (details.candidates as Candidate[]).map(candidateKey)
+            : []
+        ));
+        const available = confirmed.filter((candidate) => !known.has(candidateKey(candidate)));
+        if (!available.length)
+          throw new AuditRequestError("Шлюз вернул некорректный ответ при поиске продуктов.", { code: "CATALOG_INVALID_JSON" });
+        await this.event(input, "warning", "catalog_inventory_deferred",
+          "Ответ модели по каталогу не удалось разобрать. Начинаем проверку предложений по сохранённым ссылкам банка.",
+          undefined, { candidates: available.length, usage: response.usage });
+        return { candidates: available, hasMore: true };
+      }
       const products = data.products
         .filter(
           (item) =>
