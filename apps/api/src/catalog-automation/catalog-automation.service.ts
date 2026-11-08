@@ -33,6 +33,7 @@ import type { EditorTransaction } from "../crm-catalog/publish-editor-draft.js";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { localDateTime, nextScheduleTime } from "../ai-rate-auditor/schedule.js";
 import { AiRateAuditorService } from "../ai-rate-auditor/ai-rate-auditor.service.js";
+import { AutomationGatewayTimeout } from "../ai-rate-auditor/audit-request-error.js";
 import { CatalogAutomationExecutor } from "./catalog-automation-executor.service.js";
 import { automationRetryDelay, automationSettings } from "./catalog-automation.policy.js";
 import { documentFallbackConfig } from "../ai-rate-auditor/document-model-fallback.js";
@@ -165,7 +166,7 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
             ...(typeof details?.attempt === "number" ? { attempt: details.attempt } : {}),
             ...(typeof details?.delayMs === "number" ? { delayMs: details.delayMs } : {}),
             ...(typeof details?.durationMs === "number" ? { durationMs: details.durationMs } : {}),
-            ...(typeof reason === "string" && ["budget", "cancelled", "execution_failed", "lease_expired"].includes(reason)
+            ...(typeof reason === "string" && ["budget", "cancelled", "execution_failed", "lease_expired", "gateway_timeout"].includes(reason)
               ? { reason } : {}),
             ...(errorType ? { errorType } : {}),
             ...(errorCode ? { errorCode } : {})
@@ -717,11 +718,17 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
         controller.signal.aborted ||
         error instanceof ForbiddenException ||
         error instanceof ConflictException;
-      const retry = !cancelled && (budget || task.attempts < task.settings.maxAttempts);
-      const delay = budget ? 60 * 60_000 : automationRetryDelay(task.attempts);
+      const gateway = !cancelled && error instanceof AutomationGatewayTimeout;
+      const retry = !cancelled && (budget || gateway || task.attempts < task.settings.maxAttempts);
+      const recentGatewayTimeouts = gateway ? task.events
+        .slice(task.events.findLastIndex(({ action }) => action === "product_completed") + 1)
+        .filter(({ details }) => details?.reason === "gateway_timeout").length : 0;
+      const delay = budget ? 60 * 60_000
+        : gateway ? 30 * 60_000 * 2 ** Math.min(recentGatewayTimeouts, 3)
+        : automationRetryDelay(task.attempts);
       const details = {
         attempt: task.attempts,
-        reason: budget ? "budget" : cancelled ? "cancelled" : "execution_failed",
+        reason: budget ? "budget" : cancelled ? "cancelled" : gateway ? "gateway_timeout" : "execution_failed",
         ...(retry ? { delayMs: delay } : {}),
         ...diagnosticError(error)
       };
@@ -735,8 +742,18 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
         details
       }).catch(() => undefined);
       const failed = await this.connection.pool.query(
-        "UPDATE content.catalog_automation_task SET status=$3,last_error=$4,next_attempt_at=now()+($5 * interval '1 millisecond'),finished_at=CASE WHEN $3='attention' THEN now() ELSE NULL END,lease_token=NULL,lease_until=NULL,attempts=CASE WHEN $6 THEN GREATEST(0,attempts-1) ELSE attempts END WHERE id=$1 AND lease_token=$2",
-        [task.id, task.lease_token, retry ? "retry" : "attention", message, delay, budget]
+        `WITH failed AS (
+           UPDATE content.catalog_automation_task SET status=$3,last_error=$4,
+             next_attempt_at=now()+($5 * interval '1 millisecond'),
+             finished_at=CASE WHEN $3='attention' THEN now() ELSE NULL END,
+             lease_token=NULL,lease_until=NULL,attempts=CASE WHEN $6 THEN GREATEST(0,attempts-1) ELSE attempts END
+           WHERE id=$1 AND lease_token=$2 RETURNING id,next_attempt_at
+         ), deferred AS (
+           UPDATE content.catalog_automation_task AS pending SET next_attempt_at=failed.next_attempt_at
+           FROM failed WHERE $7 AND pending.id<>failed.id AND pending.status IN ('queued','retry')
+             AND pending.next_attempt_at<failed.next_attempt_at
+         ) SELECT id FROM failed`,
+        [task.id, task.lease_token, retry ? "retry" : "attention", message, delay, budget || gateway, gateway]
       );
       if (failed.rowCount) logDiagnostic("automation", action, { ...taskContext, ...details });
     } finally {

@@ -12,7 +12,7 @@ import { parseRateVerdict } from "./rate-verdict.js";
 import type { ProductEditorValues } from "@bank-scanner/contracts/product-editor";
 import { buildRateAuditTargets } from "./rate-only-policy.js";
 import { safeHttp } from "./safe-http.js";
-import { AuditRequestError } from "./audit-request-error.js";
+import { AuditRequestError, isModelTimeoutCode } from "./audit-request-error.js";
 import { RATE_AUDIT_SYSTEM_PROMPT, AUTOMATIC_RATE_PROMPT } from "./rate-audit-prompt.js";
 import { RATE_AUDIT_RESPONSE_SCHEMA } from "./rate-audit-response.js";
 import {
@@ -381,6 +381,8 @@ export class GeminiClientService {
       );
     } catch (error) {
       signal?.throwIfAborted();
+      if (config.maxTransportAttempts === 1 && error instanceof AuditRequestError &&
+          isModelTimeoutCode(error.details.code)) throw error;
       if (
         (error instanceof GatewayAnswerError && error.retryableDocumentAnswer) ||
         (error instanceof AuditRequestError && error.details.code === "GATEWAY_INVALID_JSON")

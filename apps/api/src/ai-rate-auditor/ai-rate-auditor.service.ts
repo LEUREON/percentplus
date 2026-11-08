@@ -85,7 +85,7 @@ import {
   retainedAuditRuns
 } from "@bank-scanner/contracts/ai-rate-auditor";
 import { selectRunDeposits, settingsForRun } from "./run-policy.js";
-import { canRetryDocumentAudit, type DocumentModelFallback } from "./document-model-fallback.js";
+import { automationModelConfig, canRetryDocumentAudit, type DocumentModelFallback } from "./document-model-fallback.js";
 import { AI_DOCUMENT_BASE64_LIMIT } from "@bank-scanner/contracts/ai-rate-auditor";
 
 type AuditRunOptions = {
@@ -1104,11 +1104,8 @@ export class AiRateAuditorService {
       );
     try {
       const data = await this.loadStoredData();
-      const settings: AiAuditorSettings & { maxTransportAttempts?: 1 } = settingsForRun(
-        this.settings(data),
-        triggeredBy
-      );
-      if (options.suppressAutoApply) settings.maxTransportAttempts = 1;
+      const runSettings = settingsForRun(this.settings(data), triggeredBy);
+      const settings = options.suppressAutoApply ? automationModelConfig(runSettings) : runSettings;
       validateSettings(settings);
       if (!settings.apiKey) throw new BadRequestException("Сначала настройте API ключ");
       const all = await this.deposits(data);

@@ -38,7 +38,8 @@ import {
   GeminiClientService,
   type ClientConnectionConfig
 } from "./gemini-client.service.js";
-import type { DocumentModelFallback } from "./document-model-fallback.js";
+import { automationModelConfig, reserveDocumentModel, type DocumentModelFallback } from "./document-model-fallback.js";
+import { AuditRequestError, AutomationGatewayTimeout, isModelTimeoutCode } from "./audit-request-error.js";
 import { isAlfaAccountPage } from "./source-discovery.js";
 import { isSberSavingsAccountPage } from "./sber-public-sources.js";
 import {
@@ -291,13 +292,11 @@ export class ProductDraftAiService {
       documentFallback?: DocumentModelFallback;
       document?: ParsedDocumentResult;
       onEvidenceRepair?: (count: number, recovered: boolean) => Promise<void>;
+      onPhase?: (phase: "sources" | "draft") => Promise<void>;
     }
   ) {
     const input = parseProductDraftInput(raw);
-    const config: ClientConnectionConfig = {
-      ...(await this.auditor.productDraftConnectionConfig()),
-      maxTransportAttempts: 1
-    };
+    const config: ClientConnectionConfig = automationModelConfig(await this.auditor.productDraftConnectionConfig());
     const [bank] = await this.connection.database
       .select({ name: banks.name })
       .from(banks)
@@ -309,6 +308,7 @@ export class ProductDraftAiService {
         )
       );
     if (!bank) throw new BadRequestException("Банк недоступен для автоматизации.");
+    await options.onPhase?.("sources");
     const doc = options.document ?? (await this.sourceDocument(input, options.signal, true));
     if (doc.incomplete || doc.text.trim().length < 40) {
       await options.documentFallback?.inspect(config, doc);
@@ -340,6 +340,7 @@ export class ProductDraftAiService {
         `Автоматическое обновление остановлено: не все официальные источники прочитаны.${details ? ` ${details}` : ""}`
       );
     }
+    await options.onPhase?.("draft");
     const result = await this.generate(
       config,
       input,
@@ -799,14 +800,17 @@ export class ProductDraftAiService {
       answer = await read(config);
     } catch (error) {
       signal.throwIfAborted();
-      if (!(error instanceof DocumentModelAnswerError)) throw error;
+      const timedOut = error instanceof AuditRequestError && isModelTimeoutCode(error.details.code);
+      if (!(error instanceof DocumentModelAnswerError) && !(timedOut && documentFallback)) throw error;
       const reserve = await documentFallback?.retry(
         config,
-        `Карточка не прошла проверку: ${error.message.slice(0, 500)}`
+        timedOut ? "Основная модель не успела сформировать карточку."
+          : `Карточка не прошла проверку: ${error.message.slice(0, 500)}`,
+        timedOut
       );
-      if (!reserve && !reserveModelCall) throw error;
+      if (!reserve && (timedOut || !reserveModelCall)) throw error;
       if (!reserve) await reserveModelCall?.();
-      const original = documents.find(
+      const original = timedOut ? undefined : documents.find(
         ({ document }) =>
           document.format === "pdf" && !!document.inlineData && document.rawBytesSize <= 8_000_000
       );
@@ -815,6 +819,11 @@ export class ProductDraftAiService {
         ...(original?.document.inlineData
           ? { original: { id: original.id, inlineData: original.document.inlineData } }
           : {})
+      }).catch((failure: unknown) => {
+        signal.throwIfAborted();
+        if (timedOut && reserve && failure instanceof AuditRequestError && isModelTimeoutCode(failure.details.code))
+          throw new AutomationGatewayTimeout();
+        throw failure;
       });
     }
     const { parsed, response: generated } = answer;
@@ -829,8 +838,8 @@ export class ProductDraftAiService {
       try {
         if (reviewPrompt.length > (config.maxInputChars ?? 120000))
           throw new Error("review input limit");
-        await reserveModelCall?.();
-        const checked = await this.model.reviewProductDraftConditions(config, reviewPrompt, signal);
+        const reviewConfig = await reserveDocumentModel(config, reserveModelCall, documentFallback);
+        const checked = await this.model.reviewProductDraftConditions(reviewConfig, reviewPrompt, signal);
         signal.throwIfAborted();
         if (checked.usage)
           usage = {

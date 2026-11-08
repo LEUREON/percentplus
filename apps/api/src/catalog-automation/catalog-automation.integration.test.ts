@@ -15,6 +15,7 @@ import type { AiRateAuditorService } from "../ai-rate-auditor/ai-rate-auditor.se
 import type { EditorTransaction } from "../crm-catalog/publish-editor-draft.js";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import { localDateTime } from "../ai-rate-auditor/schedule.js";
+import { AutomationGatewayTimeout } from "../ai-rate-auditor/audit-request-error.js";
 const url = process.env.CATALOG_AUTOMATION_TEST_DATABASE_URL;
 const enabled = !!url && /^\/catalog_automation_test_[a-z0-9_]+$/.test(new URL(url).pathname);
 const bank = "00000000-0000-4000-8000-000000000001";
@@ -303,6 +304,27 @@ describe.skipIf(!enabled)("durable automation against isolated PostgreSQL", () =
     );
     expect(await internal(a).claim()).toBeNull();
     expect((await a.getStatus()).tasks[0]!.attempts).toBe(0);
+  });
+  it("defers both the stalled task and the rest of the queue after both models time out", async () => {
+    const a = service();
+    const worker = internal(a);
+    await connection.pool.query(
+      `UPDATE content.catalog_automation_settings SET settings=settings || '{"discoverProducts":true,"maxAttempts":1}'::jsonb`
+    );
+    const run = (await worker.enqueue("manual", actorId))!;
+    const task = (await worker.claim())!;
+    execute.mockRejectedValueOnce(new AutomationGatewayTimeout());
+    await worker.execute(task);
+    expect(await worker.claim()).toBeNull();
+    const { tasks } = await a.getRunDiagnostics(run);
+    expect(tasks).toHaveLength(2);
+    expect(tasks.every((row) => row.attempts === 0 && Date.parse(row.nextAttemptAt) - Date.now() > 29 * 60_000)).toBe(true);
+    expect(tasks.find((row) => row.id === task.id)).toMatchObject({
+      status: "retry",
+      events: expect.arrayContaining([expect.objectContaining({ action: "retry_scheduled",
+        reason: "gateway_timeout", errorCode: "AUTOMATION_GATEWAY_TIMEOUT", delayMs: 30 * 60_000 })])
+    });
+    expect(tasks.find((row) => row.id !== task.id)?.status).toBe("queued");
   });
   it("uses durable evidence on continuation without exhausting retry attempts", async () => {
     const a = service();

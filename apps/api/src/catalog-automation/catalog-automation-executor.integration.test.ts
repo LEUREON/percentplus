@@ -22,6 +22,7 @@ import type {
 } from "@bank-scanner/contracts/product-editor";
 import { parseDepositListQuery } from "../catalog/catalog-query.js";
 import { CatalogService } from "../catalog/catalog.service.js";
+import { AuditRequestError } from "../ai-rate-auditor/audit-request-error.js";
 import type { CrmAuthenticatedRequest } from "../auth/auth.types.js";
 import {
   AiRateAuditorService,
@@ -471,22 +472,33 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(await published()).toHaveLength(0);
     expect(events.some((event) => event.action === "proposal_needs_review")).toBe(true);
   });
-  it("uses the reserve model if the primary returns malformed card verification", async () => {
+  it.each(["malformed", "facts timeout", "rates timeout"])("publishes after reserve verification (%s)", async (failure) => {
     const generate = vi.mocked(model.generateAutomationResponse);
     const original = generate.getMockImplementation()!;
-    generate.mockImplementation(async (...args) =>
-      args[1].startsWith("Проверь все фактические") && args[0].model !== "gemini-3.1-pro"
-        ? { text: '{"checks":[]}\nПояснение', usage: undefined }
-        : original(...args)
-    );
-    const reserve = vi.fn(async () => undefined);
+    if (failure === "rates timeout") {
+      vi.mocked(model.auditDepositRate).mockResolvedValueOnce({
+        ...verified, status: "error", comparisons: [], diagnostics: { stage: "model", code: "REQUEST_TIMEOUT" }
+      });
+    } else {
+      generate.mockImplementation(async (...args) => {
+        if (!args[1].startsWith("Проверь все фактические") || args[0].model === "gemini-3.1-pro")
+          return original(...args);
+        if (failure === "facts timeout")
+          throw new AuditRequestError("Истекло время ожидания", { code: "REQUEST_TIMEOUT" });
+        return { text: '{"checks":[]}\nПояснение', usage: undefined };
+      });
+    }
+    const reserve = vi.fn(async (_model?: string) => undefined);
     await executor.execute({
       ...input,
       reserveModelCall: reserve,
       settings: { ...input.settings, documentFallbackEnabled: true }
     });
-    expect(reserve).toHaveBeenCalledWith("gemini-3.1-pro");
-    expect(events.some((event) => event.action === "document_fallback")).toBe(true);
+    expect(reserve.mock.calls.filter(([model]) => model === "gemini-3.1-pro"))
+      .toHaveLength(failure === "rates timeout" ? 2 : 1);
+    expect(events.filter((event) => event.action === "document_fallback")).toHaveLength(1);
+    expect(events.filter(({ action }) => ["product_rates", "product_facts", "product_created"].includes(action))
+      .map(({ action }) => action)).toEqual(["product_rates", "product_facts", "product_created"]);
     expect(await published()).toHaveLength(1);
   });
   it("blocks a missing bonus even when every rate matches and passes the omitted rule into the retry", async () => {

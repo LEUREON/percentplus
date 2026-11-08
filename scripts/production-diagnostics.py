@@ -26,10 +26,11 @@ TEXT_FIELDS = {
                  r"AuditRequestError|SourceCollectionError|BudgetReached|DocumentModelAnswerError|"
                  r"BadRequestException|ForbiddenException|ConflictException|ServiceUnavailableException",
     "errorCode": r"ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|"
-                 r"UND_ERR_HEADERS_TIMEOUT|UND_ERR_SOCKET|23505|40001|40P01|53300|57014|57P01|HTTP_[45]\d{2}",
+                 r"UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|MODEL_DEADLINE|REQUEST_TIMEOUT|AUTOMATION_GATEWAY_TIMEOUT|"
+                 r"UND_ERR_SOCKET|23505|40001|40P01|53300|57014|57P01|HTTP_[45]\d{2}",
     "kind": r"discover|refresh|render|route|action|proxy",
     "outcome": r"continuation|attention|completed",
-    "reason": r"budget|cancelled|execution_failed",
+    "reason": r"budget|cancelled|execution_failed|gateway_timeout",
     "action": r"[a-z_]{1,48}",
     "requestId": rf"(?:catalog-auto-)?{ID}",
     **dict.fromkeys(("runId", "taskId", "bankId", "productId"), ID),

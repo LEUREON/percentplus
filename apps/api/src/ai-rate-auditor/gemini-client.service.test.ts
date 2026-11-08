@@ -817,6 +817,15 @@ describe("conditions in the existing rate request", () => {
 });
 
 describe("product draft generation transport", () => {
+  it("preserves a typed timeout for automation without retrying the primary gateway", async () => {
+    const error = new AuditRequestError("Истекло время ожидания ответа", { code: "REQUEST_TIMEOUT" });
+    vi.mocked(safeHttp).mockRejectedValue(error);
+    await expect(new GeminiClientService().generateProductDraft(
+      { ...config, modelTimeoutSeconds: 65, maxTransportAttempts: 1 }, "system", "data"
+    )).rejects.toBe(error);
+    expect(safeHttp).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(safeHttp).mock.calls[0]?.[1]?.timeoutMs).toBeLessThanOrEqual(65_000);
+  });
   it("forwards PDF attachments in the proxy's REST format", async () => {
     vi.mocked(safeHttp).mockResolvedValue(native('{"excerpts":[]}'));
     await new GeminiClientService().generateAutomationResponse(

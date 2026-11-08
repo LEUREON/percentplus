@@ -16,6 +16,17 @@ export class AuditRequestError extends Error {
   }
 }
 
+export function isModelTimeoutCode(code: string | undefined): boolean {
+  return /^(?:REQUEST_TIMEOUT|MODEL_DEADLINE|ETIMEDOUT|UND_ERR_(?:CONNECT|HEADERS|BODY)_TIMEOUT)$/.test(code ?? "");
+}
+
+export class AutomationGatewayTimeout extends AuditRequestError {
+  constructor() {
+    super("Основная и резервная модели не ответили. Автоматизация повторит проверку после паузы шлюза.",
+      { code: "AUTOMATION_GATEWAY_TIMEOUT" });
+  }
+}
+
 export function networkError(
   error: unknown,
   phase: NetworkPhase,

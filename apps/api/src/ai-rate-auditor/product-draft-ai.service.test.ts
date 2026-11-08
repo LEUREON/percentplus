@@ -11,6 +11,7 @@ import { DocumentParserService, SourceCollectionError } from "./document-parser.
 import { AI_AUDITOR_LIMITS } from "@bank-scanner/contracts/ai-rate-auditor";
 import { DRAFT_RATE_TEMPLATE } from "./product-draft-prompt.js";
 import { DRAFT_SHARED_RATE_FIELDS } from "./product-draft-schema.js";
+import { AuditRequestError, AutomationGatewayTimeout } from "./audit-request-error.js";
 const fixture = () => productDraftFixture();
 const request = {
   crmAuth: { user: { publicId: "owner", id: 1n } },
@@ -84,6 +85,53 @@ it("starts long automated tariffs in compact mode without truncating the officia
   expect(compact).toBe(true);
   expect(instructions).toContain("commonRateFields");
   expect(JSON.parse(prompt).documents[0].text).toBe(text);
+});
+
+it.each([true, false])("bounds a stalled draft request and uses a configured reserve once (%s)", async (hasReserve) => {
+  const { service, input, model, database, auditor } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  auditor.productDraftConnectionConfig.mockResolvedValue({
+    provider: "gemini", apiKey: "secret", model: "primary", modelTimeoutSeconds: 900
+  });
+  const timeout = new AuditRequestError("Истекло время ожидания", { code: "REQUEST_TIMEOUT" });
+  model.generateProductDraft.mockRejectedValueOnce(timeout);
+  const reserve = vi.fn(async () => {});
+  const onPhase = vi.fn(async () => {});
+  const retry = vi.fn(async (config) => {
+    await reserve();
+    return { ...config, model: "reserve" };
+  });
+  const result = service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall: reserve,
+    onPhase,
+    ...(hasReserve ? { documentFallback: { retry, inspect: vi.fn() } } : {})
+  });
+  if (hasReserve) {
+    await expect(result).resolves.toHaveProperty("result.values.rates");
+    expect(retry).toHaveBeenCalledOnce();
+    expect(model.generateProductDraft.mock.calls[1]?.[0]).toMatchObject({ model: "reserve", modelTimeoutSeconds: 65 });
+    expect(model.generateProductDraft.mock.calls[1]?.[4]).toBeUndefined();
+  } else {
+    await expect(result).rejects.toBe(timeout);
+  }
+  expect(reserve).toHaveBeenCalledTimes(hasReserve ? 2 : 1);
+  expect(model.generateProductDraft.mock.calls[0]?.[0]).toMatchObject({ modelTimeoutSeconds: 65, maxTransportAttempts: 1 });
+  expect(onPhase.mock.calls).toEqual([["sources"], ["draft"]]);
+});
+
+it("reports both stalled models as a shared timeout after only two requests", async () => {
+  const { service, input, model, database } = setup();
+  database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  model.generateProductDraft.mockRejectedValue(new AuditRequestError("Истекло время ожидания", { code: "REQUEST_TIMEOUT" }));
+  const retry = vi.fn(async (config) => ({ ...config, model: "reserve" }));
+  await expect(service.generateForAutomation(input, {
+    signal: new AbortController().signal,
+    reserveModelCall: async () => {},
+    documentFallback: { retry, inspect: vi.fn() }
+  })).rejects.toBeInstanceOf(AutomationGatewayTimeout);
+  expect(retry).toHaveBeenCalledOnce();
+  expect(model.generateProductDraft).toHaveBeenCalledTimes(2);
 });
 
 it("repairs unsupported evidence without regenerating or changing the proposed rates", async () => {
