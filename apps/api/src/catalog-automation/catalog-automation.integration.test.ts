@@ -198,13 +198,26 @@ describe.skipIf(!enabled)("durable automation against isolated PostgreSQL", () =
     }
   });
 
-  it("prioritizes daily rate refresh before discovery", async () => {
+  it("starts discovery during a mixed cycle and puts a continued search behind waiting work", async () => {
     const a = service();
+    const secondBank = "00000000-0000-4000-8000-000000000003";
+    await connection.pool.query(
+      "INSERT INTO catalog.bank(public_id,name,website_url,status) VALUES($1,'Second bank','https://second.example','active');",
+      [secondBank]
+    );
     await connection.pool.query(
       "UPDATE content.catalog_automation_settings SET settings=jsonb_set(settings,'{discoverProducts}','true')"
     );
-    await internal(a).enqueue("manual", actorId);
-    expect((await internal(a).claim())?.kind).toBe("refresh");
+    const worker = internal(a);
+    await worker.enqueue("manual", actorId);
+    const discovery = (await worker.claim())!;
+    expect(discovery).toMatchObject({ kind: "discover", bank_public_id: bank });
+    execute.mockResolvedValueOnce({ summary: "More sources", needsAttention: false, hasMore: true });
+    await worker.execute(discovery);
+    const refresh = (await worker.claim())!;
+    expect(refresh).toMatchObject({ kind: "refresh", bank_public_id: bank });
+    await worker.execute(refresh);
+    expect(await worker.claim()).toMatchObject({ kind: "discover", bank_public_id: secondBank });
   });
   it("recovers expired ownership and rejects the previous executor", async () => {
     const a = service(),
@@ -222,18 +235,20 @@ describe.skipIf(!enabled)("durable automation against isolated PostgreSQL", () =
     await expect(internal(a).assertActive(first, new AbortController().signal)).rejects.toThrow();
     await internal(b).assertActive(second, new AbortController().signal);
   });
-  it("starts the next daily refresh ahead of unfinished discovery without duplicating the crawl", async () => {
+  it("keeps the older discovery ahead of the next daily refresh without duplicating the crawl", async () => {
     const a = service();
     await connection.pool.query(
       'UPDATE content.catalog_automation_settings SET settings=settings || \'{"enabled":true,"discoverProducts":true}\'::jsonb'
     );
-    await internal(a).enqueue("schedule", actorId, "2026-11-08");
+    const firstRun = await internal(a).enqueue("schedule", actorId, "2026-11-08");
     await connection.pool.query(
       "UPDATE content.catalog_automation_task SET status='completed',finished_at=now() WHERE kind='refresh'"
     );
     const nextRun = await internal(a).enqueue("schedule", actorId, "2026-11-09");
     const claimed = await internal(a).claim();
-    expect(claimed).toMatchObject({ kind: "refresh", run_id: nextRun });
+    expect(claimed).toMatchObject({ kind: "discover", run_id: firstRun });
+    await internal(a).execute(claimed!);
+    expect(await internal(a).claim()).toMatchObject({ kind: "refresh", run_id: nextRun });
     const count = await connection.pool.query(
       "SELECT count(*)::int AS total FROM content.catalog_automation_task WHERE kind='discover'"
     );

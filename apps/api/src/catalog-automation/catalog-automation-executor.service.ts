@@ -259,6 +259,11 @@ export class CatalogAutomationExecutor {
       throw new BadRequestException("У банка не указан официальный сайт или банк выключен.");
     const official = canonicalProductUrl(bank.websiteUrl);
     const products = await this.existingProducts(input.bankPublicId);
+    if (input.kind === "refresh" && products.length === 0)
+      return {
+        summary: "У банка пока нет опубликованных карточек для актуализации.",
+        needsAttention: false
+      };
     let changed = 0;
     let errors = 0;
     let hasMore = false;

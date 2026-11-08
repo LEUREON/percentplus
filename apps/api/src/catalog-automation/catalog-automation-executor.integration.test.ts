@@ -210,6 +210,14 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
   afterAll(async () => {
     await connection.close();
   });
+  it("explains an empty refresh without looking up bank documents", async () => {
+    const result = await executor.execute({ ...input, kind: "refresh" });
+    expect(result).toEqual({
+      summary: "У банка пока нет опубликованных карточек для актуализации.",
+      needsAttention: false
+    });
+    expect(parser.parseFromUrl).not.toHaveBeenCalled();
+  });
   it.each([false, true])(
     "keeps the reserve model's unreadable PDF excerpts in review (large PDF: %s)",
     async (large) => {

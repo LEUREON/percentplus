@@ -443,7 +443,11 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
         return null;
       }
       const found = await client.query<Claimed>(
-        `SELECT t.id,t.run_id,t.bank_public_id,t.kind,t.attempts,t.events,r.actor_public_id,r.settings FROM content.catalog_automation_task t JOIN content.catalog_automation_run r ON r.id=t.run_id WHERE t.status IN ('queued','retry') AND t.next_attempt_at<=now() AND NOT r.cancelled ORDER BY CASE t.kind WHEN 'refresh' THEN 0 ELSE 1 END,r.created_at,t.next_attempt_at,t.bank_name FOR UPDATE OF t SKIP LOCKED LIMIT 1`
+        `SELECT t.id,t.run_id,t.bank_public_id,t.kind,t.attempts,t.events,r.actor_public_id,r.settings
+         FROM content.catalog_automation_task t JOIN content.catalog_automation_run r ON r.id=t.run_id
+         WHERE t.status IN ('queued','retry') AND t.next_attempt_at<=now() AND NOT r.cancelled
+         ORDER BY t.next_attempt_at,r.created_at,t.bank_name,t.kind,t.id
+         FOR UPDATE OF t SKIP LOCKED LIMIT 1`
       );
       const task = found.rows[0];
       if (!task) {
