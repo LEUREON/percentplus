@@ -23,6 +23,7 @@ import {
   tariffBelongsToProduct
 } from "./source-discovery.js";
 import { AuditRequestError } from "./audit-request-error.js";
+import { psbTariffModelText } from "./psb-tariff-text.js";
 import { safeHttp } from "./safe-http.js";
 import {
   browserExecutablePath,
@@ -39,6 +40,7 @@ import {
 
 export interface ParsedDocumentResult {
   text: string;
+  modelText?: string;
   format: "html" | "pdf" | "docx" | "xlsx" | "csv" | "text" | "image" | "odt" | "ods" | "unknown";
   rawBytesSize: number;
   extractedLength: number;
@@ -404,7 +406,10 @@ export class DocumentParserService {
           ...(readError ? { error: readError } : {}),
           durationMs: Date.now() - sourceStartedAt
         });
-        documents.push({ id, document });
+        const modelText = automation && document.format === "pdf" && !document.incomplete && !document.ocr
+          ? psbTariffModelText(document.sourceUrl ?? next.url, document.text, productName)
+          : undefined;
+        documents.push({ id, document: modelText ? { ...document, modelText } : document });
         warnings.push(...(document.warnings ?? []));
         if (document.incomplete) incomplete = true;
         if (document.format === "html" && !next.supplemental) {

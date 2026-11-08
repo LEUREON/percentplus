@@ -73,16 +73,18 @@ async function finish(service: ProductDraftAiService, jobId: string) {
 }
 beforeEach(() => vi.clearAllMocks());
 it("starts long automated tariffs in compact mode without truncating the official corpus", async () => {
-  const { service, input, parser, model, database, doc } = setup();
+  const { service, input, parser, model, database, doc, auditor } = setup();
   database.select().where.mockResolvedValueOnce([{ name: "Bank" }]);
+  auditor.productDraftConnectionConfig.mockResolvedValue({ provider: "gemini", apiKey: "secret", maxOutputTokens: 65_536, thinkingLevel: "high" });
   const text = doc.text + "\n" + "Текст общих правил. ".repeat(2600);
   parser.parseSources.mockResolvedValueOnce({ ...doc, text, extractedLength: text.length });
   await service.generateForAutomation(input, {
     signal: new AbortController().signal,
     reserveModelCall: vi.fn(async () => {})
   });
-  const [, instructions, prompt, , , compact] = model.generateProductDraft.mock.calls[0]!;
+  const [settings, instructions, prompt, , , compact] = model.generateProductDraft.mock.calls[0]!;
   expect(compact).toBe(true);
+  expect(settings).toMatchObject({ maxOutputTokens: 16_384, thinkingLevel: "low" });
   expect(instructions).toContain("commonRateFields");
   expect(JSON.parse(prompt).documents[0].text).toBe(text);
 });

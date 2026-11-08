@@ -678,7 +678,7 @@ export class ProductDraftAiService {
       },
       fieldGuide: DRAFT_FIELD_GUIDE,
       styleExamples: examples.map((example) => example.style),
-      documents: documents.map(({ id, document }) => ({ id, text: document.text })),
+      documents: documents.map(({ id, document }) => ({ id, text: document.modelText ?? document.text })),
       sourceWarnings: doc.warnings ?? []
     });
     if (prompt.length > (config.maxInputChars ?? 120000))
@@ -688,7 +688,7 @@ export class ProductDraftAiService {
     onModel();
     const initialModel = await reserveDocumentModel(config, reserveModelCall, documentFallback);
     const compactDraft =
-      !!reserveModelCall && (prompt.length > 45_000 || sourceCoverage.length > 0);
+      !!reserveModelCall && (prompt.length > 30_000 || sourceCoverage.length > 0);
     let triedEvidenceRepair = false;
     const parse = (text: string, compactRates: boolean) =>
       parseProductDraft(text, input.values, doc, {
@@ -717,8 +717,12 @@ export class ProductDraftAiService {
       ]
         .filter(Boolean)
         .join("\n");
+      const draftModel = compactDraft && !repair
+        ? { ...modelConfig, thinkingLevel: "low" as const,
+            maxOutputTokens: Math.min(modelConfig.maxOutputTokens ?? 8192, 16_384) }
+        : modelConfig;
       const response = await this.model.generateProductDraft(
-        modelConfig,
+        draftModel,
         instructions,
         prompt,
         signal,
@@ -748,7 +752,7 @@ export class ProductDraftAiService {
               ...proposed,
               rates: proposed.rates.filter(({ id }) => sections.has(`rates:${id}`))
             },
-            documents: documents.map(({ id, document }) => ({ id, text: document.text }))
+            documents: documents.map(({ id, document }) => ({ id, text: document.modelText ?? document.text }))
           });
           if (repairPrompt.length > (modelConfig.maxInputChars ?? 120000)) throw error;
           triedEvidenceRepair = true;

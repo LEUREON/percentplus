@@ -21,9 +21,8 @@ export function isModelTimeoutCode(code: string | undefined): boolean {
 }
 
 export class AutomationGatewayTimeout extends AuditRequestError {
-  constructor() {
-    super("Основная и резервная модели не ответили. Автоматизация повторит проверку после паузы шлюза.",
-      { code: "AUTOMATION_GATEWAY_TIMEOUT" });
+  constructor(message = "Основная и резервная модели не ответили. Автоматизация повторит проверку после паузы шлюза.") {
+    super(message, { code: "AUTOMATION_GATEWAY_TIMEOUT" });
   }
 }
 

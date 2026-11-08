@@ -1210,6 +1210,31 @@ describe.skipIf(!enabled)("autonomous catalog transactions", () => {
     expect(model.auditDepositRate).toHaveBeenCalledOnce();
   });
 
+  it("preserves official links across a gateway outage and checks the connection before resuming them", async () => {
+    const modelResponse = vi.mocked(model.generateAutomationResponse);
+    modelResponse.mockRejectedValueOnce(new AuditRequestError("Истекло время ожидания", { code: "REQUEST_TIMEOUT" }));
+    vi.mocked(parser.parseFromUrl).mockResolvedValue({
+      ...doc, catalogLinks: [{ url: sourceUrl, title: values.name, productType: "deposit" }]
+    });
+    await expect(executor.execute(input)).rejects.toMatchObject({ details: { code: "REQUEST_TIMEOUT" } });
+    expect(events.find(({ action }) => action === "catalog_candidates_confirmed")?.details?.candidates)
+      .toEqual([expect.objectContaining({ name: values.name, url: sourceUrl })]);
+    const previousEvents: AutomationEvent[] = [...events, {
+      at: new Date().toISOString(), level: "error", action: "retry_scheduled", message: "Шлюз ждёт",
+      details: { reason: "gateway_timeout" }
+    }];
+    const probe = vi.spyOn(model, "testConnection")
+      .mockResolvedValueOnce({ success: false, message: "Нет ответа", latencyMs: 18000, errorCode: "REQUEST_TIMEOUT" })
+      .mockResolvedValueOnce({ success: true, message: "Есть ответ", latencyMs: 1 });
+    await expect(executor.execute({ ...input, previousEvents })).rejects.toMatchObject({ details: { code: "AUTOMATION_GATEWAY_TIMEOUT" } });
+    expect(drafts.generateForAutomation).not.toHaveBeenCalled();
+    expect(modelResponse).toHaveBeenCalledOnce();
+    await expect(executor.execute({ ...input, previousEvents })).resolves.toMatchObject({ hasMore: true });
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(await published()).toHaveLength(1);
+    expect(modelResponse.mock.calls.filter(([, system]) => system.startsWith("Извлеки действующие"))).toHaveLength(1);
+  });
+
   it("discovers and publishes through the independent gateway after the primary search times out", async () => {
     const primaryUrl = "https://primary.example/v1beta";
     const reserveUrl = "https://reserve.example/v1beta";

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
@@ -312,6 +312,25 @@ export class CatalogAutomationExecutor {
         summary: "У банка пока нет опубликованных карточек для актуализации.",
         needsAttention: false
       };
+    const last = input.previousEvents?.at(-1);
+    if (last?.action === "retry_scheduled" &&
+        (last.details?.reason === "gateway_timeout" || isModelTimeoutCode(String(last.details?.errorCode)))) {
+      const config = await this.auditor.productDraftConnectionConfig();
+      if (!config.reserveBaseUrl) {
+        await input.assertActive();
+        await input.reserveModelCall();
+        await this.event(input, "info", "gateway_probe", "Проверяется подключение к шлюзу коротким запросом.");
+        const probe = await this.model.testConnection(config, input.signal);
+        if (!probe.success) {
+          if (isModelTimeoutCode(probe.errorCode))
+            throw new AutomationGatewayTimeout("Шлюз не ответил на короткую проверку. Очередь отложена, документы модели не отправлялись.");
+          if (probe.errorCode === "HTTP_401" || probe.errorCode === "HTTP_403")
+            throw new ForbiddenException("Шлюз отклонил ключ или доступ к модели. Проверьте подключение в настройках ИИ.");
+          throw new AuditRequestError("Короткая проверка шлюза не прошла.", { code: probe.errorCode ?? "GATEWAY_PROBE_FAILED" });
+        }
+        await this.event(input, "info", "gateway_probe_passed", "Шлюз ответил. Проверка карточек продолжена.");
+      }
+    }
     let changed = 0;
     let errors = 0;
     let hasMore = false;
@@ -387,18 +406,21 @@ export class CatalogAutomationExecutor {
       const previousDiscoveries = (input.previousEvents ?? []).filter(
         (event) => event.action === "discovered"
       );
-      const saved = previousDiscoveries.flatMap((event) =>
+      const afterInventory = (input.previousEvents ?? []).findLastIndex(({ action }) => action === "discovered") + 1;
+      const provisional = (input.previousEvents ?? []).slice(afterInventory)
+        .filter(({ action }) => action === "catalog_candidates_confirmed");
+      const saved = [...previousDiscoveries, ...provisional].flatMap((event) =>
         Array.isArray(event.details?.candidates) ? (event.details.candidates as Candidate[]) : []
       );
       let candidates = [
         ...new Map(saved.flatMap(scopedCandidates).map((candidate) => [candidateKey(candidate), candidate])).values()
       ].filter((candidate) => pending(candidateKey(candidate)));
       const frontier = (input.previousEvents ?? [])
-        .filter((event) => event.action === "discovery_frontier" || event.action === "discovered")
+        .filter((event) => ["discovery_frontier", "discovered", "catalog_candidates_confirmed"].includes(event.action))
         .at(-1);
       let morePages =
         Array.isArray(frontier?.details?.pendingUrls) && frontier.details.pendingUrls.length > 0;
-      if ((!previousDiscoveries.length || morePages) &&
+      if (((!previousDiscoveries.length && !provisional.length) || morePages) &&
           !candidates.some((candidate) => !failures.has(candidateKey(candidate)))) {
         const search = timedExecution(input, CATALOG_SEARCH_TIMEOUT_MS);
         const discovered = await this.discover(official, search).catch((error: unknown) => {
@@ -651,7 +673,7 @@ export class CatalogAutomationExecutor {
     input: AutomationExecutionInput
   ): Promise<{ candidates: Candidate[]; hasMore: boolean }> {
     const frontiers = (input.previousEvents ?? []).filter(
-      (event) => event.action === "discovery_frontier" || event.action === "discovered"
+      (event) => ["discovery_frontier", "discovered", "catalog_candidates_confirmed"].includes(event.action)
     );
     const savedQueue = frontiers.at(-1)?.details?.pendingUrls;
     const sberCatalog = isSberPublicUrl(new URL(official));
@@ -785,6 +807,15 @@ export class CatalogAutomationExecutor {
       if (map.length) return { candidates: [], hasMore: true };
       throw new Error("Не удалось прочитать оставшиеся страницы официального каталога");
     }
+    const direct = pages.flatMap(({ links }) => links).filter(({ productType }) => productType);
+    const namedLinks = direct.map(({ url, title, productType }) => ({ name: title, url, productType: productType! }));
+    const confirmed = [...new Map([...namedLinks, ...documentCandidates.values()]
+      .flatMap(scopedCandidates).map((candidate) => [candidateKey(candidate), candidate])).values()];
+    if (confirmed.length) {
+      await this.event(input, "info", "catalog_candidates_confirmed",
+        `По прямым ссылкам банка сохранено предложений: ${confirmed.length}. Ставки и условия будут проверены отдельно.`,
+        undefined, { candidates: confirmed, pendingUrls: [...new Set([...pages.map(({ url }) => url), ...pending])] });
+    }
     const config = automationModelConfig(await this.auditor.productDraftConnectionConfig());
     const fallback = this.documentFallback(input, { name: "Каталог банка", url: official });
     const inventory: Array<Record<string, unknown>> = [];
@@ -891,7 +922,6 @@ export class CatalogAutomationExecutor {
       candidates.set(candidateKey(candidate), candidate);
     }
     const classifiedUrls = new Set([...candidates.values()].map(({ url }) => url));
-    const direct = pages.flatMap(({ links }) => links).filter(({ productType }) => productType);
     let recovered = 0;
     for (const { url, title, productType } of direct) {
       if (!productType || classifiedUrls.has(url)) continue;
@@ -1535,7 +1565,7 @@ export class CatalogAutomationExecutor {
       date: new Date().toISOString(),
       card: original.values,
       findings,
-      documents: documents.map(({ id, document }) => ({ id, text: document.text }))
+      documents: documents.map(({ id, document }) => ({ id, text: document.modelText ?? document.text }))
     });
     if (prompt.length > (config.maxInputChars ?? 120000)) return null;
     await this.event(
@@ -1730,7 +1760,7 @@ export class CatalogAutomationExecutor {
       ...(proofOptions.length ? { proofOptions } : {}),
       documents: documents.map(({ id, document }) => ({
         id,
-        text: document.text,
+        text: document.modelText ?? document.text,
         ocrPages: document.ocr?.pages,
         attachedOriginal: !!document.ocr && !!document.inlineData
       }))

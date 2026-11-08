@@ -447,7 +447,9 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
         `SELECT t.id,t.run_id,t.bank_public_id,t.kind,t.attempts,t.events,r.actor_public_id,r.settings
          FROM content.catalog_automation_task t JOIN content.catalog_automation_run r ON r.id=t.run_id
          WHERE t.status IN ('queued','retry') AND t.next_attempt_at<=now() AND NOT r.cancelled
-         ORDER BY t.next_attempt_at,r.created_at,t.bank_name,t.kind,t.id
+         ORDER BY t.next_attempt_at,
+           CASE WHEN t.events -> -1 -> 'details' ->> 'reason' = 'gateway_timeout' THEN 0 ELSE 1 END,
+           r.created_at,t.bank_name,t.kind,t.id
          FOR UPDATE OF t SKIP LOCKED LIMIT 1`
       );
       const task = found.rows[0];
@@ -724,7 +726,7 @@ export class CatalogAutomationService implements OnModuleInit, OnModuleDestroy {
         .slice(task.events.findLastIndex(({ action }) => action === "product_completed") + 1)
         .filter(({ details }) => details?.reason === "gateway_timeout").length : 0;
       const delay = budget ? 60 * 60_000
-        : gateway ? 30 * 60_000 * 2 ** Math.min(recentGatewayTimeouts, 3)
+        : gateway ? 5 * 60_000 * 2 ** Math.min(recentGatewayTimeouts, 3)
         : automationRetryDelay(task.attempts);
       const details = {
         attempt: task.attempts,

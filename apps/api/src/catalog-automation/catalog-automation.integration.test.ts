@@ -318,11 +318,11 @@ describe.skipIf(!enabled)("durable automation against isolated PostgreSQL", () =
     expect(await worker.claim()).toBeNull();
     const { tasks } = await a.getRunDiagnostics(run);
     expect(tasks).toHaveLength(2);
-    expect(tasks.every((row) => row.attempts === 0 && Date.parse(row.nextAttemptAt) - Date.now() > 29 * 60_000)).toBe(true);
+    expect(tasks.every((row) => row.attempts === 0 && Date.parse(row.nextAttemptAt) - Date.now() > 4 * 60_000)).toBe(true);
     expect(tasks.find((row) => row.id === task.id)).toMatchObject({
       status: "retry",
       events: expect.arrayContaining([expect.objectContaining({ action: "retry_scheduled",
-        reason: "gateway_timeout", errorCode: "AUTOMATION_GATEWAY_TIMEOUT", delayMs: 30 * 60_000 })])
+        reason: "gateway_timeout", errorCode: "AUTOMATION_GATEWAY_TIMEOUT", delayMs: 5 * 60_000 })])
     });
     expect(tasks.find((row) => row.id !== task.id)?.status).toBe("queued");
   });

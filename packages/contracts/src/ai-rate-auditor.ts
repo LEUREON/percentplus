@@ -427,6 +427,7 @@ export interface TestConnectionResponse {
   latencyMs: number;
   modelDetails?: string;
   error?: string;
+  errorCode?: string;
 }
 
 export interface VerifySingleDepositRequest {
